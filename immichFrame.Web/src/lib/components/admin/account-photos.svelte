@@ -268,12 +268,14 @@
 			<SettingRow title="Taken in the last" nested>
 				{#snippet control()}
 					<span class="flex items-center gap-2">
-						<Input
+						<!-- Numbers sit right-aligned in a filled field, as iOS does. -->
+						<input
 							type="number"
+							inputmode="numeric"
 							min="1"
 							placeholder={String(DEFAULT_DAYS)}
 							aria-label="Number of days"
-							class="w-24 text-right"
+							class="bg-fill h-8 w-20 rounded-[7px] px-2.5 text-right text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
 							value={account.imagesFromDays?.toString() ?? ''}
 							oninput={(e) => {
 								const v = e.currentTarget.value;

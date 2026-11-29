@@ -51,14 +51,14 @@
 			onfocus={() => (focused = true)}
 			onblur={() => (focused = false)}
 			oninput={(e) => oninput(e.currentTarget.value)}
-			class="min-w-0 flex-1 bg-transparent py-2 text-right text-[0.9375rem] outline-none placeholder:text-[#8e8e93] focus:text-left md:text-[0.875rem] {parts
+			class="min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem] {parts
 				? 'text-transparent'
 				: ''}"
 		/>
 		{#if parts}
 			<span
 				aria-hidden="true"
-				class="pointer-events-none absolute inset-0 flex min-w-0 items-center justify-end text-[0.9375rem] md:text-[0.875rem]"
+				class="pointer-events-none absolute inset-0 flex min-w-0 items-center justify-end text-[1rem] md:text-[0.875rem]"
 			>
 				<span class="min-w-0 truncate">{parts.folder}</span><span class="shrink-0"
 					>{parts.file}</span

@@ -19,8 +19,8 @@ const labels: Record<string, string> = {
 	BaseFontSize: 'Text size',
 	Language: 'Language',
 	ShowClock: 'Clock',
-	ClockFormat: 'Clock time format',
-	ClockDateFormat: 'Clock date format',
+	ClockFormat: 'Time format',
+	ClockDateFormat: 'Date format',
 	ShowPhotoDate: 'Date taken',
 	PhotoDateFormat: 'Date taken format',
 	ShowImageDesc: 'Description',
@@ -53,7 +53,7 @@ const labels: Record<string, string> = {
 	UseFullResolution: 'Full resolution',
 	ShowArchived: 'Archived photos',
 	ShowVideos: 'Videos',
-	ImagesFromDays: 'Taken in the last … days',
+	ImagesFromDays: 'Taken',
 	ImagesFromDate: 'Taken from',
 	ImagesUntilDate: 'Taken until',
 	Albums: 'Albums',
@@ -82,6 +82,11 @@ const values: Record<string, Record<string, string>> = {
 };
 
 function value(key: string, raw: string): string {
+	// The date window, in the words of its Taken choices ("Past Year", "last 90 days").
+	if (key === 'ImagesFromDays') {
+		if (raw === '(empty)') return 'Any Time';
+		return { '365': 'Past Year', '1825': 'Past 5 Years' }[raw] ?? `last ${raw} days`;
+	}
 	if (raw === '(empty)') {
 		// Not set means the default: say what that is, not "default".
 		const camel = key[0].toLowerCase() + key.slice(1);

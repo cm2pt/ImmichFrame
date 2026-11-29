@@ -149,7 +149,7 @@
 			words: 'location city country where gps format'
 		},
 		{ title: 'Album name', page: 'look', sub: 'captions' },
-		{ title: 'Description', page: 'look', sub: 'captions', words: 'caption' },
+		{ title: 'Description', page: 'look', sub: 'captions', words: 'caption text notes' },
 		{
 			title: 'Behind the clock and captions',
 			page: 'look',
@@ -181,13 +181,13 @@
 			sub: 'captions',
 			words: `locale translation ${languageWords}`
 		},
-		{ title: 'Weather', page: 'look', words: 'openweathermap temperature api key' },
+		{ title: 'Weather', page: 'look', words: 'openweathermap temperature forecast api key token' },
 		{ title: 'Calendars', page: 'look', words: 'ics events appointments webcal' },
 		{ title: 'Add a screen', page: 'screens', words: 'device apple tv ipad qr code new' },
 		{
 			title: 'Immich accounts',
 			page: 'access',
-			words: 'api key server account connection user add delete remove'
+			words: 'api key token server address url host connection user add delete remove login'
 		},
 		{ title: 'Frame secret', page: 'access', words: 'authentication password screens' },
 		{ title: 'Admin password', page: 'access', words: 'login sign in' },
@@ -235,6 +235,12 @@
 		searching?: boolean;
 		/** The phone's root list shows results as a grouped card; the sidebar as plain rows. */
 		variant?: 'sidebar' | 'list';
+		/** The query. The phone keeps it after a result is opened, so Back returns to the
+		 * results, as in iOS Settings; the sidebar clears it. */
+		query?: string;
+		/** True while the field is in use (focused or holding a query): the phone hides its large
+		 * title and shows Cancel. */
+		engaged?: boolean;
 	}
 
 	let {
@@ -242,10 +248,19 @@
 		general,
 		autofocus = false,
 		searching = $bindable(false),
-		variant = 'sidebar'
+		variant = 'sidebar',
+		query = $bindable(''),
+		engaged = $bindable(false)
 	}: Props = $props();
 
-	let query = $state('');
+	let focused = $state(false);
+	$effect(() => {
+		engaged = variant === 'list' && (focused || query.trim().length > 0);
+	});
+	function cancel() {
+		query = '';
+		input?.blur();
+	}
 	let active = $state(0);
 	let input: HTMLInputElement | undefined = $state();
 
@@ -285,10 +300,23 @@
 				};
 			});
 	});
-	// Shown grouped by page, in the sidebar's page order, as System Settings does.
+	// Shown grouped by where they live, in the sidebar's page order, as System Settings does;
+	// Clock & Captions is its own group, titled with its path.
+	const places = Object.keys(pageTitles).flatMap((page) =>
+		page === 'look'
+			? [
+					{ page, sub: undefined, title: pageTitles[page] },
+					{ page, sub: 'captions', title: `${pageTitles[page]} › Clock & Captions` }
+				]
+			: [{ page, sub: undefined, title: pageTitles[page] }]
+	);
 	let groups = $derived(
-		Object.keys(pageTitles)
-			.map((page) => ({ page, title: pageTitles[page], hits: hits.filter((h) => h.page === page) }))
+		places
+			.map((p) => ({
+				key: `${p.page}/${p.sub ?? ''}`,
+				title: p.title,
+				hits: hits.filter((h) => h.page === p.page && h.sub === p.sub)
+			}))
 			.filter((g) => g.hits.length)
 	);
 	let ordered = $derived(groups.flatMap((g) => g.hits));
@@ -306,7 +334,7 @@
 	});
 
 	function pick(hit: Result) {
-		query = '';
+		if (variant === 'sidebar') query = '';
 		input?.blur();
 		onpick(hit.target);
 	}
@@ -328,31 +356,51 @@
 </script>
 
 <div class="relative">
-	<div class="bg-fill flex items-center gap-1.5 rounded-lg px-2 py-1.5">
-		<Glyph name="search" size={15} class="text-label-2" />
-		<input
-			bind:this={input}
-			bind:value={query}
-			type="search"
-			placeholder="Search"
-			aria-label="Search settings"
-			role="combobox"
-			aria-expanded={ordered.length > 0}
-			aria-controls="settings-search-results"
-			aria-activedescendant={ordered.length ? `search-hit-${active}` : undefined}
-			autocomplete="off"
-			class="w-full min-w-0 bg-transparent text-[0.875rem] outline-none placeholder:text-[#6e6e73] [&::-webkit-search-cancel-button]:hidden dark:placeholder:text-[#a1a1a6]"
-			onkeydown={onKeydown}
-		/>
-		{#if query}
+	<div class="flex items-center gap-3">
+		<div
+			class="bg-fill flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 {variant === 'list'
+				? 'min-h-9 rounded-[10px]'
+				: 'py-1.5'}"
+		>
+			<Glyph name="search" size={15} class="text-label-2" />
+			<input
+				bind:this={input}
+				bind:value={query}
+				type="search"
+				placeholder="Search"
+				aria-label="Search settings"
+				role="combobox"
+				aria-expanded={ordered.length > 0}
+				aria-controls="settings-search-results"
+				aria-activedescendant={ordered.length ? `search-hit-${active}` : undefined}
+				autocomplete="off"
+				class="w-full min-w-0 bg-transparent outline-none focus-visible:outline-none {variant ===
+				'list'
+					? 'text-[1.0625rem]'
+					: 'text-[0.875rem]'} placeholder:text-[#6e6e73] [&::-webkit-search-cancel-button]:hidden dark:placeholder:text-[#a1a1a6]"
+				onkeydown={onKeydown}
+				onfocus={() => (focused = true)}
+				onblur={() => (focused = false)}
+			/>
+			{#if query}
+				<button
+					type="button"
+					class="text-label-2 rounded-full p-0.5"
+					aria-label="Clear search"
+					onclick={() => (query = '')}
+				>
+					<Glyph name="x" size={13} stroke={2.2} />
+				</button>
+			{/if}
+		</div>
+		{#if engaged}
+			<!-- iOS: Cancel beside the field while searching; it clears the query and leaves. -->
 			<button
 				type="button"
-				class="text-label-2 rounded-full p-0.5"
-				aria-label="Clear search"
-				onclick={() => (query = '')}
+				class="min-h-11 shrink-0 text-[1.0625rem] text-primary"
+				onpointerdown={(e) => e.preventDefault()}
+				onclick={cancel}>Cancel</button
 			>
-				<Glyph name="x" size={13} stroke={2.2} />
-			</button>
 		{/if}
 	</div>
 	{#if query.trim()}
@@ -362,7 +410,7 @@
 			aria-label="Search results"
 			class={variant === 'list' ? 'mt-5 flex flex-col gap-5' : 'mt-3 flex flex-col gap-3'}
 		>
-			{#each groups as group (group.page)}
+			{#each groups as group (group.key)}
 				<div role="group" aria-label={group.title}>
 					<p
 						class="text-label-2 mb-1 px-2 {variant === 'list'

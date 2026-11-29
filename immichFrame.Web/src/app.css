@@ -203,6 +203,17 @@ img.icon-weather {
 .if-admin .if-flash + * {
 	border-color: transparent !important;
 }
+/* iPhone Safari zooms the page into any field whose text is under 16px when it's tapped, and
+   doesn't zoom back. On phones every field (and the invisible select behind each pop-up
+   button) is at least 16px. */
+@media (max-width: 767px) {
+	.if-admin
+		input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+	.if-admin textarea,
+	.if-admin select {
+		font-size: max(16px, 1em);
+	}
+}
 /* A text button smaller than a fingertip (a group header's "Shuffle", "Larger") keeps its look
    but gets a 44-point touch area, as Apple's guidelines ask. */
 .if-admin .if-hit {
@@ -350,6 +361,14 @@ img.icon-weather {
 }
 /* A sheet is modal: the save bar behind it looked usable but took no clicks. It comes back
    when the sheet closes. */
+@media (min-width: 768px) {
+	.if-admin .if-savebar-fade {
+		background: linear-gradient(to top, #f5f5f7 45%, rgb(245 245 247 / 0));
+	}
+	.dark .if-admin .if-savebar-fade {
+		background: linear-gradient(to top, #000 45%, rgb(0 0 0 / 0));
+	}
+}
 body.if-sheet-open .if-savebar {
 	visibility: hidden;
 }
@@ -390,6 +409,12 @@ body.if-sheet-open .if-savebar {
 	.bg-group
 	:is(button, a):not([role='switch'], [role='radio'], [class*='rounded']):focus-visible {
 	border-radius: 6px;
+}
+/* iOS draws no ring around a focused search or text field: the caret and keyboard are the cue. */
+@media (pointer: coarse) {
+	.if-admin .bg-fill:has(input:focus-visible) {
+		outline: none;
+	}
 }
 /* Containers that receive focus from code (sheets, menus) to move it along never show a ring. */
 .if-admin [tabindex='-1']:focus-visible {

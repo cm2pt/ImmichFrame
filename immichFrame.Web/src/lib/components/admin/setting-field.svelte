@@ -24,9 +24,11 @@
 	interface Props {
 		field: AnyFieldDef;
 		target: Record<string, unknown>;
+		/** What VoiceOver calls the control when the row's title is its only visible label. */
+		name?: string;
 	}
 
-	let { field, target }: Props = $props();
+	let { field, target, name }: Props = $props();
 
 	const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -165,7 +167,7 @@
 			/>
 		{:else}
 			<PopupSelect
-				label={field.key}
+				label={name || field.label || field.key}
 				options={formatOptions}
 				value={customFormat ? CUSTOM_FORMAT : textValue || field.defaultValue || ''}
 				onchange={selectFormat}

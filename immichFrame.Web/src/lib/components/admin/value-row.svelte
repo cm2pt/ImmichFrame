@@ -38,14 +38,14 @@
 	{#if secret}
 		<button
 			type="button"
-			class="shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
+			class="if-hit shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
 			onclick={() => (revealed = !revealed)}>{revealed ? 'Hide' : 'Show'}</button
 		>
 	{/if}
 	{#if copyable}
 		<button
 			type="button"
-			class="shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
+			class="if-hit shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
 			onclick={copy}>{copied ? 'Copied' : 'Copy'}</button
 		>
 	{/if}

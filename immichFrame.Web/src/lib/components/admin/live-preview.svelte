@@ -27,13 +27,17 @@
 	let viewW = $state(1280);
 	let viewH = $state(800);
 	let sideways = $derived(viewH > viewW && viewW < 700);
+	// The slide plus the row under it (summary and Done) turn together, so all of it reads the
+	// right way up once the phone is turned.
+	const ROW = 60;
 	let bigWidth = $derived(
 		Math.floor(
 			sideways
-				? Math.min(viewH - 84, (viewW - 24) * (16 / 9), 1280)
-				: Math.min(viewW - 32, (viewH - 96) * (16 / 9), 1280)
+				? Math.min(viewH - 32, (viewW - 24 - ROW) * (16 / 9), 1280)
+				: Math.min(viewW - 32, (viewH - 32 - ROW) * (16 / 9), 1280)
 		)
 	);
+
 	$effect(() => {
 		if (!expanded) return;
 		// After the portal has moved the overlay (moving an element drops its focus).
@@ -96,32 +100,28 @@
 			first?.takenAt ? new Date(first.takenAt) : new Date(2025, 7, 12)
 		) ?? ''
 	);
+	// Captions come from the sample photo itself. Where it has none (or there's no sample), a
+	// dimmed label stands in, so the preview never shows invented text as if it were real.
 	const place = $derived(
 		(get('imageLocationFormat') ?? 'City,State,Country')
 			.split(',')
-			.map((part) =>
-				part === 'City'
-					? (first?.city ?? 'Lisbon')
-					: part === 'Country'
-						? (first?.country ?? 'Portugal')
-						: part === 'State'
-							? null
-							: part
-			)
+			.map((part) => (part === 'City' ? first?.city : part === 'Country' ? first?.country : null))
 			.filter(Boolean)
 			.join(', ')
 	);
-	const people = $derived(first ? (first.people ?? []).join(', ') : 'Mia, Leo');
-
-	const captions = $derived(
+	type Caption = { text: string; sample: boolean };
+	const real = (text: string | null | undefined, label: string): Caption =>
+		text ? { text, sample: false } : { text: label, sample: true };
+	const captions: Caption[] = $derived(
 		[
-			get('showPhotoDate') && taken,
-			get('showImageDesc') && 'Beach day',
-			get('showAlbumName') && 'Summer 2025',
-			get('showPeopleDesc') && people,
-			get('showTagsDesc') && 'Family',
-			get('showImageLocation') && place
-		].filter((x): x is string => !!x)
+			get('showPhotoDate') && { text: taken, sample: !first?.takenAt },
+			get('showImageDesc') && real(first?.description, 'Description'),
+			// Album names need a lookup per photo, which the sample doesn't do.
+			get('showAlbumName') && { text: 'Album name', sample: true },
+			get('showPeopleDesc') && real((first?.people ?? []).join(', '), 'People'),
+			get('showTagsDesc') && real((first?.tags ?? []).join(', '), 'Tags'),
+			get('showImageLocation') && real(place, 'Place')
+		].filter((x): x is Caption => !!x)
 	);
 
 	const weather = $derived(!!general.weatherApiKey);
@@ -192,9 +192,7 @@
 {#if expanded}
 	<div
 		use:portal
-		class="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-black/80 p-4 backdrop-blur-sm {sideways
-			? 'pt-16'
-			: ''}"
+		class="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black"
 		role="dialog"
 		aria-modal="true"
 		aria-label="Larger preview"
@@ -202,31 +200,21 @@
 		onkeydown={(e) => e.key === 'Escape' && (expanded = false)}
 		onclick={(e) => e.target === e.currentTarget && (expanded = false)}
 	>
-		{#if sideways}
-			<!-- Close stays upright at the top, where a thumb expects it. -->
+		<div class="shrink-0" style="width:{bigWidth}px;{sideways ? 'transform:rotate(90deg)' : ''}">
 			<div
-				class="absolute top-0 right-0 left-0 flex justify-end p-4 pt-[max(1rem,env(safe-area-inset-top))]"
-			>
-				{@render done()}
-			</div>
-		{/if}
-		<div style="width:{bigWidth}px;{sideways ? 'transform:rotate(90deg)' : ''}" class="shrink-0">
-			<div
-				class="relative overflow-hidden rounded-xl bg-black shadow-2xl"
+				class="relative overflow-hidden rounded-xl bg-black shadow-[0_0_0_0.5px_rgb(255_255_255/0.15)]"
 				style="width:{bigWidth}px;height:{Math.round((bigWidth * 9) / 16)}px"
 			>
 				{@render stage(bigWidth / STAGE_W)}
 			</div>
-		</div>
-		{#if !sideways}
 			<div
-				class="mt-3 flex items-center justify-between gap-3 text-sm text-white/80"
-				style="width:{bigWidth}px"
+				class="flex items-center justify-between gap-3 pt-3 text-sm text-white/80"
+				style="height:{ROW}px"
 			>
 				<span class="truncate">{summary}</span>
 				{@render done()}
 			</div>
-		{/if}
+		</div>
 	</div>
 {/if}
 
@@ -319,8 +307,13 @@
 				class="absolute right-0 bottom-0 max-w-[45%] p-1 text-right"
 				style="{boxStyle('right')};text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 			>
-				{#each captions as line (line)}
-					<p class="truncate px-2 py-0.5" style="font-size:1em">{line}</p>
+				{#each captions as line, i (i)}
+					<p
+						class="truncate px-2 py-0.5 {line.sample ? 'italic opacity-55' : ''}"
+						style="font-size:1em"
+					>
+						{line.text}
+					</p>
 				{/each}
 			</div>
 		{/if}

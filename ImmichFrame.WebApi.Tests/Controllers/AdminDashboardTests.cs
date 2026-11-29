@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using ImmichFrame.Core.Api;
 using ImmichFrame.WebApi.Controllers;
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Tests.Mocks;
@@ -306,6 +307,46 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             {
                 Assert.That((bool)library["success"]!, Is.False);
                 Assert.That((string)library["message"]!, Does.Contain("ApiKey"));
+            });
+        }
+
+        // The preview's captions use the photo's own description and tags, not invented text.
+        [Test]
+        public void ToPreview_CarriesTheDescriptionAndTags()
+        {
+            var asset = new AssetResponseDto
+            {
+                Id = Guid.NewGuid(),
+                OriginalFileName = "IMG_1.jpg",
+                ExifInfo = new ExifResponseDto { Description = "At the lake", City = "Lisbon" },
+                Tags = new List<TagResponseDto>
+                {
+                    new() { Name = "Holidays" }, new() { Name = " " }
+                }
+            };
+
+            var dto = AdminController.ToPreview(asset);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(dto.Description, Is.EqualTo("At the lake"));
+                Assert.That(dto.Tags, Is.EqualTo(new[] { "Holidays" }));
+                Assert.That(dto.City, Is.EqualTo("Lisbon"));
+            });
+        }
+
+        [Test]
+        public void ToPreview_NoDescription_IsNull()
+        {
+            var dto = AdminController.ToPreview(new AssetResponseDto
+            {
+                Id = Guid.NewGuid(), ExifInfo = new ExifResponseDto { Description = "" }
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(dto.Description, Is.Null);
+                Assert.That(dto.Tags, Is.Empty);
             });
         }
 

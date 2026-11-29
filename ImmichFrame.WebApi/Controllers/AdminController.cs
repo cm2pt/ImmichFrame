@@ -57,6 +57,9 @@ namespace ImmichFrame.WebApi.Controllers
         public string? City { get; set; }
         public string? Country { get; set; }
         public List<string> People { get; set; } = new();
+        /// <summary>The photo's own caption and tags, so the preview shows real text.</summary>
+        public string? Description { get; set; }
+        public List<string> Tags { get; set; } = new();
         public string Type { get; set; } = string.Empty;
     }
 
@@ -332,21 +335,29 @@ namespace ImmichFrame.WebApi.Controllers
             return assets
                 .DistinctBy(a => a.Id)
                 .Take(count)
-                .Select(a => new AdminPreviewAssetDto
-                {
-                    Id = a.Id,
-                    FileName = a.OriginalFileName,
-                    TakenAt = a.LocalDateTime == default ? null : a.LocalDateTime.DateTime,
-                    City = a.ExifInfo?.City,
-                    Country = a.ExifInfo?.Country,
-                    People = (a.People ?? new List<PersonResponseDto>())
-                        .Select(p => p.Name)
-                        .Where(n => !string.IsNullOrWhiteSpace(n))
-                        .ToList(),
-                    Type = a.Type.ToString()
-                })
+                .Select(ToPreview)
                 .ToList();
         }
+
+        /// <summary>What the preview needs of a photo: the same fields the frame's captions use.</summary>
+        internal static AdminPreviewAssetDto ToPreview(AssetResponseDto a) => new()
+        {
+            Id = a.Id,
+            FileName = a.OriginalFileName,
+            TakenAt = a.LocalDateTime == default ? null : a.LocalDateTime.DateTime,
+            City = a.ExifInfo?.City,
+            Country = a.ExifInfo?.Country,
+            People = (a.People ?? new List<PersonResponseDto>())
+                .Select(p => p.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList(),
+            Description = string.IsNullOrWhiteSpace(a.ExifInfo?.Description) ? null : a.ExifInfo.Description,
+            Tags = (a.Tags ?? new List<TagResponseDto>())
+                .Select(t => t.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList(),
+            Type = a.Type.ToString()
+        };
 
         internal static int ClampPreviewCount(int count) => Math.Clamp(count, 1, MaxPreviewCount);
 

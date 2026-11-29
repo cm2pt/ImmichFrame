@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { fade, fly } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import type { ScreenDto, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
@@ -22,6 +22,7 @@
 	import SettingsBackup from './settings-backup.svelte';
 	import UpNext from './up-next.svelte';
 	import SettingsSearch, { type SearchHit } from './settings-search.svelte';
+	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 
 	interface Props {
 		editor: AdminEditor;
@@ -29,13 +30,65 @@
 		saveError: string;
 		saveWarnings: string[];
 		savedAt: number;
-		onsave: () => void;
+		onsave: () => void | Promise<void>;
 		onreload: () => void;
 		onlogout: () => void;
 	}
 
 	let { editor, saving, saveError, saveWarnings, savedAt, onsave, onreload, onlogout }: Props =
 		$props();
+
+	// Alerts for the two ways to lose edits: Lock with unsaved changes, and Discard of several.
+	let alert: { title: string; message?: string; buttons: AlertButton[] } | null = $state(null);
+	const changesText = () =>
+		editor.changeCount === 1 ? 'your unsaved change' : `your ${editor.changeCount} unsaved changes`;
+	function lock() {
+		if (!editor.dirty) return onlogout();
+		alert = {
+			title: 'Save changes before locking?',
+			message: `If you don’t save, ${changesText()} will be lost.`,
+			buttons: [
+				{
+					label: 'Save',
+					preferred: true,
+					onclick: async () => {
+						alert = null;
+						await onsave();
+						if (!editor.dirty) onlogout();
+					}
+				},
+				{
+					label: 'Don’t Save',
+					role: 'destructive',
+					onclick: () => {
+						alert = null;
+						editor.discard();
+						onlogout();
+					}
+				},
+				{ label: 'Cancel', role: 'cancel', onclick: () => (alert = null) }
+			]
+		};
+	}
+	// One change is quick to redo; several get a confirmation first.
+	function discard() {
+		if (editor.changeCount <= 1) return editor.discard();
+		alert = {
+			title: `Discard ${editor.changeCount} changes?`,
+			message: 'The settings go back to how they were last saved.',
+			buttons: [
+				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (alert = null) },
+				{
+					label: 'Discard',
+					role: 'destructive',
+					onclick: () => {
+						alert = null;
+						editor.discard();
+					}
+				}
+			]
+		};
+	}
 
 	type PageId = 'photos' | 'look' | 'screens' | 'access';
 	const pages: { id: PageId; title: string; glyph: GlyphName; intro: string; tile: string }[] = [
@@ -102,6 +155,8 @@
 	let lookCaptions = $state(start.captions);
 	// While search has a query, its results replace the sections list.
 	let phoneSearching = $state(false);
+	let phoneQuery = $state('');
+	let phoneSearchEngaged = $state(false);
 	let sidebarSearching = $state(false);
 
 	// Any change of place becomes a history entry (marked, so Back knows it can go back).
@@ -139,14 +194,18 @@
 		hashPage = id;
 		window.scrollTo({ top: 0 });
 	}
-	let drill: { title: string; back: string } | null = $derived.by(() => {
+	let drill: { title: string; back: string; intro?: string } | null = $derived.by(() => {
 		if (page === 'photos' && photosAccount !== null) {
 			const account = editor.settings.Accounts?.[photosAccount];
 			if (account)
 				return { title: accountLabel(account, photosAccount, libraryFor(account)), back: 'Photos' };
 		}
 		if (page === 'look' && lookCaptions)
-			return { title: 'Clock & Captions', back: 'Slideshow & Look' };
+			return {
+				title: 'Clock & Captions',
+				back: 'Slideshow & Look',
+				intro: 'What shows over each photo, and how it looks.'
+			};
 		return null;
 	});
 	let title = $derived(drill?.title ?? current.title);
@@ -321,19 +380,29 @@
 	</span>
 {/snippet}
 
-<div class="if-shell min-h-dvh">
+<div class="if-shell min-h-dvh overflow-x-clip">
 	<!-- Phone: the root list, then each page pushed with a back button. On a page this wrapper
 	     holds only the nav bar, so it is what sticks (a sticky child of a box its own height
 	     scrolled away with it). -->
 	<div class="md:hidden {hashPage === null ? '' : 'sticky top-0 z-30'}">
 		{#if hashPage === null}
 			<div class="px-4 pt-10 pb-28" in:fade={{ duration: 150 }}>
-				<h1 class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em]">ImmichFrame</h1>
+				<!-- iOS collapses the large title while the search field is in use. -->
+				{#if !phoneSearchEngaged}
+					<h1
+						class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em]"
+						transition:slide={{ duration: 180 }}
+					>
+						ImmichFrame
+					</h1>
+				{/if}
 				<SettingsSearch
 					onpick={jumpTo}
 					general={editor.settings.General ?? {}}
 					variant="list"
 					bind:searching={phoneSearching}
+					bind:query={phoneQuery}
+					bind:engaged={phoneSearchEngaged}
 				/>
 				{#if !phoneSearching}
 					<nav class="bg-group rounded-group mt-5 px-4" aria-label="Sections">
@@ -368,7 +437,7 @@
 						<button
 							type="button"
 							class="border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] text-primary"
-							onclick={onlogout}
+							onclick={lock}
 						>
 							Lock <Glyph name="lock" size={16} />
 						</button>
@@ -463,7 +532,7 @@
 					<button
 						type="button"
 						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] hover:bg-black/5 dark:hover:bg-white/10"
-						onclick={onlogout}
+						onclick={lock}
 					>
 						<span class="text-label-2 flex w-6 justify-center"><Glyph name="lock" size={16} /></span
 						>
@@ -509,10 +578,10 @@
 						>
 							{title}
 						</h1>
-						{#if drill}
-							<div class="mb-7"></div>
+						{#if drill?.intro || !drill}
+							<p class="text-label-2 mt-1 mb-7 text-[0.9375rem]">{drill?.intro ?? current.intro}</p>
 						{:else}
-							<p class="text-label-2 mt-1 mb-7 text-[0.9375rem]">{current.intro}</p>
+							<div class="mb-7"></div>
 						{/if}
 
 						<div class="flex flex-col gap-7">
@@ -570,7 +639,8 @@
 					class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
 					transition:fly={{ y: 16, duration: 200 }}
 				>
-					<div class="p-4 md:pl-[15rem]">
+					<!-- Desktop: rows fade out under the bar instead of showing at full strength behind it. -->
+					<div class="if-savebar-fade p-4 md:pl-[15rem]">
 						<div
 							class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white/97 px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(30_30_30/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 							role="region"
@@ -622,7 +692,7 @@
 										color="secondary"
 										size="small"
 										disabled={saving}
-										onclick={() => editor.discard()}
+										onclick={discard}
 									>
 										{editor.changeCount > 3 ? `Discard ${editor.changeCount}` : 'Discard'}
 									</Btn>
@@ -651,3 +721,7 @@
 		</main>
 	</div>
 </div>
+
+{#if alert}
+	<AlertDialog title={alert.title} message={alert.message} buttons={alert.buttons} />
+{/if}

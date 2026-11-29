@@ -48,7 +48,7 @@
 	Open it and enter the server address{secret && !isLocal ? ' and secret' : ''} below{#if secret && isLocal},
 		and the frame secret from <button
 			type="button"
-			class="text-primary underline-offset-2 hover:underline"
+			class="if-hit text-primary underline-offset-2 hover:underline"
 			onclick={ongotoaccess}>Access &amp; Accounts</button
 		>{/if}.
 {/snippet}

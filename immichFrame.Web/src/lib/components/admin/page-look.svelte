@@ -41,6 +41,15 @@
 		return list[0].toUpperCase() + list.slice(1);
 	});
 
+	// Notes about the weather go under its group, as everywhere else.
+	let weatherFooter = $derived(
+		!general.weatherApiKey
+			? 'Shown under the clock. It needs a free OpenWeatherMap API key; without one, the weather is hidden.' +
+					(general.weatherLatLong
+						? ' The location is latitude, longitude; its place name shows once there’s a key.'
+						: '')
+			: 'Shown under the clock.'
+	);
 	// The weather location by name, the way the frame will show it. Coordinates are only shown
 	// while editing them, or when there's no API key to look the name up with.
 	let place: { name?: string | null; message?: string | null } = $state({});
@@ -236,7 +245,7 @@
 	disabled = false
 )}
 	{@const custom = !colors.some((c) => c.value === current.toLowerCase())}
-	<div class="flex items-center gap-2" role="radiogroup" aria-label={label}>
+	<div class="flex items-center gap-3.5 md:gap-2" role="radiogroup" aria-label={label}>
 		{#each colors as color (color.value)}
 			{@const selected = current.toLowerCase() === color.value}
 			<button
@@ -246,7 +255,7 @@
 				aria-label={color.name}
 				title={color.name}
 				{disabled}
-				class="h-[30px] w-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {selected
+				class="if-hit h-[30px] w-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {selected
 					? 'outline-2 outline-offset-2 outline-primary'
 					: ''}"
 				style="background:{color.value}"
@@ -254,7 +263,7 @@
 			></button>
 		{/each}
 		<label
-			class="relative h-[30px] w-[30px] cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {custom
+			class="if-hit relative h-[30px] w-[30px] cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {custom
 				? 'outline-2 outline-offset-2 outline-primary'
 				: ''} {disabled ? 'pointer-events-none opacity-40' : ''}"
 			style="background:{custom
@@ -290,12 +299,14 @@
 				<SettingRow title="Time format" nested>
 					{#snippet control()}<SettingField
 							field={generalField('clockFormat', '')}
+							name="Time format"
 							{target}
 						/>{/snippet}
 				</SettingRow>
 				<SettingRow title="Date format" nested>
 					{#snippet control()}<SettingField
 							field={generalField('clockDateFormat', '')}
+							name="Date format"
 							{target}
 						/>{/snippet}
 				</SettingRow>
@@ -313,6 +324,7 @@
 				<SettingRow title="Format" nested>
 					{#snippet control()}<SettingField
 							field={generalField('photoDateFormat', '')}
+							name="Date taken format"
 							{target}
 						/>{/snippet}
 				</SettingRow>
@@ -653,12 +665,7 @@
 			</button>
 		</PageCard>
 
-		<PageCard
-			title="Weather"
-			footer={general.weatherApiKey
-				? 'Shown under the clock.'
-				: 'Shown under the clock. It needs a free OpenWeatherMap API key; without one, the weather is hidden.'}
-		>
+		<PageCard title="Weather" footer={weatherFooter}>
 			<FieldRow
 				title="API key"
 				type="password"
@@ -685,23 +692,22 @@
 					oninput={(v) => (general.weatherLatLong = v)}
 				/>
 				{#if general.weatherApiKey && general.weatherLatLong}
-					<p class="text-label-2 -mt-1 pb-2 text-right text-[0.75rem]" aria-live="polite">
+					<!-- The place the numbers point at, as its own row while editing them. -->
+					<div
+						class="border-sep flex min-h-11 items-center justify-end gap-3 border-t py-2 text-[0.9375rem] md:text-[0.875rem]"
+						aria-live="polite"
+					>
+						<span class="text-label-2 min-w-0 truncate"
+							>{place.name ?? place.message ?? 'Looking up the place…'}</span
+						>
 						{#if place.name}
-							{place.name}
 							<button
 								type="button"
-								class="ml-2 font-semibold text-primary"
+								class="if-hit font-semibold text-primary"
 								onclick={() => (editingLocation = false)}>Done</button
 							>
-						{:else}
-							{place.message ?? 'Looking up the place…'}
 						{/if}
-					</p>
-				{:else if general.weatherLatLong}
-					<!-- Bare numbers mean little: say what they are until a place name can replace them. -->
-					<p class="text-label-2 -mt-1 pb-2 text-[0.75rem]">
-						Latitude, longitude. The place name shows once there’s an API key.
-					</p>
+					</div>
 				{/if}
 			{/if}
 			{#if canLocate}
@@ -714,7 +720,9 @@
 					{locating ? 'Finding Your Location…' : 'Use Current Location'}
 				</button>
 			{/if}
-			{#if locateError}<p class="pb-2 text-[0.75rem] text-[#d70015] dark:text-[#ff6961]">
+			{#if locateError}<p
+					class="border-sep flex min-h-11 items-center border-t py-2 text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+				>
 					{locateError}
 				</p>{/if}
 			{#if general.weatherApiKey}

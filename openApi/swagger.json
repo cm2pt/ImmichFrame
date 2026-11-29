@@ -2040,6 +2040,17 @@
             },
             "nullable": true
           },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
           "type": {
             "type": "string",
             "nullable": true

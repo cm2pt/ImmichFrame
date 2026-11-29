@@ -389,7 +389,12 @@
 		</Sheet>
 	{/if}
 
-	<PageCard title="Advanced">
+	<PageCard
+		title="Advanced"
+		footer={advancedOpen
+			? 'The webhook is called each time a screen shows a photo, for home automation.'
+			: undefined}
+	>
 		<button
 			type="button"
 			class="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
@@ -399,8 +404,11 @@
 			<span>
 				<span class="block text-[0.9375rem] md:text-[0.875rem]">Cache, refresh and webhook</span>
 			</span>
-			<span class="text-label-3 transition-transform duration-200 {advancedOpen ? 'rotate-90' : ''}"
-				><Glyph name="chevronRight" size={16} stroke={2} /></span
+			<!-- Expands in place: a down chevron in the accent colour that turns over when open,
+			     not the gray › that means "opens another screen". -->
+			<span
+				class="text-primary transition-transform duration-200 {advancedOpen ? 'rotate-180' : ''}"
+				><Glyph name="chevronDown" size={16} stroke={2.2} /></span
 			>
 		</button>
 		{#if advancedOpen}
@@ -455,9 +463,6 @@
 					value={general.webhook ?? ''}
 					oninput={(v) => (general.webhook = v)}
 				/>
-				<p class="text-label-2 pb-2 text-[0.75rem]">
-					Called each time a screen shows a photo, for home automation.
-				</p>
 			</div>
 		{/if}
 	</PageCard>

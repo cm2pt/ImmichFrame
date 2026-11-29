@@ -54,7 +54,8 @@ export function formatHint(pattern: string): string {
 	const literal = pattern.replace(/'[^']*'/g, '');
 	if (/[Hh]/.test(literal)) {
 		if (/H/.test(literal)) return '24-hour';
-		return /a/.test(literal) ? '12-hour' : '12-hour, no AM/PM';
+		// The example already shows whether there's an AM/PM ("2:30 PM" or "02:30").
+		return '12-hour';
 	}
 	if (/M{3,}/.test(literal)) return '';
 	const day = literal.search(/d/);
