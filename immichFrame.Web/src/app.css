@@ -247,9 +247,14 @@ img.icon-weather {
 		--if-r-group: 10px;
 	}
 }
-/* Dark mode's accent is a pale tint, good for text; fills need a saturated one with white on top. */
+/* Dark mode: one indigo tint, as Apple uses one accent per appearance. Fills take the saturated
+   shade (white on top); text and links a lighter step of the same hue (7.6:1 on the cards),
+   instead of the theme's sky blue. */
 .dark .if-admin {
 	--if-accent-fill: #5e6ad2;
+}
+.dark .if-admin .text-primary {
+	color: #9ea6ff;
 }
 .if-admin .bg-accent {
 	background: var(--if-accent-fill);

@@ -3,7 +3,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Interfaces;
 using ImmichFrame.WebApi.Controllers;
+using ImmichFrame.WebApi.Helpers;
+using ImmichFrame.WebApi.Models;
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Tests.Mocks;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -308,6 +311,27 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 Assert.That((bool)library["success"]!, Is.False);
                 Assert.That((string)library["message"]!, Does.StartWith("Enter an API key"));
             });
+        }
+
+        // REGRESSION: the same connection problem was listed once per account, naming none.
+        [Test]
+        public void AccountWarnings_GroupsTheSameProblemAndNamesTheAccounts()
+        {
+            var accounts = new IAccountSettings[]
+            {
+                new ServerAccountSettings { Name = "Family" },
+                new ServerAccountSettings { Name = "Grandma" },
+                new ServerAccountSettings()
+            };
+            var checks = new[]
+            {
+                new AccountCheckResult(false, "Can’t connect to nas:2283.", null),
+                new AccountCheckResult(false, "Can’t connect to nas:2283.", null),
+                new AccountCheckResult(true, "ok", "3.4.1")
+            };
+
+            Assert.That(AdminController.AccountWarnings(accounts, checks),
+                Is.EqualTo(new[] { "Family and Grandma: Can’t connect to nas:2283." }));
         }
 
         // The preview's captions use the photo's own description and tags, not invented text.

@@ -59,8 +59,10 @@
 		/** Opens this account's sheet straight away (Photos' Edit Account… comes through here). */
 		openIndex?: number | null;
 		onopened?: () => void;
-		/** That sheet, opened from elsewhere, has closed: go back to where it was opened from. */
+		/** A sheet opened from elsewhere has closed: go back to where it was opened from. */
 		onreturn?: () => void;
+		/** The Add sheet, opened from elsewhere, added this account. */
+		onaddedelsewhere?: (index: number) => void;
 		onremoveaccount: (index: number) => void;
 		/** IMMICHFRAME_ADMIN_PASSWORD is set on the server, so the password here has no effect. */
 		passwordFromEnvironment?: boolean;
@@ -75,6 +77,7 @@
 		openIndex = null,
 		onopened,
 		onreturn,
+		onaddedelsewhere,
 		onremoveaccount,
 		passwordFromEnvironment = false
 	}: Props = $props();
@@ -169,9 +172,17 @@
 	let draftTouched = $derived(
 		!!(draft?.name || draft?.immichServerUrl || draft?.apiKey || draft?.apiKeyFile)
 	);
+	let draftFromElsewhere = false;
+	function dropDraft() {
+		draft = null;
+		if (draftFromElsewhere) {
+			draftFromElsewhere = false;
+			onreturn?.();
+		}
+	}
 	function closeDraft() {
 		if (draftTouched) confirmDiscardDraft = true;
-		else draft = null;
+		else dropDraft();
 	}
 	function addDraft() {
 		if (!draft || !draftReady) return;
@@ -180,7 +191,13 @@
 		const status = draftStatus;
 		draft = null;
 		onaddaccount(account);
-		if (status) statuses[(settings.Accounts?.length ?? 1) - 1] = status;
+		const index = (settings.Accounts?.length ?? 1) - 1;
+		if (status) statuses[index] = status;
+		// Opened from Photos: choosing its photos is what comes next, so go there.
+		if (draftFromElsewhere) {
+			draftFromElsewhere = false;
+			onaddedelsewhere?.(index);
+		}
 	}
 
 	onMount(() => {
@@ -192,6 +209,7 @@
 	onMount(() => {
 		if (startNew) {
 			startNewAccount();
+			draftFromElsewhere = true;
 			onstartednew?.();
 		}
 		if (openIndex !== null && settings.Accounts?.[openIndex]) {
@@ -245,12 +263,12 @@
 						{/if}
 						<span class="truncate"
 							>{hostOf(account.immichServerUrl) || 'No server yet'}{status?.testing
-								? '\u00a0·\u2002Checking…'
+								? ' · Checking…'
 								: status?.success
-									? `\u00a0·\u2002Immich ${status.version}`
+									? ` · Immich ${status.version}`
 									: status
-										? '\u00a0·\u2002Not connected'
-										: ''}</span
+										? ' · Not connected'
+										: ' · Not tested'}</span
 						>
 					</span>
 				</span>
@@ -327,7 +345,7 @@
 						role: 'destructive',
 						onclick: () => {
 							confirmDiscardDraft = false;
-							draft = null;
+							dropDraft();
 						}
 					}
 				]}

@@ -31,6 +31,14 @@ export class AdminEditor {
 		this.changedKeys.map(settingOf).filter((k, i, all) => all.indexOf(k) === i).length
 	);
 
+	/** Accounts whose custom dates run backwards (start after end): the frame would show
+	 * nothing, so they block saving until fixed. */
+	badRanges = $derived(
+		(this.settings.Accounts ?? []).flatMap((a, i) =>
+			a.imagesFromDate && a.imagesUntilDate && a.imagesFromDate > a.imagesUntilDate ? [i] : []
+		)
+	);
+
 	load(settings: ServerSettings) {
 		// Unfinished format drafts belong to the document being replaced (reload, discard, restore).
 		clearFormatDrafts();

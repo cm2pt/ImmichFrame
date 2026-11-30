@@ -99,7 +99,7 @@
 				<button
 					type="button"
 					data-preferred={button.preferred ? '' : undefined}
-					class="min-h-11 px-3 text-[1.0625rem] focus-visible:bg-black/5 focus-visible:outline-none md:text-[0.875rem] dark:focus-visible:bg-white/10 border-sep {stacked
+					class="min-h-11 px-3 text-[1.0625rem] focus-visible:bg-black/10 focus-visible:!outline-none md:text-[0.875rem] dark:focus-visible:bg-white/15 border-sep {stacked
 						? 'border-t first:border-t-0'
 						: 'border-l first:border-l-0'} {button.preferred
 						? 'font-semibold'

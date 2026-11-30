@@ -52,6 +52,12 @@
 	let excludedTagsMap = $derived(marks(account.excludedTags, 'In Never show'));
 
 	const dateOnly = (iso: string | null | undefined) => (iso ?? '').substring(0, 10);
+	// Dates that run backwards match nothing; saving is blocked until they're fixed.
+	let backwards = $derived(
+		!!account.imagesFromDate &&
+			!!account.imagesUntilDate &&
+			account.imagesFromDate > account.imagesUntilDate
+	);
 	// Which empty date is being picked (its field shows only while it is).
 	let editingDate: string | null = $state(null);
 	// A date field that has just replaced its button: focused, with the picker open.
@@ -316,6 +322,15 @@
 						(v) => (account.imagesUntilDate = v)
 					)}{/snippet}
 			</SettingRow>
+			{#if backwards}
+				<p
+					id="date-range-error"
+					class="ml-6 pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					role="alert"
+				>
+					The start date is after the end date, so no photo would match.
+				</p>
+			{/if}
 		{/if}
 	{/if}
 	<SettingRow title="Minimum rating">
@@ -369,6 +384,10 @@
 			<input
 				type="date"
 				aria-label={label}
+				min={label === 'Until' ? dateOnly(account.imagesFromDate) || undefined : undefined}
+				max={label === 'From' ? dateOnly(account.imagesUntilDate) || undefined : undefined}
+				aria-invalid={backwards}
+				aria-describedby={backwards ? 'date-range-error' : undefined}
 				class="bg-fill h-8 rounded-[7px] px-2.5 text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
 				value={dateOnly(value)}
 				oninput={(e) => set(toIso(e.currentTarget.value))}

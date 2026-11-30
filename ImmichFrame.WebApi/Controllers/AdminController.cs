@@ -173,7 +173,7 @@ namespace ImmichFrame.WebApi.Controllers
 
             return Ok(new SettingsUpdateResultDto
             {
-                Warnings = checks.Where(c => !c.Success).Select(c => c.Message).ToList()
+                Warnings = AccountWarnings(validated.Accounts, checks)
             });
         }
 
@@ -319,7 +319,7 @@ namespace ImmichFrame.WebApi.Controllers
                 .Select(account => ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
             return Ok(new SettingsUpdateResultDto
             {
-                Warnings = checks.Where(c => !c.Success).Select(c => c.Message).ToList()
+                Warnings = AccountWarnings(restored.Accounts, checks)
             });
         }
 
@@ -358,6 +358,29 @@ namespace ImmichFrame.WebApi.Controllers
                 .ToList(),
             Type = a.Type.ToString()
         };
+
+        /// <summary>
+        /// One line per distinct problem, naming the accounts it affects ("Family and Grandma: Can’t
+        /// connect to …"), instead of the same sentence once per account.
+        /// </summary>
+        internal static List<string> AccountWarnings(IEnumerable<IAccountSettings> accounts, AccountCheckResult[] checks) =>
+            accounts.Zip(checks, (account, check) => (account, check))
+                .Select((pair, i) => (pair.account, pair.check, i))
+                .Where(x => !x.check.Success)
+                .GroupBy(x => x.check.Message)
+                .Select(g =>
+                {
+                    var names = g
+                        .Select(x => (x.account as ServerAccountSettings)?.Name is { Length: > 0 } name
+                            ? name.Trim()
+                            : $"Account {x.i + 1}")
+                        .ToList();
+                    var who = names.Count == 1
+                        ? names[0]
+                        : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+                    return $"{who}: {g.Key}";
+                })
+                .ToList();
 
         internal static int ClampPreviewCount(int count) => Math.Clamp(count, 1, MaxPreviewCount);
 

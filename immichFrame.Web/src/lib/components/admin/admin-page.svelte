@@ -101,7 +101,7 @@
 	}
 
 	async function save() {
-		if (invalidFormats.size > 0) return;
+		if (invalidFormats.size > 0 || editor.badRanges.length > 0) return;
 		saving = true;
 		saveError = '';
 		saveWarnings = [];

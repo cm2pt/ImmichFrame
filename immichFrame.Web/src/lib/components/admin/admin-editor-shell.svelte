@@ -209,6 +209,10 @@
 		return null;
 	});
 	let title = $derived(drill?.title ?? current.title);
+	// The window and tab say where you are, like the title bar of System Settings.
+	$effect(() => {
+		document.title = hashPage === null ? 'ImmichFrame Admin' : `${title} – ImmichFrame Admin`;
+	});
 	let backLabel = $derived(drill?.back ?? 'ImmichFrame');
 	function back() {
 		// Opened straight at a deep link there's nothing of ours to go back to: go up instead.
@@ -255,6 +259,7 @@
 
 	// Phone nav bar: becomes solid once the page's large title has scrolled under it.
 	let scrolled = $state(false);
+	let backWidth = $state(44);
 	$effect(() => {
 		const onScroll = () => (scrolled = window.scrollY > 44);
 		onScroll();
@@ -273,18 +278,32 @@
 		).length;
 	}
 
-	let canSave = $derived(editor.dirty && !saving && invalidFormats.size === 0);
+	let canSave = $derived(
+		editor.dirty && !saving && invalidFormats.size === 0 && editor.badRanges.length === 0
+	);
 
 	onMount(() => {
 		const onHash = () => applyPlace();
 		const onBeforeUnload = (e: BeforeUnloadEvent) => {
 			if (editor.dirty) e.preventDefault();
 		};
-		// ⌘S / Ctrl+S saves, as in any editor.
+		// ⌘S / Ctrl+S saves, as in any editor; ⌘F / Ctrl+F goes to the search field, as in
+		// System Settings (on a phone there's no keyboard shortcut to honour).
 		const onKey = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+			if (!(e.metaKey || e.ctrlKey)) return;
+			const key = e.key.toLowerCase();
+			if (key === 's') {
 				e.preventDefault();
 				if (canSave) onsave();
+			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
+				const field = [
+					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
+				].find((el) => el.getClientRects().length > 0);
+				if (field) {
+					e.preventDefault();
+					field.focus();
+					field.select();
+				}
 			}
 		};
 		window.addEventListener('popstate', onHash);
@@ -322,6 +341,19 @@
 	function addAccount() {
 		startNewAccount = true;
 		go('access');
+	}
+	// Back to Photos after a sheet opened from there closes, with focus on the button that opened it.
+	function returnToPhotos() {
+		history.back();
+		// The button comes back with the page (the connection banner only after its re-check),
+		// so look for it for a moment.
+		let tries = 0;
+		const timer = setInterval(() => {
+			const button =
+				document.getElementById('edit-server-key') ?? document.getElementById('photos-add-account');
+			if (button) button.focus({ preventScroll: true });
+			if (button || ++tries > 25) clearInterval(timer);
+		}, 100);
 	}
 	// Photos' "Edit Account…" (when Immich can't be reached) opens that account's sheet there.
 	let editAccountIndex: number | null = $state(null);
@@ -487,30 +519,34 @@
 		{:else}
 			<!-- Transparent at the top; the small title, material and hairline fade in once the
 			     large title scrolls under the bar, as in iOS. -->
+			<!-- The title is centred on the screen, as in iOS, but never wider than the room left
+			     after the back button on both sides: a long name truncates instead of overlapping. -->
 			<header
-				class="sticky top-0 z-30 grid min-h-11 grid-cols-[1fr_minmax(0,auto)_1fr] items-center border-b px-2 transition-[background-color,border-color] duration-200 {scrolled
+				class="sticky top-0 z-30 flex min-h-11 items-center border-b px-2 transition-[background-color,border-color] duration-200 {scrolled
 					? 'border-sep bg-[rgb(249_249_249/0.92)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(22_22_22/0.92)]'
 					: 'border-transparent'}"
 			>
 				<button
 					type="button"
-					class="flex min-h-11 min-w-11 items-center gap-0.5 justify-self-start rounded-md px-1 text-[1.0625rem] whitespace-nowrap text-primary"
+					bind:clientWidth={backWidth}
+					class="relative z-10 flex min-h-11 max-w-[45%] min-w-11 items-center gap-0.5 rounded-md px-1 text-[1.0625rem] whitespace-nowrap text-primary"
+					aria-label="Back to {backLabel}"
 					onclick={back}
 				>
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
-					<!-- The parent's name, as iOS does; once the centred title shows and both won't fit,
-					     only the chevron stays (the name is still read out). -->
-					<span class="truncate" aria-label="Back to {backLabel}"
+					<!-- The parent's name, as iOS does; "Back" once the centred title shows and both
+					     won't fit. -->
+					<span class="truncate"
 						>{scrolled && backLabel.length + title.length > 24 ? 'Back' : backLabel}</span
 					>
 				</button>
 				<span
-					class="min-w-0 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
+					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
 						? 'opacity-100'
 						: 'opacity-0'}"
+					style="max-width: calc(100% - {2 * backWidth + 24}px)"
 					aria-hidden={!scrolled}>{title}</span
 				>
-				<span></span>
 			</header>
 		{/if}
 	</div>
@@ -655,7 +691,11 @@
 										onstartednew={() => (startNewAccount = false)}
 										openIndex={editAccountIndex}
 										onopened={() => (editAccountIndex = null)}
-										onreturn={() => history.back()}
+										onreturn={returnToPhotos}
+										onaddedelsewhere={(index) => {
+											go('photos');
+											photosAccount = index;
+										}}
 										onremoveaccount={removeAccount}
 										{passwordFromEnvironment}
 									/>
@@ -697,9 +737,11 @@
 						</p>
 					{:else if editor.dirty}
 						<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem]">
-							{invalidFormats.size > 0
-								? 'Fix the invalid date or clock pattern to save'
-								: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
+							{editor.badRanges.length > 0
+								? 'The start date is after the end date. Fix it to save.'
+								: invalidFormats.size > 0
+									? 'Fix the invalid date or clock pattern to save'
+									: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
 						</p>
 					{:else}
 						<div class="flex min-w-0 flex-1 flex-col">
@@ -713,7 +755,12 @@
 								</span>
 								{saveWarnings.length ? 'Saved, with a warning' : 'Saved'}
 							</span>
-							<p class="text-label-2 text-[0.8125rem]">
+							<!-- Two lines at most, so it never covers the page; the whole text is in the tooltip
+							     and read out in full. -->
+							<p
+								class="text-label-2 line-clamp-2 text-[0.8125rem]"
+								title={saveWarnings.length ? saveWarnings.join(' ') : undefined}
+							>
 								{saveWarnings.length
 									? saveWarnings.join(' ')
 									: 'Screens in a browser update within a minute.'}
@@ -746,8 +793,12 @@
 							</Btn>
 						</div>
 					{:else}
-						<Btn variant="ghost" color="secondary" size="small" onclick={() => (justSaved = false)}
-							>Dismiss</Btn
+						<Btn
+							variant="ghost"
+							color="secondary"
+							size="small"
+							class="if-hit"
+							onclick={() => (justSaved = false)}>Dismiss</Btn
 						>
 					{/if}
 				</div>

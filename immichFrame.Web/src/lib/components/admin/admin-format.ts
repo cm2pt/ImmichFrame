@@ -37,7 +37,8 @@ export function relativeTime(then: number, now = Date.now()): string {
  */
 export function savedAt(then: number, now = Date.now()): string {
 	const date = new Date(then);
-	const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+	// "1:49 AM" or "01:49", as the system writes times (no zero-padded 12-hour hours).
+	const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 	const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 	const days = Math.round((startOfDay(new Date(now)) - startOfDay(date)) / 86_400_000);
 	let day: string;

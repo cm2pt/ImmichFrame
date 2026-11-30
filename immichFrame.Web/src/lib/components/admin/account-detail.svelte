@@ -38,6 +38,10 @@
 	let editingKey = $state(!initial.key);
 	let confirmRemove = $state(false);
 
+	const uid = $props.id();
+	let badAddress = $derived(
+		!!account.immichServerUrl?.trim() && !isWebAddress(account.immichServerUrl)
+	);
 	// Something to test: a web address and a key (typed, saved, or a key file).
 	let canTest = $derived(
 		isWebAddress(account.immichServerUrl) && !!(account.apiKey || account.apiKeyFile)
@@ -72,11 +76,7 @@
 	</p>
 </div>
 
-<PageCard
-	footer={account.immichServerUrl?.trim() && !isWebAddress(account.immichServerUrl)
-		? 'That isn’t a web address. It looks like http://immich:2283.'
-		: undefined}
->
+<PageCard>
 	<FieldRow
 		title="Server address"
 		placeholder="http://immich:2283"
@@ -84,7 +84,19 @@
 		value={account.immichServerUrl}
 		oninput={(v) => (account.immichServerUrl = v)}
 		onchange={(v) => (account.immichServerUrl = withScheme(v))}
+		invalid={badAddress}
+		describedby={badAddress ? `${uid}-address` : undefined}
 	/>
+	{#if badAddress}
+		<!-- Right under the field it's about, in red, and read out with it. -->
+		<p
+			id="{uid}-address"
+			class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+			aria-live="polite"
+		>
+			That isn’t a web address. It looks like http://immich:2283.
+		</p>
+	{/if}
 	<SettingRow title="Use key file" description="Read the key from a file on the server instead">
 		{#snippet control()}
 			<Toggle aria-label="Use key file" checked={useFile} onCheckedChange={setUseFile} />

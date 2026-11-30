@@ -170,6 +170,7 @@
 		{/each}
 		<button
 			type="button"
+			id="photos-add-account"
 			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
 			onclick={onaddaccount}
 		>
@@ -217,6 +218,7 @@
 				<button
 					type="button"
 					class="min-h-11 flex-1 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+					id="edit-server-key"
 					onclick={() => oneditaccount?.(i)}>Edit Server and Key…</button
 				>
 				<button

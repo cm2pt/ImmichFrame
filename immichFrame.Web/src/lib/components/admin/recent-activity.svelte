@@ -99,6 +99,8 @@
 			const res = await adminApi.restoreSettingsVersion(row.version);
 			if (res.status !== 200) throw new Error();
 			onrestored();
+			// The restore is itself a new version: list it.
+			await load();
 		} catch {
 			error = 'That didn’t work. Try again.';
 		} finally {
@@ -157,7 +159,7 @@
 								and {row.lines.length - 3} more
 							</p>{/if}
 						<p class="text-label-2 mt-0.5 text-[0.8125rem] md:text-[0.75rem]">
-							{when}{row.saves > 1 ? `\u00a0·\u2002saved ${row.saves} times` : ''}
+							{when}{row.saves > 1 ? ` · saved ${row.saves} times` : ''}
 						</p>
 					</div>
 					{#if index === 0}

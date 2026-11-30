@@ -89,7 +89,11 @@
 					<li>On the Apple TV, install <strong>ImmichFrame</strong> from the App Store.</li>
 					<li>{@render enterAddress()}</li>
 				{:else if device === 'ios'}
-					<li>Name it above, then scan the code with the Camera app or open the link in Safari.</li>
+					<li>
+						Name it above, then {isLocal
+							? 'open the link below in Safari on the iPad or iPhone'
+							: 'scan the code with the Camera app or open the link in Safari'}.
+					</li>
 					<li>Tap Share, then <em>Add to Home Screen</em>, for a full-screen frame.</li>
 					<li>Turn off Auto-Lock in Settings → Display &amp; Brightness if it stays plugged in.</li>
 				{:else if device === 'android'}
@@ -104,7 +108,9 @@
 					</li>
 					<li>{@render enterAddress()}</li>
 				{:else}
-					<li>Name it above, then open the link on that screen or scan the code.</li>
+					<li>
+						Name it above, then open the link on that screen{isLocal ? '' : ' or scan the code'}.
+					</li>
 					<li>Switch the browser to full screen and leave it running.</li>
 				{/if}
 			</ol>

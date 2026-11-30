@@ -8,6 +8,9 @@
 		oninput: (value: string) => void;
 		/** When editing ends (the field loses focus with a changed value), e.g. to tidy it up. */
 		onchange?: (value: string) => void;
+		/** Marks the value as wrong, and names the element that says why. */
+		invalid?: boolean;
+		describedby?: string;
 		id?: string;
 		/** Long paths: show the start and the end ("/run/…/immich.key") until the field is edited. */
 		truncate?: 'middle';
@@ -21,6 +24,8 @@
 		autocomplete = 'off',
 		oninput,
 		onchange,
+		invalid = false,
+		describedby,
 		id,
 		truncate
 	}: Props = $props();
@@ -55,6 +60,8 @@
 			onblur={() => (focused = false)}
 			oninput={(e) => oninput(e.currentTarget.value)}
 			onchange={(e) => onchange?.(e.currentTarget.value)}
+			aria-invalid={invalid || undefined}
+			aria-describedby={describedby}
 			class="min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem] {parts
 				? 'text-transparent'
 				: ''}"
