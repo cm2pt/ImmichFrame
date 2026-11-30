@@ -542,10 +542,8 @@
 							{#snippet control()}
 								<PopupSelect
 									label="Download again after"
-									options={withCurrent(
-										renewOptions,
-										get('renewImagesDuration'),
-										(n) => `${n} days`
+									options={withCurrent(renewOptions, get('renewImagesDuration'), (n) =>
+										n === 0 ? 'Every Time' : n === 1 ? '1 Day' : `${n} Days`
 									)}
 									value={String(get('renewImagesDuration'))}
 									onchange={(v) => (general.renewImagesDuration = Number(v))}

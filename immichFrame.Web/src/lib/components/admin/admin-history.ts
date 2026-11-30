@@ -1,3 +1,4 @@
+import { languageName } from './language-names';
 import { settingOf } from './admin-editor.svelte';
 import { accountDefaults, generalDefaults } from './admin-defaults';
 
@@ -135,6 +136,7 @@ function value(key: string, raw: string): string {
 	if (raw === 'false') return 'off';
 	if (key === 'Interval' || key === 'TransitionDuration') return `${raw} s`;
 	if (key === 'Rating') return raw === '0' ? 'Any' : `${raw} star${raw === '1' ? '' : 's'} and up`;
+	if (key === 'Language') return languageName(raw);
 	if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) return raw.slice(0, 10);
 	return raw;
 }

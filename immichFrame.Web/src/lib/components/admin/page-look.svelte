@@ -3,7 +3,7 @@
 	import Toggle from './toggle.svelte';
 	import Glyph from './glyph.svelte';
 	import FieldRow from './field-row.svelte';
-	import * as locales from 'date-fns/locale';
+	import { languageCodes, languageName, sameLanguage } from './language-names';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
 	import { isCalendarLink, isFullWebAddress, isLatLong } from './admin-editor.svelte';
@@ -189,36 +189,20 @@
 		colors.find((c) => c.value === current.toLowerCase())?.name ?? 'Custom';
 	const usesBox = $derived(get('style') === 'solid' || get('style') === 'transition');
 
-	// Languages: the codes date-fns has a locale for, written as .NET reads them ("pt", "pt-BR").
-	// date-fns has no plain "en" (only enUS, enGB…), so English is added by hand.
-	const names = new Intl.DisplayNames(['en'], { type: 'language' });
-	const extraLanguageNames: Record<string, string> = { se: 'Northern Sami' };
+	// Languages: the saved value keeps its spelling ("ptBR" from an older file stays "ptBR").
 	const languageOptions = $derived.by(() => {
-		const codes = [
-			'en',
-			...Object.keys(locales)
-				.filter((key) => /^[a-z]{2,3}([A-Z]{2})?$/.test(key) && key !== 'enUS')
-				.map((key) => key.replace(/^([a-z]{2,3})([A-Z]{2})$/, '$1-$2'))
-		];
-		// The saved value as it's written ("ptBR" from an older file stays "ptBR").
+		const codes = languageCodes();
 		const current = get('language') ?? 'en';
-		const same = codes.findIndex((code) => code.replace('-', '') === current.replace('-', ''));
+		const same = codes.findIndex((code) => sameLanguage(code, current));
 		if (same < 0) codes.push(current);
 		else codes[same] = current;
 		return codes
-			.map((code) => {
-				let label = code;
-				try {
-					label = names.of(code) ?? code;
-				} catch {
-					// keep the code
-				}
-				// Some browsers don't know every code date-fns has: name those by hand.
-				if (label === code) label = extraLanguageNames[code] ?? code;
-				return { value: code, label };
-			})
+			.map((code) => ({ value: code, label: languageName(code) }))
 			.sort((a, b) => a.label.localeCompare(b.label));
 	});
+
+	// The frame reads 0 days ahead as 1 (today): show what it does.
+	const daysAhead = $derived(Math.max(1, get('calendarDaysAhead') ?? 1));
 
 	const fontSizes = [
 		{ value: '14px', label: 'Small' },
@@ -909,10 +893,10 @@
 					{#snippet control()}
 						<PopupSelect
 							label="Show events for"
-							options={withSaved(calendarRanges, get('calendarDaysAhead'), (n) =>
+							options={withSaved(calendarRanges, daysAhead, (n) =>
 								n === 1 ? 'Today' : `Next ${n} Days`
 							)}
-							value={String(get('calendarDaysAhead') ?? 1)}
+							value={String(daysAhead)}
 							onchange={(v) => (general.calendarDaysAhead = Number(v))}
 						/>
 					{/snippet}

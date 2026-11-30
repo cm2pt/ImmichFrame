@@ -87,6 +87,7 @@
 	async function forget(screen: ScreenDto) {
 		confirmForget = null;
 		actionError = '';
+		const index = (screens ?? []).findIndex((s) => s.clientIdentifier === screen.clientIdentifier);
 		try {
 			const res = await adminApi.forgetScreen(screen.clientIdentifier!);
 			if (res.status >= 400) throw new Error();
@@ -94,6 +95,14 @@
 			actionError = `Couldn’t forget ${screenName(screen)}. Try again.`;
 		}
 		await load();
+		// The row (and the button that had focus) is gone: land on the screen that took its place,
+		// else the one above, else the page title.
+		await tick();
+		const menus = [...document.querySelectorAll<HTMLElement>('[id^="screen-menu-"]')];
+		(
+			menus[Math.min(index, menus.length - 1)] ??
+			document.querySelector<HTMLElement>('[data-page-title]')
+		)?.focus();
 	}
 
 	const tiles: Record<string, { glyph: GlyphName; color: string }> = {
@@ -135,6 +144,8 @@
 		}
 		return numbers;
 	});
+	// Where the screen asks from ("192.168.1.40"), so two unnamed iPads can be told apart.
+	const addressOf = (screen: ScreenDto) => screen.remoteAddress?.replace(/^::ffff:/, '') ?? '';
 	const screenName = (screen: ScreenDto) => {
 		if (screen.name?.trim()) return screen.name.trim();
 		const n = unnamedNumbers[screen.clientIdentifier ?? ''] ?? 1;
@@ -263,7 +274,9 @@
 										: 'bg-[#ff9f0a]'}"
 								></span>
 								<span
-									>{device.label}&nbsp;·&ensp;<span class="whitespace-nowrap"
+									>{device.label}&nbsp;·&ensp;{#if addressOf(screen)}{addressOf(
+											screen
+										)}&nbsp;·&ensp;{/if}<span class="whitespace-nowrap"
 										>{live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}</span
 									></span
 								>

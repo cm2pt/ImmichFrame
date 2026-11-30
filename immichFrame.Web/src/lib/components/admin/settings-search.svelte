@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import * as locales from 'date-fns/locale';
+	import { languageCodes, languageName, nativeLanguageName } from './language-names';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
 
@@ -11,6 +11,8 @@
 		sub?: 'captions';
 		/** With several accounts, the account a Photos setting belongs to. */
 		account?: number;
+		/** Rows to land on instead while this one is hidden (the switch that shows it). */
+		then?: string[];
 	}
 
 	/** A setting that only shows once something else is set: why, and where to set that. */
@@ -42,36 +44,23 @@
 		unlock: 'API key'
 	};
 
-	// Language names, in English and in the language itself ("German", "Deutsch"), so typing
-	// either finds Language.
+	// Language names, in English and in the language itself ("German", "Deutsch"; "Portuguese
+	// (Brazil)", "Brazilian Portuguese"), so typing any of them finds Language.
 	const languageWords = (() => {
-		// The same list as the Language pop-up: English, and regional ones ("pt-BR", "zh-TW").
-		const codes = [
-			'en',
-			...Object.keys(locales)
-				.filter((key) => /^[a-z]{2,3}([A-Z]{2})?$/.test(key))
-				.map((key) => key.replace(/^([a-z]{2,3})([A-Z]{2})$/, '$1-$2'))
-		];
-		const english = new Intl.DisplayNames(['en'], { type: 'language' });
-		const words = codes.flatMap((code) =>
-			[english, safeNames(code)].map((names) => {
-				try {
-					const name = names?.of(code);
-					return name && name !== code ? name.toLowerCase() : '';
-				} catch {
-					return ''; // a code this browser doesn't know
-				}
-			})
-		);
+		const dialects = new Intl.DisplayNames(['en'], { type: 'language' });
+		const words = languageCodes().flatMap((code) => {
+			let dialect = '';
+			try {
+				dialect = dialects.of(code) ?? '';
+			} catch {
+				// a code this browser doesn't know
+			}
+			return [languageName(code), nativeLanguageName(code), dialect].map((w) =>
+				w === code ? '' : w.toLowerCase()
+			);
+		});
 		return words.filter((w, i) => w && words.indexOf(w) === i).join(' ');
 	})();
-	function safeNames(code: string) {
-		try {
-			return new Intl.DisplayNames([code], { type: 'language' });
-		} catch {
-			return null;
-		}
-	}
 
 	// Every setting by the title its row shows, with a few words people might type instead.
 	const index: Entry[] = [

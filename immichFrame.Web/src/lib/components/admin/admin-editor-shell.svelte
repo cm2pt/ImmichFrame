@@ -343,10 +343,15 @@
 		await tick();
 		window.dispatchEvent(new CustomEvent('if-reveal', { detail: hit.title }));
 		await new Promise((r) => setTimeout(r, 260));
-		const target =
-			document.querySelector<HTMLElement>(`[data-setting="${CSS.escape(hit.title)}"]`) ??
-			document.querySelector<HTMLElement>(`section[aria-label="${CSS.escape(hit.title)}"]`);
-		if (!target) return;
+		const find = (title: string) =>
+			document.querySelector<HTMLElement>(`[data-setting="${CSS.escape(title)}"]`) ??
+			document.querySelector<HTMLElement>(`section[aria-label="${CSS.escape(title)}"]`);
+		// A hidden row (the time format under a switched-off Clock) lands on what shows it.
+		const target = [hit.title, ...(hit.then ?? [])].map(find).find((el) => !!el) ?? null;
+		if (!target) {
+			document.querySelector<HTMLElement>('[data-page-title]')?.focus({ preventScroll: true });
+			return;
+		}
 		const visible = (el: Element) => el.getClientRects().length > 0;
 		// The control to land on: a field marked invalid in the same group (what the save bar
 		// points at), else the chosen option, else the first control on screen (a segmented

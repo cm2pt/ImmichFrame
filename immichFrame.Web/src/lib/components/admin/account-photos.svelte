@@ -56,6 +56,13 @@
 	let badDays = $derived(account.imagesFromDays != null && !validDays(account.imagesFromDays));
 	// Dates that run backwards match nothing; saving is blocked until they're fixed.
 	let backwards = $derived(datesBackwards(account.imagesFromDate, account.imagesUntilDate));
+	// The frame starts at "last N days" when there's no start date (an older file can have both).
+	let daysRangeEmpty = $derived(
+		!account.imagesFromDate &&
+			account.imagesFromDays != null &&
+			!!account.imagesUntilDate &&
+			Date.parse(account.imagesUntilDate) < Date.now() - account.imagesFromDays * 86_400_000
+	);
 	// Which empty date is being picked (its field shows only while it is).
 	let editingDate: string | null = $state(null);
 	// A date field that has just replaced its button: focused, with the picker open.
@@ -323,7 +330,9 @@
 			<SettingRow title="From" nested>
 				{#snippet control()}{@render datePick(
 						'From',
-						'Oldest Photo',
+						account.imagesFromDays != null
+							? `${account.imagesFromDays.toLocaleString('en')} Days Ago`
+							: 'Oldest Photo',
 						account.imagesFromDate,
 						(v) => (account.imagesFromDate = v)
 					)}{/snippet}
@@ -343,6 +352,12 @@
 					role="alert"
 				>
 					The start date is after the end date, so no photo would match.
+				</p>
+			{/if}
+			{#if !backwards && daysRangeEmpty}
+				<p class="text-label-2 ml-6 pb-2.5 text-[0.8125rem]">
+					{account.imagesFromDays} days ago is after the end date, so no photo would match. Pick a start
+					date.
 				</p>
 			{/if}
 		{/if}

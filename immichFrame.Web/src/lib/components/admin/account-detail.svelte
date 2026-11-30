@@ -126,7 +126,7 @@
 			class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
 			aria-live="polite"
 		>
-			That isn’t a web address. It looks like http://immich:2283.
+			A server address looks like http://immich:2283, with http:// or https:// at the start.
 		</p>
 	{/if}
 	<SettingRow title="Use key file" description="Read the key from a file on the server instead">

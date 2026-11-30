@@ -392,12 +392,12 @@ body.if-sheet-open .if-savebar {
 	}
 }
 
-/* Focus rings, as on macOS: a soft accent ring just outside the control that follows its
-   shape. Unlayered on purpose, so it wins over the per-element outline utilities. Rows in a
+/* Focus rings, as on macOS: an accent ring just outside the control that follows its shape,
+   in the full accent so it stands out 3:1 against the page in both appearances (WCAG 1.4.11). Unlayered on purpose, so it wins over the per-element outline utilities. Rows in a
    grouped card get rounded corners for the ring (they have no radius of their own). */
 .if-admin :focus-visible,
 .if-admin .bg-fill:has(:focus-visible) {
-	outline: 3px solid color-mix(in srgb, var(--if-accent-fill) 55%, transparent);
+	outline: 3px solid var(--if-accent-fill);
 	outline-offset: 1px;
 }
 /* A filled button (Save) gets its ring in the full accent, set off by a gap, so it shows on the
@@ -430,7 +430,7 @@ body.if-sheet-open .if-savebar {
 	.if-admin [data-setting]:has(> span > input:focus-visible),
 	.if-admin [data-setting]:has(> span input:focus-visible) {
 		border-radius: 6px;
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--if-accent-fill) 45%, transparent);
+		box-shadow: 0 0 0 3px var(--if-accent-fill);
 	}
 }
 /* Containers that receive focus from code (sheets, menus) to move it along never show a ring. */

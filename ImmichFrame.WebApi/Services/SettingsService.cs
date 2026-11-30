@@ -347,10 +347,12 @@ public class SettingsService : ISettingsProvider
 
         var general = raw.GeneralSettingsImpl;
         if (general == null) return;
-        void Range(double value, double min, double max, string what)
+        // Named as the admin page names the row (admin-editor.svelte.ts generalProblems).
+        void Range(double value, double min, double max, string row, string unit, bool whole = true)
         {
-            if (value < min || value > max)
-                throw new SettingsNotValidException($"{what} must be between {min} and {max}.");
+            if (value < min || value > max || (whole && value != Math.Floor(value)))
+                throw new SettingsNotValidException(
+                    $"“{row}” must be {(whole ? "a whole" : "a")} number of {unit} from {min.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} to {max.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)}.");
         }
         void OneOf(string? value, string what, params string[] allowed)
         {
@@ -358,11 +360,11 @@ public class SettingsService : ISettingsProvider
                 throw new SettingsNotValidException($"{what} must be one of: {string.Join(", ", allowed)}.");
         }
 
-        Range(general.Interval, 1, 86400, "The time on each photo (seconds)");
-        Range(general.TransitionDuration, 0, 60, "The change between photos (seconds)");
-        Range(general.RenewImagesDuration, 0, 3650, "How long images are kept (days)");
-        Range(general.RefreshAlbumPeopleInterval, 1, 8760, "The album refresh (hours)");
-        Range(general.CalendarDaysAhead, 0, 365, "The calendar days ahead");
+        Range(general.Interval, 1, 86400, "Time on each photo", "seconds");
+        Range(general.TransitionDuration, 0, 60, "Change between photos", "seconds", whole: false);
+        Range(general.RenewImagesDuration, 0, 3650, "Download again after", "days");
+        Range(general.RefreshAlbumPeopleInterval, 1, 8760, "Refresh albums and people", "hours");
+        Range(general.CalendarDaysAhead, 0, 365, "Show events for", "days");
         OneOf(general.Layout, "The layout", "single", "splitview");
         OneOf(general.Style, "The style behind the clock and captions", "none", "solid", "transition", "blur");
         OneOf(general.SlideshowOrder, "The order", SlideshowOrders.Random, SlideshowOrders.Shuffle,
@@ -436,7 +438,7 @@ public class SettingsService : ISettingsProvider
     private static readonly HashSet<string> Languages = new("af ar arDZ arEG arMA arSA arTN az be beTarask bg bn bs ca ckb cs cy da de deAT el en enAU enCA enGB enIE enIN enNZ enUS enZA eo es et eu faIR fi fr frCA frCH fy gd gl gu he hi hr ht hu hy id is it itCH ja jaHira ka kk km kn ko lb lt lv mk mn ms mt nb nl nlBE nn oc pl pt ptBR ro ru se sk sl sq sr srLatn sv ta te th tr ug uk uz uzCyrl vi zhCN zhHK zhTW".Split(' '), StringComparer.Ordinal);
 
     private static readonly System.Text.RegularExpressions.Regex WebLink = new(
-        @"^https?://([^\s\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:([0-9]{1,5}))?([/?#][^\s\\]*)?\z",
+        @"^https?://([^\s\u0085\uFEFF\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:([0-9]{1,5}))?([/?#][^\s\u0085\uFEFF\\]*)?\z",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
 import { formatExample } from './format-presets';
-import { isWebLink, nameKey } from './admin-rules';
+import { initialsOf, isWebLink, nameKey } from './admin-rules';
+import { languageName } from './language-names';
 import { withScheme } from './admin-library.svelte';
 
 describe('generalProblems', () => {
@@ -108,7 +109,13 @@ describe('web addresses', () => {
 		['http://ex ample.com', false],
 		['http://a..b', false],
 		[' http://x', false],
-		['http://x/a b', false]
+		['http://x/a b', false],
+		['http://[1]', false],
+		['http://[::::]', false],
+		['http://[1.2.3.4]', false],
+		['http://x/\ufeff', false],
+		['http://x/\u0085', false],
+		['http://[::1]/', true]
 	])('%s → %s', (address, ok) => {
 		expect(isWebLink(address)).toBe(ok);
 	});
@@ -132,5 +139,31 @@ describe('account names', () => {
 		['Av\u00f3', 'Avo', false]
 	])('%s vs %s → same: %s', (a, b, same) => {
 		expect(nameKey(a) === nameKey(b)).toBe(same);
+	});
+});
+
+describe('initials', () => {
+	// REGRESSION: "👵🏼 Grandma's Photos" showed half an emoji (a lone surrogate) and "G".
+	it.each([
+		['Alex Smith', 'AS'],
+		["👵🏼 Grandma's Photos", 'GP'],
+		['2', '2'],
+		['Émile', 'É'],
+		['', '']
+	])('%s → %s', (name, initials) => {
+		expect(initialsOf(name)).toBe(initials);
+	});
+});
+
+describe('language names', () => {
+	// REGRESSION: older files' "ptBR" showed as the raw code.
+	it.each([
+		['pt-BR', 'Portuguese (Brazil)'],
+		['ptBR', 'Portuguese (Brazil)'],
+		['en', 'English'],
+		['sr-Latn', 'Serbian (Latin)'],
+		['beTarask', 'Belarusian (Taraškievica)']
+	])('%s → %s', (code, name) => {
+		expect(languageName(code)).toBe(name);
 	});
 });

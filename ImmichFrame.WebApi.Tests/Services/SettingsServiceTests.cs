@@ -300,8 +300,8 @@ namespace ImmichFrame.WebApi.Tests.Services
 
         // REGRESSION: the server saved interval 0, a negative transition, a made-up layout or order,
         // a calendar that isn't a link and two accounts with the same name.
-        [TestCase("interval", "time on each photo")]
-        [TestCase("transition", "change between photos")]
+        [TestCase("interval", "“Time on each photo”")]
+        [TestCase("transition", "“Change between photos”")]
         [TestCase("layout", "layout")]
         [TestCase("order", "order")]
         [TestCase("calendar", "isn't a link")]
@@ -442,6 +442,12 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("http://a..b", false)]
         [TestCase(" http://x", false)]
         [TestCase("http://x/a b", false)]
+        [TestCase("http://[1]", false)]
+        [TestCase("http://[::::]", false)]
+        [TestCase("http://[1.2.3.4]", false)]
+        [TestCase("http://x/\ufeff", false)]
+        [TestCase("http://x/\u0085", false)]
+        [TestCase("http://[::1]/", true)]
         public void IsWebLink_MatchesThePage(string address, bool expected) =>
             Assert.That(SettingsService.IsWebLink(address), Is.EqualTo(expected));
 

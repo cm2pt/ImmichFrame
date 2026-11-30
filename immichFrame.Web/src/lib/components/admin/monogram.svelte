@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getAvatarUrl } from '$lib/services/admin';
 	import Glyph from './glyph.svelte';
+	import { initialsOf } from './admin-rules';
 
 	interface Props {
 		name: string;
@@ -12,14 +13,9 @@
 	let { name, size = 36, avatarOf = null }: Props = $props();
 
 	// Initials of a name ("Alex Smith" → "AS"), or the text as given for short labels ("2").
-	let initials = $derived(
-		name
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((part) => part[0]?.toUpperCase())
-			.join('')
-	);
+	// Words that start with an emoji or a symbol are skipped ("👵🏼 Grandma's Photos" → "GP"), and
+	// a letter is taken whole, never half of a surrogate pair.
+	let initials = $derived(initialsOf(name));
 
 	// A generic name ("Account 1" → "1") gets Apple's person silhouette instead of a digit.
 	let generic = $derived(initials === '' || /^\d+$/.test(initials));

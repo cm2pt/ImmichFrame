@@ -175,7 +175,9 @@ export function isLatLong(value: string): boolean {
 /** What's wrong, and where on the page to fix it (the save bar's message jumps there). */
 export interface Problem {
 	text: string;
-	at?: { page: string; title: string; sub?: 'captions'; account?: number };
+	/** Where to fix it. `then` lists the rows to land on instead while the row is hidden (the
+	 * time format under a switched-off Clock): never a jump to nothing. */
+	at?: { page: string; title: string; sub?: 'captions'; account?: number; then?: string[] };
 }
 
 /** The settings that must be in a range or one of a set (the server checks the same). A value
@@ -183,20 +185,27 @@ export interface Problem {
 export function generalProblems(g: GeneralSettings): Problem[] {
 	const out: Problem[] = [];
 	const look = (title: string) => ({ page: 'look', title });
-	const captions = (title: string) => ({ page: 'look', title, sub: 'captions' as const });
+	const captions = (title: string, ...then: string[]) => ({
+		page: 'look',
+		title,
+		sub: 'captions' as const,
+		then
+	});
 	const access = (title: string) => ({ page: 'access', title });
 	const n = (v: number) => v.toLocaleString('en');
+	// Named as the page names the row: "“Show events for” must be a whole number of days…".
 	const range = (
 		v: number | null | undefined,
 		min: number,
 		max: number,
-		what: string,
+		row: string,
+		unit: string,
 		at: Problem['at'],
 		whole = true
 	) => {
 		if (v != null && (Number.isNaN(v) || v < min || v > max || (whole && !Number.isInteger(v))))
 			out.push({
-				text: `${what} must be ${whole ? 'a whole number ' : ''}from ${n(min)} to ${n(max)}.`,
+				text: `“${row}” must be ${whole ? 'a whole' : 'a'} number of ${unit} from ${n(min)} to ${n(max)}.`,
 				at
 			});
 	};
@@ -209,30 +218,32 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		if (v != null && v !== '' && !allowed.includes(v))
 			out.push({ text: `${what} isn’t one of the choices.`, at });
 	};
-	range(g.interval, 1, 86400, 'Time on each photo (seconds)', look('Time on each photo'));
+	range(g.interval, 1, 86400, 'Time on each photo', 'seconds', look('Time on each photo'));
 	range(
 		g.transitionDuration,
 		0,
 		60,
-		'Change between photos (seconds)',
+		'Change between photos',
+		'seconds',
 		look('Change between photos'),
 		false
 	);
-	range(
-		g.renewImagesDuration,
-		0,
-		3650,
-		'How long images are kept (days)',
-		access('Keep images on disk')
-	);
+	range(g.renewImagesDuration, 0, 3650, 'Download again after', 'days', {
+		...access('Download again after'),
+		then: ['Keep images on disk']
+	});
 	range(
 		g.refreshAlbumPeopleInterval,
 		1,
 		8760,
-		'Refresh albums and people (hours)',
+		'Refresh albums and people',
+		'hours',
 		access('Refresh albums and people')
 	);
-	range(g.calendarDaysAhead, 0, 365, 'Show events for (days)', look('Show events for'));
+	range(g.calendarDaysAhead, 0, 365, 'Show events for', 'days', {
+		...look('Show events for'),
+		then: ['Calendars']
+	});
 	oneOf(g.layout, ['single', 'splitview'], 'The layout', look('Layout'));
 	oneOf(
 		g.style,
@@ -241,23 +252,26 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		captions('Behind the clock and captions')
 	);
 	oneOf(g.slideshowOrder, ['random', 'shuffle', 'oldest', 'newest'], 'The order', look('Order'));
-	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', look('Weather'));
+	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', { ...look('Units'), then: ['API key'] });
 	for (const [colour, what, title] of [
 		[g.primaryColor, 'The text color', 'Text color'],
 		[g.secondaryColor, 'The box color', 'Box color']
 	] as const) {
 		if (colour && !isColour(colour))
-			out.push({ text: `${what} isn’t a color, like #ffffff.`, at: captions(title) });
+			out.push({
+				text: `${what} isn’t a color, like #ffffff.`,
+				at: captions(title, 'Behind the clock and captions')
+			});
 	}
-	for (const [pattern, what, title] of [
-		[g.clockFormat, 'The time format', 'Time format'],
-		[g.clockDateFormat, 'The date format', 'Date format'],
-		[g.photoDateFormat, 'The date taken format', 'Date taken']
+	for (const [pattern, what, title, parent] of [
+		[g.clockFormat, 'The time format', 'Time format', 'Clock'],
+		[g.clockDateFormat, 'The date format', 'Date format', 'Clock'],
+		[g.photoDateFormat, 'The date taken format', 'Date taken', 'Date taken']
 	] as const) {
 		if (pattern && formatExample(pattern, g.language, false) === null)
 			out.push({
 				text: `${what} can’t be read: letters must be date codes, other text in 'quotes'.`,
-				at: captions(title)
+				at: captions(title, parent)
 			});
 	}
 	if (g.baseFontSize && !/^\d+(\.\d+)?(px|rem|em|%)$/.test(g.baseFontSize))

@@ -37,11 +37,19 @@ export function isLanguage(value: string): boolean {
  * browsers tidy up what .NET refuses ("http:/x", "https:\\x", "http://imm%69ch").
  */
 const webLink =
-	/^https?:\/\/([^\s\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:(\d{1,5}))?([/?#][^\s\\]*)?$/i;
+	/^https?:\/\/([^\s\u0085\uFEFF\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:(\d{1,5}))?([/?#][^\s\u0085\uFEFF\\]*)?$/i;
 
 export function isWebLink(value: string): boolean {
 	const m = webLink.exec(value);
-	return !!m && (m[5] === undefined || Number(m[5]) <= 65535);
+	if (!m || (m[5] !== undefined && Number(m[5]) > 65535)) return false;
+	if (!m[2].startsWith('[')) return true;
+	// A bracketed host must be a real IPv6 address ("[1]" and "[::::]" aren't), as .NET checks.
+	try {
+		new URL(value);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -54,4 +62,18 @@ export function nameKey(name: string | null | undefined): string {
 		.replace(/\p{Cf}/gu, '')
 		.trim()
 		.toLowerCase();
+}
+
+/**
+ * Initials of a name ("Alex Smith" → "AS"; "2" stays "2"). Words that start with an emoji or a
+ * symbol are skipped ("👵🏼 Grandma's Photos" → "GP"), and a letter is taken whole, never half of
+ * a surrogate pair.
+ */
+export function initialsOf(name: string): string {
+	return name
+		.split(/\s+/)
+		.filter((part) => /^[\p{L}\p{N}]/u.test(part))
+		.slice(0, 2)
+		.map((part) => (Array.from(part)[0] ?? '').toUpperCase())
+		.join('');
 }
