@@ -182,11 +182,11 @@ img.icon-weather {
 /* Search result: briefly highlight the row the admin jumped to. */
 @keyframes if-flash {
 	0%,
-	55% {
-		background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+	65% {
+		background: color-mix(in oklab, var(--if-accent-fill) 16%, transparent);
 		box-shadow:
-			-16px 0 0 color-mix(in oklab, var(--color-primary) 12%, transparent),
-			16px 0 0 color-mix(in oklab, var(--color-primary) 12%, transparent);
+			-16px 0 0 color-mix(in oklab, var(--if-accent-fill) 16%, transparent),
+			16px 0 0 color-mix(in oklab, var(--if-accent-fill) 16%, transparent);
 	}
 	100% {
 		background: transparent;
@@ -195,13 +195,9 @@ img.icon-weather {
 			16px 0 0 transparent;
 	}
 }
-/* Search result: the row is tinted edge to edge within its group, separators hidden. */
+/* Search result: the row is tinted edge to edge within its group, as System Settings does. */
 .if-admin .if-flash {
-	animation: if-flash 1.1s ease-out;
-	border-color: transparent !important;
-}
-.if-admin .if-flash + * {
-	border-color: transparent !important;
+	animation: if-flash 1.6s ease-out;
 }
 /* iPhone Safari zooms the page into any field whose text is under 16px when it's tapped, and
    doesn't zoom back. On phones every field (and the invisible select behind each pop-up

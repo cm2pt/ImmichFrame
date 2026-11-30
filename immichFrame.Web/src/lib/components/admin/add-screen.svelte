@@ -4,6 +4,7 @@
 	import ValueRow from './value-row.svelte';
 	import PageCard from './page-card.svelte';
 	import Segmented from './segmented.svelte';
+	import SettingRow from './setting-row.svelte';
 
 	interface Props {
 		/** The saved frame secret (screens use the saved one, not an unsaved edit). */
@@ -54,30 +55,33 @@
 {/snippet}
 
 <PageCard title="Add a screen" footer={note}>
-	<div class="py-3">
-		<Segmented
-			label="Device"
-			value={device}
-			options={[
-				{ value: 'appletv', label: 'Apple TV' },
-				{ value: 'ios', label: 'iPad or iPhone' },
-				{ value: 'android', label: 'Android' },
-				{ value: 'browser', label: 'Browser' }
-			]}
-			onchange={(v) => (device = v)}
+	<!-- Rows like the rest of Settings: which device, its name (for the web ones), then the steps. -->
+	<SettingRow title="Device" wide>
+		{#snippet control()}
+			<Segmented
+				label="Device"
+				value={device}
+				options={[
+					{ value: 'appletv', label: 'Apple TV' },
+					{ value: 'ios', label: 'iPad or iPhone' },
+					{ value: 'android', label: 'Android' },
+					{ value: 'browser', label: 'Browser' }
+				]}
+				onchange={(v) => (device = v)}
+			/>
+		{/snippet}
+	</SettingRow>
+	{#if !usesApp}
+		<!-- Before the steps: the name goes into the link and the code, so it comes before scanning. -->
+		<FieldRow
+			title="Name"
+			placeholder={`Optional, e.g. ${nameExample}`}
+			value={screenName}
+			oninput={(v) => (screenName = v)}
 		/>
-		{#if !usesApp}
-			<!-- First: the name goes into the link and the code, so it has to come before scanning. -->
-			<div class="mt-3 -mb-1">
-				<FieldRow
-					title="Name"
-					placeholder={`Optional, e.g. ${nameExample}`}
-					value={screenName}
-					oninput={(v) => (screenName = v)}
-				/>
-			</div>
-		{/if}
-		<div class="mt-4 flex gap-5">
+	{/if}
+	<div class="border-sep border-t py-3">
+		<div class="flex gap-5">
 			<ol
 				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] leading-[1.45]"
 			>

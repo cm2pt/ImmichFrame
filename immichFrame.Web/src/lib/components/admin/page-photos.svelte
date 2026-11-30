@@ -19,11 +19,19 @@
 		settings: ServerSettings;
 		version: number;
 		onaddaccount: () => void;
+		/** Opens the account's server and key (on Access & Accounts), to fix a connection. */
+		oneditaccount?: (index: number) => void;
 		/** The account drilled into, or null for the list. The shell titles the page with it. */
 		selected?: number | null;
 	}
 
-	let { settings, version, onaddaccount, selected = $bindable(null) }: Props = $props();
+	let {
+		settings,
+		version,
+		onaddaccount,
+		oneditaccount,
+		selected = $bindable(null)
+	}: Props = $props();
 
 	let accounts = $derived(settings.Accounts ?? []);
 	// Bumped by Try Again: libraryFor fetches again for an account whose last try failed.
@@ -197,17 +205,26 @@
 	</div>
 	{#if unreachable(i)}
 		<!-- What's wrong, and the way out, before the settings that can't load. -->
-		<div class="bg-group rounded-group flex min-h-11 items-center gap-3 px-4 py-2.5" role="status">
-			<span class="h-2 w-2 shrink-0 rounded-full bg-[#ff3b30]"></span>
-			<p class="min-w-0 flex-1 text-[0.9375rem] md:text-[0.875rem]">
-				<span class="font-medium">Can’t reach Immich.</span>
-				<span class="text-label-2">{libraries[i]?.message}</span>
-			</p>
-			<button
-				type="button"
-				class="if-hit shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
-				onclick={() => retries++}>Try Again</button
-			>
+		<div class="bg-group rounded-group px-4" role="status">
+			<div class="flex gap-3 py-3">
+				<span class="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-[#ff3b30]"></span>
+				<p class="min-w-0 flex-1 text-[0.9375rem] leading-snug md:text-[0.875rem]">
+					<span class="font-medium">Can’t reach Immich.</span>
+					<span class="text-label-2">{libraries[i]?.message}</span>
+				</p>
+			</div>
+			<div class="border-sep flex border-t">
+				<button
+					type="button"
+					class="min-h-11 flex-1 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+					onclick={() => oneditaccount?.(i)}>Edit Server and Key…</button
+				>
+				<button
+					type="button"
+					class="min-h-11 shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
+					onclick={() => retries++}>Try Again</button
+				>
+			</div>
 		</div>
 	{/if}
 	{#key `${version}-${i}`}

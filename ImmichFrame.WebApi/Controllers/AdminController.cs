@@ -186,7 +186,7 @@ namespace ImmichFrame.WebApi.Controllers
             }
             catch (Exception ex)
             {
-                return new AccountTestResultDto { Success = false, Message = ex.Message };
+                return new AccountTestResultDto { Success = false, Message = ImmichErrors.DescribeSettings(ex, account.ApiKeyFile) };
             }
 
             var check = await ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory);
@@ -215,7 +215,7 @@ namespace ImmichFrame.WebApi.Controllers
             }
             catch (Exception ex)
             {
-                return new AccountLibraryDto { Success = false, Message = ex.Message };
+                return new AccountLibraryDto { Success = false, Message = ImmichErrors.DescribeSettings(ex, account.ApiKeyFile) };
             }
 
             return await ImmichAccountLibrary.Load(account, _httpClientFactory);

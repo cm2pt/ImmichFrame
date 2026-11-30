@@ -259,7 +259,7 @@
 				aria-label={manualPlaceholder}
 				class="bg-fill rounded-control w-full px-2.5 py-1.5 text-[1rem] outline-none md:text-[0.875rem]"
 			/>
-			<Btn type="submit" size="small">Add</Btn>
+			<Btn type="submit" size="small" disabled={!manual.trim()}>Add</Btn>
 		</form>
 		{#if manualError}<p class="mt-1 px-1 text-[0.75rem] text-[#d70015] dark:text-[#ff6961]">
 				{manualError}

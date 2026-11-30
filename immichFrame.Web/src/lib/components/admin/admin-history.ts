@@ -102,6 +102,7 @@ function value(key: string, raw: string): string {
 	if (raw === 'true') return 'on';
 	if (raw === 'false') return 'off';
 	if (key === 'Interval' || key === 'TransitionDuration') return `${raw} s`;
+	if (key === 'Rating') return raw === '0' ? 'Any' : `${raw} star${raw === '1' ? '' : 's'} and up`;
 	if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) return raw.slice(0, 10);
 	return raw;
 }
@@ -140,7 +141,11 @@ export function humanizeChange(line: string, accountNames: string[]): string {
  * The save bar's words for one unsaved change, from an editor key ("General.showClock" →
  * "Clock changed"); null when it can't be named plainly (then the bar just counts).
  */
-export function describeUnsavedChange(key: string, accountNames: string[]): string | null {
+export function describeUnsavedChange(
+	key: string,
+	accountNames: string[],
+	current?: unknown
+): string | null {
 	if (key === 'Accounts.length') return null;
 	const m = /^(General|Accounts\.(\d+))\.(\w+)$/.exec(key);
 	if (!m) return null;
@@ -148,8 +153,16 @@ export function describeUnsavedChange(key: string, accountNames: string[]): stri
 	const label = labels[field];
 	if (!label) return null;
 	const account =
-		m[2] !== undefined && accountNames.length > 1 ? `${accountNames[Number(m[2])]}: ` : '';
-	return `${account}${label} changed`;
+		m[2] !== undefined && accountNames.length > 1 ? `${accountNames[Number(m[2])]} › ` : '';
+	// A switch, a number or a named choice reads as its new value ("Videos: on", "Change between
+	// photos: 2 s"); text, colours, lists and secrets just say they changed.
+	const plain =
+		typeof current === 'boolean' ||
+		typeof current === 'number' ||
+		(typeof current === 'string' && !!values[field]?.[current]);
+	return plain
+		? `${account}${label}: ${value(field, String(current))}`
+		: `${account}${label} changed`;
 }
 
 /**
@@ -160,7 +173,8 @@ export function describeUnsavedChange(key: string, accountNames: string[]): stri
 export function describeUnsavedChanges(
 	keys: string[],
 	savedCount: number,
-	accountNames: string[]
+	accountNames: string[],
+	currentValue?: (key: string) => unknown
 ): string | null {
 	const count = accountNames.length;
 	if (keys.includes('Accounts.length') && Math.abs(count - savedCount) === 1) {
@@ -174,5 +188,7 @@ export function describeUnsavedChanges(
 			return 'Account removed';
 		}
 	}
-	return keys.length === 1 ? describeUnsavedChange(keys[0], accountNames) : null;
+	return keys.length === 1
+		? describeUnsavedChange(keys[0], accountNames, currentValue?.(keys[0]))
+		: null;
 }

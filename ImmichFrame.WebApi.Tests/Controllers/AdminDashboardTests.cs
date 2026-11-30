@@ -306,7 +306,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.Multiple(() =>
             {
                 Assert.That((bool)library["success"]!, Is.False);
-                Assert.That((string)library["message"]!, Does.Contain("ApiKey"));
+                Assert.That((string)library["message"]!, Does.StartWith("Enter an API key"));
             });
         }
 

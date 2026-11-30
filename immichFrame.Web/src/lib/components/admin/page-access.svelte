@@ -18,6 +18,7 @@
 	} from './admin-library.svelte';
 	import Monogram from './monogram.svelte';
 	import Sheet from './sheet.svelte';
+	import AlertDialog from './alert-dialog.svelte';
 	import ValueRow from './value-row.svelte';
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
@@ -55,6 +56,9 @@
 		startNew?: boolean;
 		/** Told once the Add sheet has opened, so a later visit doesn't reopen it. */
 		onstartednew?: () => void;
+		/** Opens this account's sheet straight away (Photos' Edit Account… comes through here). */
+		openIndex?: number | null;
+		onopened?: () => void;
 		onremoveaccount: (index: number) => void;
 		/** IMMICHFRAME_ADMIN_PASSWORD is set on the server, so the password here has no effect. */
 		passwordFromEnvironment?: boolean;
@@ -66,6 +70,8 @@
 		onaddaccount,
 		startNew = false,
 		onstartednew,
+		openIndex = null,
+		onopened,
 		onremoveaccount,
 		passwordFromEnvironment = false
 	}: Props = $props();
@@ -105,6 +111,14 @@
 	let libraries = $derived((settings.Accounts ?? []).map((account) => libraryFor(account)));
 	const accountName = (account: ServerAccountSettings, i: number) =>
 		accountLabel(account, i, libraries[i]);
+	// "immich.example.com" or "immich:2283", as people say it.
+	const hostOf = (url: string | null | undefined) => {
+		try {
+			return url ? new URL(withScheme(url)).host : '';
+		} catch {
+			return url ?? '';
+		}
+	};
 
 	async function check(account: ServerAccountSettings): Promise<AccountStatus> {
 		try {
@@ -139,6 +153,15 @@
 		draft = {};
 		draftStatus = undefined;
 	}
+	// Leaving a new account with something typed in asks first, as iOS does for a sheet with edits.
+	let confirmDiscardDraft = $state(false);
+	let draftTouched = $derived(
+		!!(draft?.name || draft?.immichServerUrl || draft?.apiKey || draft?.apiKeyFile)
+	);
+	function closeDraft() {
+		if (draftTouched) confirmDiscardDraft = true;
+		else draft = null;
+	}
 	function addDraft() {
 		if (!draft || !draftReady) return;
 		const account = $state.snapshot(draft) as ServerAccountSettings;
@@ -160,6 +183,10 @@
 			startNewAccount();
 			onstartednew?.();
 		}
+		if (openIndex !== null && settings.Accounts?.[openIndex]) {
+			openAccount = openIndex;
+			onopened?.();
+		}
 	});
 
 	let advancedOpen = $state(false);
@@ -179,7 +206,7 @@
 <div class="flex flex-col gap-7">
 	<PageCard
 		title="Immich accounts"
-		footer="The frame only reads from Immich. Each account’s key stays on the server."
+		footer="Where each account’s photos come from. The frame only reads from Immich, and keys stay on the server; which photos show is set under Photos."
 	>
 		{#each settings.Accounts ?? [] as account, index (index)}
 			{@const status = statuses[index]}
@@ -197,16 +224,22 @@
 					<span
 						class="text-label-2 flex items-center gap-1.5 truncate text-[0.8125rem] md:text-[0.75rem]"
 					>
-						{#if status?.testing}
-							Checking…
-						{:else if status?.success}
+						<!-- This list is about the connection (the photos are chosen under Photos), so it
+						     names the server, then its state. -->
+						{#if status?.success}
 							<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#30d158]"></span>
-							Connected&nbsp;·&ensp;Immich {status.version}
-						{:else if status}
-							<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span> Not connected
-						{:else}
-							{account.immichServerUrl || 'Not set up'}
+						{:else if status && !status.testing}
+							<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 						{/if}
+						<span class="truncate"
+							>{hostOf(account.immichServerUrl) || 'No server yet'}{status?.testing
+								? '\u00a0·\u2002Checking…'
+								: status?.success
+									? `\u00a0·\u2002Immich ${status.version}`
+									: status
+										? '\u00a0·\u2002Not connected'
+										: ''}</span
+						>
 					</span>
 				</span>
 				<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
@@ -252,7 +285,7 @@
 		<Sheet
 			title="New Account"
 			returnFocusTo="add-account"
-			onclose={() => (draft = null)}
+			onclose={closeDraft}
 			confirm={{ label: 'Add', disabled: !draftReady, onconfirm: addDraft }}
 		>
 			<AccountDetail
@@ -266,6 +299,28 @@
 				}}
 			/>
 		</Sheet>
+		{#if confirmDiscardDraft}
+			<AlertDialog
+				title="Discard this account?"
+				message="What you’ve entered won’t be kept."
+				buttons={[
+					{
+						label: 'Keep Editing',
+						role: 'cancel',
+						preferred: true,
+						onclick: () => (confirmDiscardDraft = false)
+					},
+					{
+						label: 'Discard',
+						role: 'destructive',
+						onclick: () => {
+							confirmDiscardDraft = false;
+							draft = null;
+						}
+					}
+				]}
+			/>
+		{/if}
 	{/if}
 
 	<PageCard

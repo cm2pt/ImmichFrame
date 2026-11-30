@@ -41,9 +41,11 @@
 			(preferred ?? panel?.querySelector<HTMLElement>('button'))?.focus();
 		}, 30);
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && cancel) {
+			if (e.key === 'Escape') {
+				// The alert answers Escape alone: a sheet underneath must not also close.
 				e.preventDefault();
-				cancel.onclick();
+				e.stopImmediatePropagation();
+				cancel?.onclick();
 			}
 			// Focus stays inside the alert, as with a real modal.
 			if (e.key === 'Tab' && panel) {
@@ -65,7 +67,12 @@
 
 <!-- Apple's alert: a small centred card over a dimmed page, title and message centred, the
      buttons in a row under a hairline (stacked when there are three). -->
-<div use:portal class="if-admin fixed inset-0 z-[60] flex items-center justify-center p-6">
+<!-- Transparent: .if-admin carries the page's opaque background, which would hide the page. -->
+<div
+	use:portal
+	class="if-admin fixed inset-0 z-[60] flex items-center justify-center p-6"
+	style="background:transparent"
+>
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
 		class="absolute inset-0 bg-black/30 dark:bg-black/55"

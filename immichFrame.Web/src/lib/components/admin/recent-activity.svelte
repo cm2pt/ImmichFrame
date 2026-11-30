@@ -165,6 +165,7 @@
 					{:else if confirming !== row.version}
 						<Btn
 							id={`history-${row.version}`}
+							class="if-hit"
 							size="small"
 							variant="outline"
 							color="secondary"

@@ -77,10 +77,16 @@
 	>
 		<span class="text-[0.9375rem] md:text-[0.875rem]">Settings file</span>
 		<span class="flex gap-2">
-			<Btn size="small" variant="outline" color="secondary" onclick={() => input?.click()}
-				>Restore from File…</Btn
+			<Btn
+				size="small"
+				variant="outline"
+				color="secondary"
+				class="if-hit"
+				onclick={() => input?.click()}>Restore from File…</Btn
 			>
-			<Btn size="small" variant="outline" color="secondary" onclick={download}>Export</Btn>
+			<Btn size="small" variant="outline" color="secondary" class="if-hit" onclick={download}
+				>Export</Btn
+			>
 		</span>
 		<input
 			bind:this={input}

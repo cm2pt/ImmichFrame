@@ -44,6 +44,22 @@ namespace ImmichFrame.WebApi.Helpers
                 : $"Couldn’t talk to Immich at {where}: {ex.Message}";
         }
 
+        /// <summary>
+        /// An account's settings that can't be used as they are (no key, an unreadable key file),
+        /// in the admin page's words rather than the config validator's.
+        /// </summary>
+        public static string DescribeSettings(Exception ex, string? keyFile) => ex switch
+        {
+            FileNotFoundException or DirectoryNotFoundException =>
+                $"There’s no key file at {keyFile} on the ImmichFrame server.",
+            UnauthorizedAccessException => $"The ImmichFrame server isn’t allowed to read {keyFile}.",
+            _ when ex.Message.StartsWith("Either ApiKey or ApiKeyFile", StringComparison.Ordinal) =>
+                "Enter an API key, or turn on Use Key File and give its path.",
+            _ when ex.Message.StartsWith("Cannot specify both", StringComparison.Ordinal) =>
+                "Use an API key or a key file, not both.",
+            _ => ex.Message
+        };
+
         /// <summary>The address as people type it ("immich:2283"), or the raw text if it doesn't parse.</summary>
         private static string Host(string? serverUrl)
         {

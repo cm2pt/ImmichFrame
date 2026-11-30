@@ -318,6 +318,12 @@
 		startNewAccount = true;
 		go('access');
 	}
+	// Photos' "Edit Account…" (when Immich can't be reached) opens that account's sheet there.
+	let editAccountIndex: number | null = $state(null);
+	function editAccount(index: number) {
+		editAccountIndex = index;
+		go('access');
+	}
 
 	function removeAccount(index: number) {
 		editor.settings.Accounts = (editor.settings.Accounts ?? []).filter((_, i) => i !== index);
@@ -342,12 +348,19 @@
 	let barVisible = $derived(editor.dirty || justSaved || !!saveError);
 	// One phrase for the unsaved changes when there is one ("Grandpa added"); otherwise the bar
 	// counts them, and so does Discard.
+	// The live value behind a flat key ("General.showClock", "Accounts.0.showVideos").
+	const valueAt = (key: string): unknown => {
+		const [scope, a, b] = key.split('.');
+		if (scope === 'General') return (editor.settings.General as Record<string, unknown>)?.[a];
+		return (editor.settings.Accounts?.[Number(a)] as Record<string, unknown> | undefined)?.[b];
+	};
 	let unsavedPhrase = $derived(
 		editor.dirty
 			? describeUnsavedChanges(
 					editor.changedKeys,
 					(JSON.parse(editor.saved).Accounts ?? []).length,
-					(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
+					(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a))),
+					valueAt
 				)
 			: null
 	);
@@ -476,8 +489,8 @@
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
 					<!-- The parent's name, as iOS does; once the centred title shows and both won't fit,
 					     only the chevron stays (the name is still read out). -->
-					<span class={scrolled && backLabel.length + title.length > 24 ? 'sr-only' : 'truncate'}
-						>{backLabel}</span
+					<span class="truncate" aria-label="Back to {backLabel}"
+						>{scrolled && backLabel.length + title.length > 24 ? 'Back' : backLabel}</span
 					>
 				</button>
 				<span
@@ -601,6 +614,7 @@
 									settings={editor.settings}
 									version={editor.version}
 									onaddaccount={addAccount}
+									oneditaccount={editAccount}
 									bind:selected={photosAccount}
 								/>
 								{#if photosAccount === null}<UpNext {preview} />{/if}
@@ -627,6 +641,8 @@
 											(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
 										startNew={startNewAccount}
 										onstartednew={() => (startNewAccount = false)}
+										openIndex={editAccountIndex}
+										onopened={() => (editAccountIndex = null)}
 										onremoveaccount={removeAccount}
 										{passwordFromEnvironment}
 									/>
@@ -698,6 +714,7 @@
 								color="secondary"
 								size="small"
 								disabled={saving}
+								class="if-hit"
 								onclick={discard}
 							>
 								{editor.changeCount > 3 && !unsavedPhrase
@@ -708,6 +725,7 @@
 								size="small"
 								loading={saving}
 								disabled={!canSave}
+								class="if-hit"
 								onclick={onsave}
 								title="Save (⌘S)"
 							>

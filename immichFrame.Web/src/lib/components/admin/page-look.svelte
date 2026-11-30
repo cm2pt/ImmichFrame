@@ -204,11 +204,19 @@
 	function focusOnMount(node: HTMLInputElement) {
 		node.focus();
 	}
+	// A calendar is a web link (http, https or webcal); anything else can't be fetched.
+	const calendarLink = (raw: string) => /^(https?|webcals?):\/\/[^\s/]+\S*$/i.test(raw.trim());
+	let calendarProblem = $derived(
+		newCalendar.trim() && !calendarLink(newCalendar)
+			? 'A calendar link starts with https:// or webcal://.'
+			: ''
+	);
 	function addCalendar() {
 		const url = newCalendar.trim();
-		if (!url) return;
+		if (!url || !calendarLink(url)) return false;
 		general.webcalendars = [...(general.webcalendars ?? []), url];
 		newCalendar = '';
+		return true;
 	}
 
 	// Browsers only share location with HTTPS pages.
@@ -784,8 +792,7 @@
 						class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0"
 						onsubmit={(e) => {
 							e.preventDefault();
-							addCalendar();
-							addingCalendar = false;
+							if (addCalendar()) addingCalendar = false;
 						}}
 					>
 						<input
@@ -798,15 +805,20 @@
 						/>
 						<button
 							type="button"
-							class="text-label-2 text-[0.875rem]"
+							class="if-hit text-label-2 text-[0.875rem]"
 							onclick={() => (addingCalendar = false)}>Cancel</button
 						>
 						<button
 							type="submit"
-							class="text-[0.875rem] font-semibold text-primary disabled:opacity-40"
-							disabled={!newCalendar.trim()}>Add</button
+							class="if-hit text-[0.875rem] font-semibold text-primary disabled:opacity-40"
+							disabled={!newCalendar.trim() || !!calendarProblem}>Add</button
 						>
 					</form>
+					{#if calendarProblem}
+						<p class="pb-2 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" aria-live="polite">
+							{calendarProblem}
+						</p>
+					{/if}
 				{:else}
 					<button
 						type="button"

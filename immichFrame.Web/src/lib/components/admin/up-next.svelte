@@ -30,7 +30,7 @@
 		{#if preview.state === 'error'}
 			<p class="text-[0.8125rem]">
 				{preview.message}
-				<button class="text-primary" onclick={() => preview.load(4)}>Try Again</button>
+				<button class="if-hit text-primary" onclick={() => preview.load(4)}>Try Again</button>
 			</p>
 		{:else}
 			<div class="grid grid-cols-4 gap-2">

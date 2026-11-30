@@ -38,6 +38,11 @@
 	let editingKey = $state(!initial.key);
 	let confirmRemove = $state(false);
 
+	// Something to test: a web address and a key (typed, saved, or a key file).
+	let canTest = $derived(
+		isWebAddress(account.immichServerUrl) && !!(account.apiKey || account.apiKeyFile)
+	);
+
 	function setUseFile(value: boolean) {
 		useFile = value;
 		if (value) account.apiKey = null;
@@ -67,14 +72,16 @@
 	</p>
 </div>
 
-<PageCard footer="Only for this page, e.g. Family or Joana. The frame never shows it.">
-	<FieldRow
-		title="Name"
-		placeholder={immichName || 'Optional'}
-		value={account.name}
-		oninput={(v) => (account.name = v.trim() ? v : null)}
-	/>
-</PageCard>
+{#if onremove}
+	<PageCard footer="Only for this page, e.g. Family or Joana. The frame never shows it.">
+		<FieldRow
+			title="Name"
+			placeholder={immichName || 'Optional'}
+			value={account.name}
+			oninput={(v) => (account.name = v.trim() ? v : null)}
+		/>
+	</PageCard>
+{/if}
 
 <PageCard
 	footer={account.immichServerUrl?.trim() && !isWebAddress(account.immichServerUrl)
@@ -135,15 +142,27 @@
 	<button
 		type="button"
 		class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary disabled:opacity-50 md:text-[0.875rem]"
-		disabled={status?.testing}
+		disabled={status?.testing || !canTest}
 		onclick={ontest}
 	>
 		{status?.testing ? 'Testing…' : 'Test Connection'}
 	</button>
 </PageCard>
 
+<!-- A new account asks for what's required first; the optional name comes after. -->
+{#if !onremove}
+	<PageCard footer="Only for this page, e.g. Family or Joana. The frame never shows it.">
+		<FieldRow
+			title="Name"
+			placeholder={immichName || 'Optional'}
+			value={account.name}
+			oninput={(v) => (account.name = v.trim() ? v : null)}
+		/>
+	</PageCard>
+{/if}
+
 {#if onremove}
-	<PageCard footer="Changes here, removing included, take effect when you save the page.">
+	<PageCard footer="Changes, including removing it, apply when you save.">
 		{#if confirmRemove}
 			<div class="pb-3">
 				<InlineConfirm
