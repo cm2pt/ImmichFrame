@@ -194,7 +194,7 @@
 			title: 'Immich accounts',
 			page: 'access',
 			words:
-				'api key token server address url host connection user add delete remove login rename name'
+				'api key token key file server address url host connection user add delete remove login rename name'
 		},
 		{ title: 'Frame secret', page: 'access', words: 'authentication password screens' },
 		{ title: 'Admin password', page: 'access', words: 'login sign in' },
@@ -221,7 +221,11 @@
 			words: 'devices tv apple tv ipad frames connected rename forget'
 		},
 		{ title: 'Recent changes', page: 'access', words: 'history undo restore' },
-		{ title: 'Backup', page: 'access', words: 'download export import restore' },
+		{
+			title: 'Backup',
+			page: 'access',
+			words: 'download export import restore file settings file backup file json'
+		},
 		{ title: 'Preview', page: 'look', words: 'live preview' },
 		{ title: 'Up next', page: 'photos', words: 'sample shuffle' }
 	];

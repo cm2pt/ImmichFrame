@@ -411,36 +411,23 @@ public class SettingsService : ISettingsProvider
     /// </summary>
     internal static bool IsDateFnsPattern(string pattern)
     {
-        const string codes = "GyYRuQqMLwIdDEeicabBhHKkmsSXxOoPptT";
-        for (var i = 0; i < pattern.Length;)
+        // date-fns's own steps (format.js): long tokens (P, p) first, which always expand to
+        // valid patterns; then the format tokens, where an unquoted letter must be one of its
+        // formatters and D, DD, YY and YYYY throw without extra options.
+        const string formatters = "GyYRuQqMLwIdDEeciabBhHKkmsSXxOztT";
+        var longTokens = System.Text.RegularExpressions.Regex.Matches(pattern, @"P+p+|P+|p+|''|'(''|[^'])+('|$)|.", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var rest = string.Concat(longTokens.Select(m => m.Value[0] is 'P' or 'p' ? "" : m.Value));
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(rest, @"[yYQqMLwIdDecihHKkms]o|(\w)\1*|''|'(''|[^'])+('|$)|.", System.Text.RegularExpressions.RegexOptions.Singleline))
         {
-            var c = pattern[i];
-            if (c == '\'')
+            var token = m.Value;
+            var first = token[0];
+            if (token == "''" || first == '\'') continue;
+            if (formatters.Contains(first))
             {
-                // '' is a literal quote; otherwise text runs to the next unpaired quote.
-                if (i + 1 < pattern.Length && pattern[i + 1] == '\'') { i += 2; continue; }
-                var end = i + 1;
-                while (true)
-                {
-                    end = pattern.IndexOf('\'', end);
-                    if (end < 0) return true; // as date-fns does: an unclosed quote runs to the end
-                    if (end + 1 < pattern.Length && pattern[end + 1] == '\'') { end += 2; continue; }
-                    break;
-                }
-                i = end + 1;
+                if (token is "D" or "DD" or "YY" or "YYYY") return false;
                 continue;
             }
-            if (char.IsAsciiLetter(c))
-            {
-                if (!codes.Contains(c)) return false;
-                var run = 1;
-                while (i + run < pattern.Length && pattern[i + run] == c) run++;
-                if (c == 'D' && run <= 2) return false;
-                if (c == 'Y' && (run == 2 || run == 4)) return false;
-                i += run;
-                continue;
-            }
-            i++;
+            if (char.IsAsciiLetter(first)) return false;
         }
         return true;
     }

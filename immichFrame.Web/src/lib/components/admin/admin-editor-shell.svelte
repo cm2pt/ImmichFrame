@@ -529,10 +529,12 @@
 	let justSaved = $state(false);
 	// Set by Restore, so the bar confirms what came back ("Restored the settings from 2:34 AM").
 	let restoredFrom: string | null = $state(null);
+	// Only a new save time shows "Saved" (clearing the warnings when a save starts must not).
 	$effect(() => {
 		if (!savedAt) return;
 		justSaved = true;
-		const timer = setTimeout(() => (justSaved = false), saveWarnings.length ? 12_000 : 2_500);
+		const warned = untrack(() => saveWarnings.length > 0);
+		const timer = setTimeout(() => (justSaved = false), warned ? 12_000 : 2_500);
 		return () => clearTimeout(timer);
 	});
 	$effect(() => {

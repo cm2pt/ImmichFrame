@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { matchSavedAccount, settingsForExport, settingsFromFile } from './settings-file';
+import {
+	matchSavedAccounts,
+	removedAccounts,
+	settingsForExport,
+	settingsFromFile
+} from './settings-file';
 
 const server = 'http://immich:2283';
 const saved = {
@@ -150,9 +155,29 @@ describe('export and restore', () => {
 	});
 });
 
-describe('matchSavedAccount', () => {
+describe('matchSavedAccounts', () => {
 	it('uses the only account on a server when there is one', () => {
 		const other = [{ immichServerUrl: 'http://other', apiKey: 'k' }];
-		expect(matchSavedAccount({ immichServerUrl: 'http://other' }, 3, other)?.apiKey).toBe('k');
+		expect(matchSavedAccounts([{ immichServerUrl: 'http://other' }, {}], other)[0]?.apiKey).toBe(
+			'k'
+		);
+	});
+
+	// REGRESSION: [Grandma, Kids] matched Grandma by name and then Kids by position to the same
+	// saved Grandma, so Kids got Grandma's key (and Family's removal went unannounced).
+	it('never gives one saved key to two accounts', () => {
+		const restored = settingsFromFile(
+			{
+				Accounts: [
+					{ name: 'Grandma', immichServerUrl: server },
+					{ name: 'Kids', immichServerUrl: server }
+				]
+			},
+			saved
+		);
+		expect(restored.Accounts?.map((a) => a.apiKey)).toEqual(['key-grandma', undefined]);
+		expect(removedAccounts(restored.Accounts ?? [], saved.Accounts).map((a) => a.name)).toEqual([
+			'Family'
+		]);
 	});
 });

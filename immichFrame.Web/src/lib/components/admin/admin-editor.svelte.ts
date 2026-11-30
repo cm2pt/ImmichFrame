@@ -265,9 +265,9 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 	if (g.language && !isLanguage(g.language))
 		out.push({ text: 'The language isn’t one the frame can show.', at: captions('Language') });
 	if (g.weatherIconUrl && !isFullWebAddress(g.weatherIconUrl.replace('{IconId}', 'x')))
-		out.push({ text: 'The weather icon address must be a web address.', at: look('Weather') });
+		out.push({ text: 'The weather icon address must be a web address.', at: look('Icon address') });
 	for (const calendar of g.webcalendars ?? []) {
-		if (!/^(https?|webcals?):\/\/[^\s/]+\S*$/i.test(calendar)) {
+		if (!isCalendarLink(calendar)) {
 			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: look('Calendars') });
 			break;
 		}
@@ -288,4 +288,21 @@ export function datesBackwards(
 }
 
 /** A full web address as typed, scheme included (nothing is added before checking). */
-export const isFullWebAddress = (v: string) => /^https?:\/\/[^\s/?#]+\S*$/i.test(v.trim());
+export function isFullWebAddress(v: string): boolean {
+	if (v !== v.trim() || /\s/.test(v)) return false;
+	try {
+		// A one-off parse, not state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const url = new URL(v);
+		return (
+			(url.protocol === 'http:' || url.protocol === 'https:') &&
+			/^[a-z0-9_.-]+$|^\[[0-9a-f:.]+\]$/i.test(url.hostname)
+		);
+	} catch {
+		return false;
+	}
+}
+
+/** A calendar link: https, http, webcal or webcals, with a host. */
+export const isCalendarLink = (v: string) =>
+	isFullWebAddress(v.replace(/^webcals?:\/\//i, 'https://'));

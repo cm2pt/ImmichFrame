@@ -111,6 +111,21 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That((await admin.DeleteAsync("/api/Admin/Screens/living-room")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
 
+        // REGRESSION: a screen named with a slash (?client=Kitchen/Left) couldn't be renamed or
+        // forgotten: the encoded %2F stayed encoded in the route value.
+        [Test]
+        public async Task Screens_IdWithASlash_CanBeRenamedAndForgotten()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            var screen = _factory.CreateClient();
+            (await screen.GetAsync("/api/Config?clientIdentifier=Kitchen%2FLeft")).EnsureSuccessStatusCode();
+
+            var rename = await admin.PutAsJsonAsync("/api/Admin/Screens/Kitchen%2FLeft/Name", new { Name = "Kitchen" });
+            Assert.That(rename.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/Kitchen%2FLeft")).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
         [Test]
         public async Task ClientRequests_WithoutTheSecret_AreNotRecorded()
         {

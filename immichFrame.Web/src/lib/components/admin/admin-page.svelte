@@ -167,15 +167,13 @@
 								.split('.')
 								.at(-1)
 						: undefined;
-				// The server's own message when it sent one; an error page from a proxy is not shown
-				// as text ("<html>…"), only its status.
-				const text = typeof data === 'string' && !/^\s*</.test(data) ? data : '';
+				// The server's own explanation (JSON detail) when it sent one; any other body (a
+				// proxy's error page, plain text) shows only as its status.
 				saveError =
 					(typeof data === 'object' && data?.detail) ||
 					(unreadable
 						? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
 						: '') ||
-					text ||
 					`Couldn’t save (HTTP ${res.status}). Try again.`;
 			}
 		} catch {

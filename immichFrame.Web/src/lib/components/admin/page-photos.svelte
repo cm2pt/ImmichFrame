@@ -148,7 +148,7 @@
 			>
 				<Monogram name={monogramOf(accountLabel(account, i, libraries[i]))} avatarOf={i} />
 				<span class="min-w-0 flex-1">
-					<span class="block text-[0.9375rem] md:text-[0.875rem]"
+					<span class="block truncate text-[0.9375rem] md:text-[0.875rem]"
 						>{accountLabel(account, i, libraries[i])}</span
 					>
 					<span
@@ -210,7 +210,9 @@
 		<div class="bg-group rounded-group px-4" role="status">
 			<div class="flex gap-3 py-3">
 				<span class="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-[#ff3b30]"></span>
-				<p class="min-w-0 flex-1 text-[0.9375rem] leading-snug md:text-[0.875rem]">
+				<p
+					class="min-w-0 flex-1 text-[0.9375rem] leading-snug [overflow-wrap:anywhere] md:text-[0.875rem]"
+				>
 					<span class="font-medium">Can’t reach Immich.</span>
 					<span class="text-label-2">{libraries[i]?.message}</span>
 				</p>

@@ -154,19 +154,46 @@ export function settingsForExport(saved: ServerSettings): ServerSettings {
  * server address alone never decides between them: an ambiguous account gets no key, and the
  * page asks for one, rather than a key that shows someone else's photos.
  */
-export function matchSavedAccount(
-	account: ServerAccountSettings,
-	index: number,
+export function matchSavedAccounts(
+	accounts: ServerAccountSettings[],
 	saved: ServerAccountSettings[]
-): ServerAccountSettings | undefined {
-	const sameServer = saved.filter((a) => a.immichServerUrl === account.immichServerUrl);
-	const name = account.name?.trim();
-	if (name) {
-		const named = sameServer.filter((a) => a.name?.trim() === name);
-		if (named.length === 1) return named[0];
-	}
-	if (saved[index] && saved[index].immichServerUrl === account.immichServerUrl) return saved[index];
-	return sameServer.length === 1 ? sameServer[0] : undefined;
+): (ServerAccountSettings | undefined)[] {
+	// Each saved account is matched at most once, claimed in that order of confidence: a key
+	// matched twice would let one account show another's photos.
+	const claimed = new Set<number>();
+	const matches: (number | undefined)[] = accounts.map(() => undefined);
+	const sameServer = (i: number, j: number) =>
+		saved[j].immichServerUrl === accounts[i].immichServerUrl;
+	const claim = (i: number, j: number | undefined) => {
+		if (j === undefined || claimed.has(j) || matches[i] !== undefined) return;
+		matches[i] = j;
+		claimed.add(j);
+	};
+	accounts.forEach((account, i) => {
+		const name = account.name?.trim();
+		if (!name) return;
+		const named = saved.flatMap((a, j) => (sameServer(i, j) && a.name?.trim() === name ? [j] : []));
+		if (named.length === 1) claim(i, named[0]);
+	});
+	accounts.forEach((_, i) => {
+		if (saved[i] && sameServer(i, i)) claim(i, i);
+	});
+	// Only when that server has a single saved account at all: "the one left over" is a guess
+	// (a new account could take a removed one's key).
+	accounts.forEach((_, i) => {
+		const onServer = saved.flatMap((_, j) => (sameServer(i, j) ? [j] : []));
+		if (onServer.length === 1) claim(i, onServer[0]);
+	});
+	return matches.map((j) => (j === undefined ? undefined : saved[j]));
+}
+
+/** The saved accounts a set of accounts leaves out (their photos leave the frame). */
+export function removedAccounts(
+	accounts: ServerAccountSettings[],
+	saved: ServerAccountSettings[]
+): ServerAccountSettings[] {
+	const kept = new Set(matchSavedAccounts(accounts, saved));
+	return saved.filter((a) => !kept.has(a));
 }
 
 /**
@@ -191,12 +218,17 @@ export function settingsFromFile(parsed: unknown, saved: ServerSettings): Server
 	const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 	const savedAccounts = saved.Accounts ?? [];
 	const general = parsed.General ? clean(parsed.General, generalKinds, 'General') : {};
+	const fileAccounts = parsed.Accounts
+		? (parsed.Accounts as Record<string, unknown>[]).map(
+				(raw, i) => clean(raw, accountKinds, `Account ${i + 1}`) as ServerAccountSettings
+			)
+		: [];
+	const fileMatches = matchSavedAccounts(fileAccounts, savedAccounts);
 	const restored: ServerSettings = {
 		General: { ...copy(saved.General ?? {}), ...general },
 		Accounts: parsed.Accounts
-			? (parsed.Accounts as Record<string, unknown>[]).map((raw, i) => {
-					const account = clean(raw, accountKinds, `Account ${i + 1}`) as ServerAccountSettings;
-					const match = matchSavedAccount(account, i, savedAccounts);
+			? fileAccounts.map((account, i) => {
+					const match = fileMatches[i];
 					const base = match ? (copy(match) as Record<string, unknown>) : {};
 					// A key comes only through the matching rules below, never by laying over.
 					for (const key of accountSecrets) delete base[key];
@@ -211,7 +243,7 @@ export function settingsFromFile(parsed: unknown, saved: ServerSettings): Server
 	}
 	(restored.Accounts ?? []).forEach((account, i) => {
 		if (account.apiKeyFile) return;
-		const match = matchSavedAccount(account, i, savedAccounts);
+		const match = parsed.Accounts ? fileMatches[i] : savedAccounts[i];
 		if (!match) return;
 		const a = account as Record<string, unknown>;
 		for (const key of accountSecrets) {

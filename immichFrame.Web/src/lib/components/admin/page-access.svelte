@@ -258,7 +258,7 @@
 			>
 				<Monogram name={monogramOf(accountName(account, index))} avatarOf={index} />
 				<span class="min-w-0 flex-1">
-					<span class="block text-[0.9375rem] md:text-[0.875rem]"
+					<span class="block truncate text-[0.9375rem] md:text-[0.875rem]"
 						>{accountName(account, index)}</span
 					>
 					<span

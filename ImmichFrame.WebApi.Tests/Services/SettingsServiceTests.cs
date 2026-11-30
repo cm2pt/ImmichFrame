@@ -395,6 +395,15 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("d 'de' MMMM", true)]
         [TestCase("HH 'o''clock'", true)]
         [TestCase("DDD", true)]
+        // What date-fns 4 itself returned for each (probed with node), so the two can't drift.
+        [TestCase("HH:mm z", true)]
+        [TestCase("Do", true)]
+        [TestCase("yo", true)]
+        [TestCase("Y", true)]
+        [TestCase("PPpp", true)]
+        [TestCase("HH:mm o", false)]
+        [TestCase("D", false)]
+        [TestCase("U", false)]
         [TestCase("Hello", false)]
         [TestCase("yyyy-MM-dd'T", true)] // date-fns reads an unclosed quote to the end
         [TestCase("YYYY", false)]

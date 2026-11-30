@@ -6,7 +6,7 @@
 	import * as locales from 'date-fns/locale';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
-	import { isLatLong } from './admin-editor.svelte';
+	import { isCalendarLink, isFullWebAddress, isLatLong } from './admin-editor.svelte';
 	import { isColour } from './admin-rules';
 	import { radioGroup } from './radio-group';
 	import { generalField } from './admin-fields';
@@ -45,6 +45,7 @@
 	});
 
 	let badLatLong = $derived(!!general.weatherLatLong?.trim() && !isLatLong(general.weatherLatLong));
+	const defaultIconUrl = 'https://openweathermap.org/img/wn/{IconId}.png';
 	// Notes about the weather go under its group, as everywhere else.
 	let weatherFooter = $derived(
 		!general.weatherApiKey
@@ -100,7 +101,7 @@
 	let perHourText = $derived(
 		perHour < 1
 			? 'Fewer than one photo an hour'
-			: `About ${(perHour >= 100 ? Math.round(perHour / 10) * 10 : Math.round(perHour)).toLocaleString('en')} photos an hour`
+			: `${get('layout') === 'splitview' ? 'Up to' : 'About'} ${(perHour >= 100 ? Math.round(perHour / 10) * 10 : Math.round(perHour)).toLocaleString('en')} photos an hour`
 	);
 	const transitions = [
 		{ value: 0.5, label: 'Quick' },
@@ -223,7 +224,7 @@
 		node.focus();
 	}
 	// A calendar is a web link (http, https or webcal); anything else can't be fetched.
-	const calendarLink = (raw: string) => /^(https?|webcals?):\/\/[^\s/]+\S*$/i.test(raw.trim());
+	const calendarLink = (raw: string) => isCalendarLink(raw.trim());
 	let calendarProblem = $derived(
 		newCalendar.trim() && !calendarLink(newCalendar)
 			? 'A calendar link starts with https:// or webcal://.'
@@ -785,6 +786,21 @@
 				>
 					{locateError}
 				</p>{/if}
+			<!-- The icon address only shows when it isn't the usual one (an old config, a file),
+			     so a bad one can be put right here. -->
+			{#if general.weatherIconUrl && general.weatherIconUrl !== defaultIconUrl}
+				<FieldRow
+					title="Icon address"
+					value={general.weatherIconUrl}
+					oninput={(v) => (general.weatherIconUrl = v)}
+					invalid={!isFullWebAddress(general.weatherIconUrl.replace('{IconId}', 'x'))}
+				/>
+				<button
+					type="button"
+					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+					onclick={() => (general.weatherIconUrl = null)}>Use the Standard Icons</button
+				>
+			{/if}
 			{#if general.weatherApiKey}
 				<SettingRow title="Units">
 					{#snippet control()}

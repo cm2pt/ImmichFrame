@@ -102,16 +102,25 @@
 		phone: { glyph: 'smartphone', color: '#8e8e93' },
 		desktop: { glyph: 'monitor', color: '#8e8e93' }
 	};
+	// Says why each was turned away: a wrong secret, or none at all.
+	let turnedAwayNote = $derived.by(() => {
+		const one = rejected.length === 1;
+		const wrong = rejected.filter((r) => r.sentSecret).length;
+		const why =
+			wrong === rejected.length
+				? `${one ? 'This screen asks' : 'These screens ask'} for photos with a secret that doesn’t match the frame’s.`
+				: wrong === 0
+					? `${one ? 'This screen asks' : 'These screens ask'} for photos without the frame’s secret.`
+					: 'These screens ask for photos without the frame’s secret or with an old one.';
+		return `${why} Open the frame on ${one ? 'it' : 'them'} again with the current secret.`;
+	});
 	// A screen without a name is called by what it is ("Unnamed iPad"), never by its raw ID.
 	const screenName = (screen: ScreenDto) =>
 		screen.name?.trim() || `Unnamed ${describeDevice(screen.userAgent).label}`;
 </script>
 
 {#if rejected.length}
-	<PageCard
-		title="Turned away"
-		footer={`${rejected.length === 1 ? 'This screen asks' : 'These screens ask'} for photos with a secret that doesn’t match the frame’s. Open the frame on ${rejected.length === 1 ? 'it' : 'them'} again with the current secret.`}
-	>
+	<PageCard title="Turned away" footer={turnedAwayNote}>
 		{#each rejected as screen (screen.clientIdentifier)}
 			{@const device = describeDevice(screen.userAgent)}
 			{@const tries = screen.attempts ?? 1}

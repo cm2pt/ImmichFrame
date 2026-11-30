@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
+import { formatExample } from './format-presets';
 
 describe('generalProblems', () => {
 	it('accepts the usual settings', () => {
@@ -56,5 +57,28 @@ describe('datesBackwards', () => {
 	it('compares as dates, not text', () => {
 		expect(datesBackwards('2024-05-01T00:00:00Z', '2024-05-01T00:00:00.000Z')).toBe(false);
 		expect(datesBackwards('2024-05-02T00:00:00Z', '2024-05-01T00:00:00.000Z')).toBe(true);
+	});
+});
+
+describe('date patterns', () => {
+	// The same table as the server's IsDateFnsPattern tests: page and server must agree.
+	it.each([
+		['HH:mm', true],
+		['HH:mm z', true],
+		['Do', true],
+		['yo', true],
+		['Y', true],
+		['DDD', true],
+		['PPpp', true],
+		["HH 'o''clock'", true],
+		["yyyy-MM-dd'T", true],
+		['HH:mm o', false],
+		['D', false],
+		['DD.MM', false],
+		['YYYY', false],
+		['U', false],
+		['Hello', false]
+	])('%s → %s', (pattern, readable) => {
+		expect(formatExample(pattern, 'en', false) !== null).toBe(readable);
 	});
 });

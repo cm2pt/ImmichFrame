@@ -2,7 +2,12 @@
 	import Btn from './btn.svelte';
 	import PageCard from './page-card.svelte';
 	import type { ServerSettings } from '$lib/immichFrameApi';
-	import { SettingsFileError, settingsForExport, settingsFromFile } from './settings-file';
+	import {
+		removedAccounts,
+		SettingsFileError,
+		settingsForExport,
+		settingsFromFile
+	} from './settings-file';
 	import AlertDialog from './alert-dialog.svelte';
 
 	interface Props {
@@ -46,9 +51,11 @@
 	}
 
 	async function restore(file: File) {
+		message = '';
 		try {
 			const settings = settingsFromFile(JSON.parse(await file.text()), saved);
-			const removed = (saved.Accounts?.length ?? 0) - (settings.Accounts?.length ?? 0);
+			// Accounts no file account matches leave the frame, however many accounts the file has.
+			const removed = removedAccounts(settings.Accounts ?? [], saved.Accounts ?? []).length;
 			// Ask first when it would remove accounts or replace edits not saved yet.
 			if (removed > 0 || unsaved > 0) pending = { settings, removed, replacing: unsaved };
 			else load(settings);
