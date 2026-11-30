@@ -383,10 +383,69 @@ public class SettingsService : ISettingsProvider
             if (!IsWebAddress(asHttp))
                 throw new SettingsNotValidException($"The calendar \"{calendar}\" isn't a link (https:// or webcal://).");
         }
+        foreach (var (colour, what) in new[] { (general.PrimaryColor, "The text color"), (general.SecondaryColor, "The box color") })
+        {
+            // A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a colour name.
+            if (!string.IsNullOrWhiteSpace(colour)
+                && !System.Text.RegularExpressions.Regex.IsMatch(colour.Trim(),
+                    @"^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla)\([^)]*\)|[a-zA-Z]+)$"))
+                throw new SettingsNotValidException($"{what} isn’t a color, like #ffffff.");
+        }
+        foreach (var (pattern, what) in new[]
+                 {
+                     (general.ClockFormat, "The time format"),
+                     (general.ClockDateFormat, "The date format"),
+                     (general.PhotoDateFormat, "The date taken format")
+                 })
+        {
+            if (!string.IsNullOrEmpty(pattern) && !IsDateFnsPattern(pattern))
+                throw new SettingsNotValidException($"{what} can’t be read: letters must be date codes, other text in 'quotes'.");
+        }
         if (!string.IsNullOrWhiteSpace(general.Webhook) && !IsWebAddress(general.Webhook))
             throw new SettingsNotValidException("The webhook must be a web address, like https://example.com/hook.");
         if (!string.IsNullOrWhiteSpace(general.WeatherLatLong) && !IsLatLong(general.WeatherLatLong))
             throw new SettingsNotValidException("The weather location must be latitude, longitude, like 38.72, -9.14.");
+    }
+
+    /// <summary>
+    /// Whether date-fns, which formats the frame's clock and dates, can read a pattern: every
+    /// unquoted letter is one of its codes (an unclosed quote runs to the end), and no token it refuses without
+    /// extra options (D, DD, YY, YYYY) is used. A pattern it can't read would leave the frame blank.
+    /// </summary>
+    internal static bool IsDateFnsPattern(string pattern)
+    {
+        const string codes = "GyYRuQqMLwIdDEeicabBhHKkmsSXxOoPptT";
+        for (var i = 0; i < pattern.Length;)
+        {
+            var c = pattern[i];
+            if (c == '\'')
+            {
+                // '' is a literal quote; otherwise text runs to the next unpaired quote.
+                if (i + 1 < pattern.Length && pattern[i + 1] == '\'') { i += 2; continue; }
+                var end = i + 1;
+                while (true)
+                {
+                    end = pattern.IndexOf('\'', end);
+                    if (end < 0) return true; // as date-fns does: an unclosed quote runs to the end
+                    if (end + 1 < pattern.Length && pattern[end + 1] == '\'') { end += 2; continue; }
+                    break;
+                }
+                i = end + 1;
+                continue;
+            }
+            if (char.IsAsciiLetter(c))
+            {
+                if (!codes.Contains(c)) return false;
+                var run = 1;
+                while (i + run < pattern.Length && pattern[i + run] == c) run++;
+                if (c == 'D' && run <= 2) return false;
+                if (c == 'Y' && (run == 2 || run == 4)) return false;
+                i += run;
+                continue;
+            }
+            i++;
+        }
+        return true;
     }
 
     /// <summary>"38.72,-9.14" or "38.72, -9.14": two numbers, within the ranges a place can have.</summary>

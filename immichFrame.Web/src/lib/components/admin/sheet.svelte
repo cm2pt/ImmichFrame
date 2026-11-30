@@ -127,11 +127,15 @@
 			>
 		</header>
 		<div class="flex-1 overflow-y-auto px-4 py-5 md:px-5 md:pt-6">
+			{#if confirm}
+				<!-- macOS sheets have no title bar: a sheet that creates something says what it is. -->
+				<h2 class="mb-4 hidden text-[0.9375rem] font-semibold md:block">{title}</h2>
+			{/if}
 			<div class="flex flex-col gap-6">
 				{@render children()}
 			</div>
 		</div>
-		<footer class="hidden justify-end gap-2 px-5 pt-1 pb-5 md:flex">
+		<div class="hidden justify-end gap-2 px-5 pt-1 pb-5 md:flex">
 			{#if actions}
 				{@render actions()}
 			{:else if confirm}
@@ -154,6 +158,6 @@
 					onclick={onclose}>Done</button
 				>
 			{/if}
-		</footer>
+		</div>
 	</div>
 </div>

@@ -193,7 +193,8 @@
 					<div id="{uid}-format-help" aria-live="polite">
 						{#if formatPreview === null}
 							<Text color="danger" size="small" class="pt-1">
-								Not a valid date-fns pattern. It isn’t saved until it’s valid.
+								That pattern can’t be read: letters must be date codes (like HH:mm), other text in
+								'quotes'. It isn’t used until it can be read.
 							</Text>
 						{:else}
 							<Text size="small" class="text-label-2 pt-1">

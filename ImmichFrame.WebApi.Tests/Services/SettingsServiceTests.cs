@@ -388,6 +388,20 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain("there’s no key file at /no/such/dir/key"));
         }
 
+        // REGRESSION: "Hello" saved as the clock format and the frame went blank.
+        [TestCase("HH:mm", true)]
+        [TestCase("eee, MMM d", true)]
+        [TestCase("h:mm a", true)]
+        [TestCase("d 'de' MMMM", true)]
+        [TestCase("HH 'o''clock'", true)]
+        [TestCase("DDD", true)]
+        [TestCase("Hello", false)]
+        [TestCase("yyyy-MM-dd'T", true)] // date-fns reads an unclosed quote to the end
+        [TestCase("YYYY", false)]
+        [TestCase("DD.MM", false)]
+        public void IsDateFnsPattern_MatchesWhatDateFnsReads(string pattern, bool expected) =>
+            Assert.That(SettingsService.IsDateFnsPattern(pattern), Is.EqualTo(expected));
+
         [TestCase("38.72,-9.14", true)]
         [TestCase("38.72, -9.14", true)]
         [TestCase("+38.7, -9.1", true)]

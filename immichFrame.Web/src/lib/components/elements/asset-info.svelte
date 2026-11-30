@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { safeFormat } from '$lib/utils/safe-format';
 	import { type AlbumResponseDto, type AssetResponseDto } from '$lib/immichFrameApi';
-	import { differenceInYears, format, parseISO } from 'date-fns';
+	import { differenceInYears, parseISO } from 'date-fns';
 	import * as locale from 'date-fns/locale';
 	import { configStore } from '$lib/stores/config.store';
 	import Icon from './icon.svelte';
@@ -55,7 +56,7 @@
 		(selectedLocale && locale[selectedLocale as keyof typeof locale]) || locale.enUS;
 	let formattedDate = $derived(
 		time
-			? format(time, $configStore.photoDateFormat ?? 'dd.MM.yyyy', { locale: localeToUse })
+			? safeFormat(time, $configStore.photoDateFormat, 'dd.MM.yyyy', { locale: localeToUse })
 			: null
 	);
 	let location = $derived(

@@ -124,17 +124,22 @@
 		}
 	}
 
+	// "Today, 5:20 AM" in a sentence: "today at 5:20 AM".
+	const inSentence = (when: string) =>
+		when
+			.replace(/^(Today|Yesterday), /, (_, day: string) => `${day.toLowerCase()} at `)
+			.replace(/, /, ' at ');
 	// Each row can stand for several saves (repeated toggles of one setting), so count saves.
 	function restoreMessage(index: number, when: string) {
 		const undone = rows.slice(0, index).reduce((n, r) => n + r.saves, 0);
 		return (
-			`Go back to the settings from ${when}? This undoes ${undone === 1 ? 'the save' : `${undone} saves`} since then.` +
+			`Go back to the settings from ${inSentence(when)}? This undoes ${undone === 1 ? 'the save' : `${undone} saves`} since then.` +
 			(dirty ? ' Your unsaved changes are lost too.' : '')
 		);
 	}
 
 	// A setting going from "not set" to its own default ("off → off") changes nothing you'd see.
-	const noChange = 'Saved with no visible changes';
+	const noChange = 'No changes';
 	const noOp = (line: string) => /: (.+) → \1$/.test(line);
 	function summary(entry: SettingsHistoryEntryDto) {
 		const lines = (entry.changes ?? [])

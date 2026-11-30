@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readablePattern } from '$lib/utils/safe-format';
 	import * as api from '$lib/index';
 	import { onMount } from 'svelte';
 	import { format, isSameDay, isToday } from 'date-fns';
@@ -11,8 +12,9 @@
 		const startDate = new Date(startTime);
 		const endDate = new Date(endTime);
 
-		const clockFormat = $configStore.clockFormat ?? 'HH:mm';
-		const clockDateFormat = $configStore.clockDateFormat ?? 'eee, MMM d';
+		// Patterns the frame can't read fall back to the defaults (see safeFormat).
+		const clockFormat = readablePattern($configStore.clockFormat, 'HH:mm');
+		const clockDateFormat = readablePattern($configStore.clockDateFormat, 'eee, MMM d');
 		const fullFormat = clockDateFormat + ' ' + clockFormat;
 
 		if (isSameDay(startDate, endDate)) {

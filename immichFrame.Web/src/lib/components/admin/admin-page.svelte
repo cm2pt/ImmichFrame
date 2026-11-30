@@ -157,7 +157,14 @@
 				// The server couldn't read a value at all (model binding): name the setting.
 				const unreadable =
 					typeof data === 'object' && data?.errors
-						? Object.keys(data.errors)[0]?.replace(/^\$\./, '').split('.').at(-1)
+						? (
+								Object.keys(data.errors).find((k) => k.startsWith('$')) ??
+								Object.keys(data.errors)[0]
+							)
+								?.replace(/^\$\.?/, '')
+								.replace(/\[\d+\]/g, '')
+								.split('.')
+								.at(-1)
 						: undefined;
 				// The server's own message when it sent one; an error page from a proxy is not shown
 				// as text ("<html>…"), only its status.

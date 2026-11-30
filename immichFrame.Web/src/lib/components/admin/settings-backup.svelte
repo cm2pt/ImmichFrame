@@ -2,8 +2,7 @@
 	import Btn from './btn.svelte';
 	import PageCard from './page-card.svelte';
 	import type { ServerSettings } from '$lib/immichFrameApi';
-	import { accountSecrets, generalSecrets } from './admin-defaults';
-	import { SettingsFileError, settingsFromFile } from './settings-file';
+	import { SettingsFileError, settingsForExport, settingsFromFile } from './settings-file';
 	import AlertDialog from './alert-dialog.svelte';
 
 	interface Props {
@@ -19,12 +18,8 @@
 	let input: HTMLInputElement | undefined = $state();
 
 	function download() {
-		const copy: ServerSettings = JSON.parse(JSON.stringify(saved));
-		for (const key of generalSecrets)
-			delete (copy.General as Record<string, unknown> | undefined)?.[key];
-		for (const account of copy.Accounts ?? []) {
-			for (const key of accountSecrets) delete (account as Record<string, unknown>)[key];
-		}
+		// Every saved setting, unset ones as null, so loading it back restores exactly this.
+		const copy = settingsForExport(saved);
 		const blob = new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' });
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(blob);
@@ -61,7 +56,7 @@
 
 <PageCard
 	title="Backup"
-	footer={message || 'Exports every setting as one file, without secrets, or restores one.'}
+	footer={message || 'Exports the saved settings as one file, without secrets, or restores one.'}
 >
 	<!-- A labeled row with its buttons trailing, as in macOS settings. -->
 	<div

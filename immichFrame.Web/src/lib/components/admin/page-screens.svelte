@@ -79,7 +79,9 @@
 		phone: { glyph: 'smartphone', color: '#8e8e93' },
 		desktop: { glyph: 'monitor', color: '#8e8e93' }
 	};
-	const screenName = (screen: ScreenDto) => screen.name || screen.clientIdentifier || 'Screen';
+	// A screen without a name is called by what it is ("Unnamed iPad"), never by its raw ID.
+	const screenName = (screen: ScreenDto) =>
+		screen.name?.trim() || `Unnamed ${describeDevice(screen.userAgent).label}`;
 </script>
 
 {#if rejected.length}
@@ -98,7 +100,7 @@
 				</span>
 				<div class="min-w-0 flex-1">
 					<p class="truncate text-[0.9375rem] md:text-[0.875rem]">
-						{screen.name || screen.clientIdentifier}
+						{screenName(screen)}
 					</p>
 					<p class="text-label-2 text-[0.8125rem] md:text-[0.75rem]">
 						{[
@@ -110,7 +112,7 @@
 				</div>
 				<RowMenu
 					id={`rejected-menu-${screen.clientIdentifier}`}
-					label="Actions for {screen.name || screen.clientIdentifier}"
+					label="Actions for {screenName(screen)}"
 					items={[
 						{ label: 'Show How to Add It', onselect: showHow },
 						{ label: 'Dismiss', onselect: () => dismiss(screen) }
@@ -166,7 +168,12 @@
 									rename(screen);
 								}}
 							>
-								<Input bind:value={renameValue} aria-label="Screen name" />
+								<Input
+									bind:value={renameValue}
+									aria-label="Screen name"
+									placeholder={screenName(screen)}
+									maxlength={40}
+								/>
 								<Btn type="submit" size="small">Save</Btn>
 								<Btn variant="ghost" color="primary" size="small" onclick={() => (renaming = null)}
 									>Cancel</Btn

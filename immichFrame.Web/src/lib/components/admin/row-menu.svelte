@@ -53,7 +53,7 @@
 		bind:this={button}
 		{id}
 		type="button"
-		class="text-label-2 flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-primary dark:hover:bg-white/10"
+		class="if-hit text-label-2 flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-primary dark:hover:bg-white/10"
 		aria-label={label}
 		aria-haspopup="menu"
 		aria-expanded={open}

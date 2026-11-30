@@ -75,7 +75,25 @@ const values: Record<string, Record<string, string>> = {
 	ImageFill: { true: 'Fill screen', false: 'Fit whole photo' },
 	UnitSystem: { metric: 'Metric', imperial: 'Imperial' },
 	TransitionDuration: { '0.5': 'Quick', '1': 'Gentle', '2': 'Slow' },
-	BaseFontSize: { '14px': 'Small', '17px': 'Default', '21px': 'Large', '26px': 'Largest' },
+	PrimaryColor: {
+		'#f5deb3': 'Wheat',
+		'#ffffff': 'White',
+		'#1f2937': 'Charcoal',
+		'(empty)': 'Wheat'
+	},
+	SecondaryColor: {
+		'#000000': 'Black',
+		'#1f2937': 'Charcoal',
+		'#ffffff': 'White',
+		'(empty)': 'Black'
+	},
+	BaseFontSize: {
+		'14px': 'Small',
+		'17px': 'Default',
+		'21px': 'Large',
+		'26px': 'Largest',
+		'(empty)': 'Default'
+	},
 	SlideshowOrder: {
 		random: 'Random',
 		shuffle: 'Shuffle',
@@ -85,6 +103,13 @@ const values: Record<string, Record<string, string>> = {
 };
 
 function value(key: string, raw: string): string {
+	const named = values[key]?.[raw.toLowerCase()] ?? values[key]?.[raw];
+	if (named) return named;
+	// Seconds as the slider says them ("1 min", not "60 s").
+	if (key === 'Interval' && /^\d+$/.test(raw)) {
+		const s = Number(raw);
+		return s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
+	}
 	// The date window, in the words of its Taken choices ("Past Year", "last 90 days").
 	if (key === 'ImagesFromDays') {
 		if (raw === '(empty)') return 'Any Time';

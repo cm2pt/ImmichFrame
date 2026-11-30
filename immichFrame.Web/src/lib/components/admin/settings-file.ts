@@ -1,5 +1,144 @@
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
-import { accountDefaults, accountSecrets, generalDefaults, generalSecrets } from './admin-defaults';
+import { accountSecrets, generalSecrets } from './admin-defaults';
+
+type Kind = 'boolean' | 'number' | 'string' | 'array';
+
+/**
+ * Every setting the frame has, with the kind of value it takes. This, not the current or default
+ * values (which leave out what's unset), decides what a settings file may contain.
+ */
+const generalKinds: Record<string, Kind> = {
+	downloadImages: 'boolean',
+	language: 'string',
+	imageLocationFormat: 'string',
+	photoDateFormat: 'string',
+	interval: 'number',
+	transitionDuration: 'number',
+	showClock: 'boolean',
+	clockFormat: 'string',
+	clockDateFormat: 'string',
+	showProgressBar: 'boolean',
+	showPhotoDate: 'boolean',
+	showImageDesc: 'boolean',
+	showPeopleDesc: 'boolean',
+	showPeopleAge: 'boolean',
+	showTagsDesc: 'boolean',
+	showAlbumName: 'boolean',
+	showImageLocation: 'boolean',
+	primaryColor: 'string',
+	secondaryColor: 'string',
+	style: 'string',
+	baseFontSize: 'string',
+	showWeatherDescription: 'boolean',
+	weatherIconUrl: 'string',
+	imageZoom: 'boolean',
+	imagePan: 'boolean',
+	imageFill: 'boolean',
+	useFullResolution: 'boolean',
+	playAudio: 'boolean',
+	layout: 'string',
+	renewImagesDuration: 'number',
+	webcalendars: 'array',
+	calendarDaysAhead: 'number',
+	slideshowOrder: 'string',
+	refreshAlbumPeopleInterval: 'number',
+	weatherApiKey: 'string',
+	unitSystem: 'string',
+	weatherLatLong: 'string',
+	webhook: 'string',
+	authenticationSecret: 'string',
+	adminPassword: 'string'
+};
+
+const accountKinds: Record<string, Kind> = {
+	name: 'string',
+	immichServerUrl: 'string',
+	apiKey: 'string',
+	apiKeyFile: 'string',
+	showMemories: 'boolean',
+	showOnThisDayMemories: 'boolean',
+	showBirthdayMemories: 'boolean',
+	showFavorites: 'boolean',
+	showAssetsInAlbums: 'boolean',
+	showArchived: 'boolean',
+	showVideos: 'boolean',
+	imagesFromDays: 'number',
+	imagesFromDate: 'string',
+	imagesUntilDate: 'string',
+	albums: 'array',
+	excludedAlbums: 'array',
+	people: 'array',
+	tags: 'array',
+	excludedPeople: 'array',
+	excludedTags: 'array',
+	rating: 'number'
+};
+
+const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const idLists = ['albums', 'excludedAlbums', 'people', 'excludedPeople'];
+
+/** A file that can't be loaded, with what's wrong with it in the page's words. */
+export class SettingsFileError extends Error {}
+
+const kindOf = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
+const isObject = (v: unknown): v is Record<string, unknown> => kindOf(v) === 'object';
+
+/** Only known settings, each with the right kind of value; unknown names are dropped. */
+function clean(
+	section: Record<string, unknown>,
+	kinds: Record<string, Kind>,
+	what: string
+): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(section)) {
+		const kind = kinds[key];
+		if (!kind) continue;
+		if (value !== null && value !== undefined) {
+			const wrong = (detail = 'has the wrong kind of value') =>
+				new SettingsFileError(`${what}: “${key}” ${detail}.`);
+			if (kindOf(value) !== kind) throw wrong();
+			if (kind === 'array' && !(value as unknown[]).every((v) => typeof v === 'string'))
+				throw wrong();
+			if (idLists.includes(key) && !(value as string[]).every((id) => guid.test(id)))
+				throw wrong('has an ID that isn’t an Immich ID');
+			if (
+				(key === 'imagesFromDate' || key === 'imagesUntilDate') &&
+				Number.isNaN(Date.parse(value as string))
+			)
+				throw wrong('isn’t a date');
+		}
+		out[key] = value;
+	}
+	return out;
+}
+
+/** Every setting, unset ones as null, so loading the file back restores exactly this. */
+function complete(
+	section: Record<string, unknown> | undefined,
+	kinds: Record<string, Kind>,
+	secrets: readonly string[]
+) {
+	return Object.fromEntries(
+		Object.keys(kinds)
+			.filter((key) => !secrets.includes(key))
+			.map((key) => [key, section?.[key] ?? null])
+	);
+}
+
+/** What Export writes: every saved setting, unset ones as null, without secrets. */
+export function settingsForExport(saved: ServerSettings): ServerSettings {
+	return {
+		General: complete(saved.General as Record<string, unknown>, generalKinds, generalSecrets),
+		Accounts: (saved.Accounts ?? []).map(
+			(a) =>
+				complete(
+					a as Record<string, unknown>,
+					accountKinds,
+					accountSecrets
+				) as ServerAccountSettings
+		)
+	};
+}
 
 /**
  * A settings download has no secrets (API keys, the frame secret, the admin password). When a
@@ -29,40 +168,11 @@ export function matchSavedAccount(
 }
 
 /**
- * What loading a parsed settings file gives, with the current secrets put back. A section the
- * file leaves out stays as it is now, instead of being emptied, and a General section with only
- * some settings changes only those.
+ * What loading a parsed settings file gives, with the current secrets put back. What the file
+ * names replaces the current value; what it leaves out stays as it is (an export names every
+ * setting, so it restores exactly; a hand-made file changes only what it lists). That holds for
+ * the General section and for each account, which is laid over the account it matches.
  */
-/** A file that can't be loaded, with what's wrong with it in the page's words. */
-export class SettingsFileError extends Error {}
-
-const kind = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
-const isObject = (v: unknown): v is Record<string, unknown> => kind(v) === 'object';
-
-/**
- * Only settings the frame knows, each with the kind of value it takes (a number, a switch, a
- * list…), judged against the current settings and the defaults. Unknown names are dropped; a
- * known one with the wrong kind of value makes the file unloadable, rather than a Save that the
- * server refuses with no way to fix it.
- */
-function clean(
-	section: Record<string, unknown>,
-	references: Record<string, unknown>[],
-	extra: string[],
-	what: string
-): Record<string, unknown> {
-	const known = new Set([...references.flatMap((r) => Object.keys(r)), ...extra]);
-	const out: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(section)) {
-		if (!known.has(key)) continue;
-		const reference = references.map((r) => r[key]).find((v) => v !== null && v !== undefined);
-		if (value !== null && reference !== undefined && kind(value) !== kind(reference))
-			throw new SettingsFileError(`${what}: “${key}” has the wrong kind of value.`);
-		out[key] = value;
-	}
-	return out;
-}
-
 export function settingsFromFile(parsed: unknown, saved: ServerSettings): ServerSettings {
 	if (!isObject(parsed))
 		throw new SettingsFileError('That file isn’t an ImmichFrame settings download.');
@@ -75,50 +185,31 @@ export function settingsFromFile(parsed: unknown, saved: ServerSettings): Server
 		(!Array.isArray(parsed.Accounts) || !parsed.Accounts.every(isObject))
 	)
 		throw new SettingsFileError('That file’s Accounts section isn’t a list of accounts.');
-	const savedAccounts = (saved.Accounts ?? []) as Record<string, unknown>[];
-	const file: Partial<ServerSettings> = {
-		General: parsed.General
-			? clean(
-					parsed.General as Record<string, unknown>,
-					[saved.General ?? {}, generalDefaults],
-					[],
-					'General'
-				)
-			: undefined,
-		Accounts: parsed.Accounts
-			? (parsed.Accounts as Record<string, unknown>[]).map((a, i) =>
-					clean(
-						a,
-						[...savedAccounts, accountDefaults as Record<string, unknown>],
-						[
-							'name',
-							'immichServerUrl',
-							'apiKey',
-							'apiKeyFile',
-							'imagesFromDays',
-							'imagesFromDate',
-							'imagesUntilDate',
-							'rating'
-						],
-						`Account ${i + 1}`
-					)
-				)
-			: undefined
-	};
+
 	const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+	const savedAccounts = saved.Accounts ?? [];
+	const general = parsed.General ? clean(parsed.General, generalKinds, 'General') : {};
 	const restored: ServerSettings = {
-		// Settings the file names replace the current ones; the rest stay (an export names them
-		// all, so it restores everything; a hand-made file changes only what it lists).
-		General: { ...copy(saved.General ?? {}), ...(file.General ?? {}) },
-		Accounts: file.Accounts ? copy(file.Accounts) : copy(saved.Accounts ?? [])
+		General: { ...copy(saved.General ?? {}), ...general },
+		Accounts: parsed.Accounts
+			? (parsed.Accounts as Record<string, unknown>[]).map((raw, i) => {
+					const account = clean(raw, accountKinds, `Account ${i + 1}`) as ServerAccountSettings;
+					const match = matchSavedAccount(account, i, savedAccounts);
+					const base = match ? (copy(match) as Record<string, unknown>) : {};
+					// A key comes only through the matching rules below, never by laying over.
+					for (const key of accountSecrets) delete base[key];
+					return { ...base, ...account } as ServerAccountSettings;
+				})
+			: copy(savedAccounts)
 	};
-	const general = restored.General as Record<string, unknown>;
+
+	const g = restored.General as Record<string, unknown>;
 	for (const key of generalSecrets) {
-		if (!general[key]) general[key] = (saved.General as Record<string, unknown> | undefined)?.[key];
+		if (!g[key]) g[key] = (saved.General as Record<string, unknown> | undefined)?.[key];
 	}
 	(restored.Accounts ?? []).forEach((account, i) => {
 		if (account.apiKeyFile) return;
-		const match = matchSavedAccount(account, i, saved.Accounts ?? []);
+		const match = matchSavedAccount(account, i, savedAccounts);
 		if (!match) return;
 		const a = account as Record<string, unknown>;
 		for (const key of accountSecrets) {

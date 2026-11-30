@@ -1,6 +1,7 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
-import { clearFormatDrafts } from './format-presets';
+import { clearFormatDrafts, formatExample } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
+import * as locales from 'date-fns/locale';
 import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
@@ -184,10 +185,19 @@ export function generalProblems(g: GeneralSettings): string[] {
 		if (colour && typeof CSS !== 'undefined' && !CSS.supports('color', colour))
 			out.push(`${what} isn’t a color, like #ffffff.`);
 	}
+	for (const [pattern, what] of [
+		[g.clockFormat, 'The time format'],
+		[g.clockDateFormat, 'The date format'],
+		[g.photoDateFormat, 'The date taken format']
+	] as const) {
+		if (pattern && formatExample(pattern, g.language, false) === null)
+			out.push(`${what} can’t be read: letters must be date codes, other text in 'quotes'.`);
+	}
 	if (g.baseFontSize && !/^\d+(\.\d+)?(px|rem|em|%)$/.test(g.baseFontSize))
 		out.push('The text size must be a size like 17px.');
-	if (g.language && !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(g.language))
-		out.push('The language must be a language code, like en or pt.');
+	// A language the frame has: date-fns' locales ("pt", "ptBR" for pt-BR), and "en".
+	if (g.language && g.language !== 'en' && !(g.language.replace('-', '') in locales))
+		out.push('The language isn’t one the frame can show.');
 	if (g.weatherIconUrl && !isWebAddress(g.weatherIconUrl.replace('{IconId}', 'x')))
 		out.push('The weather icon address must be a web address.');
 	for (const calendar of g.webcalendars ?? []) {

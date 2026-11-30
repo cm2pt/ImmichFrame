@@ -88,19 +88,23 @@
 		size={56}
 		avatarOf={index}
 	/>
-	<p class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
-		<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
-		{onremove ? name : account.name?.trim() || immichName || ''}
-	</p>
-	<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem]">
-		{#if status?.testing}
-			Checking…
-		{:else if status?.success}
-			<span class="h-1.5 w-1.5 rounded-full bg-[#30d158]"></span> Connected&nbsp;·&ensp;Immich {status.version}
-		{:else if status}
-			<span class="h-1.5 w-1.5 rounded-full bg-[#ff3b30]"></span> Not connected
-		{/if}
-	</p>
+	{#if onremove || account.name?.trim() || immichName}
+		<p class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
+			<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
+			{onremove ? name : account.name?.trim() || immichName || ''}
+		</p>
+	{/if}
+	{#if status}
+		<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem]">
+			{#if status?.testing}
+				Checking…
+			{:else if status?.success}
+				<span class="h-1.5 w-1.5 rounded-full bg-[#30d158]"></span> Connected&nbsp;·&ensp;Immich {status.version}
+			{:else if status}
+				<span class="h-1.5 w-1.5 rounded-full bg-[#ff3b30]"></span> Not connected
+			{/if}
+		</p>
+	{/if}
 </div>
 
 <PageCard>

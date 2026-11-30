@@ -853,9 +853,7 @@
 							{saveError}
 						</p>
 					{:else if editor.dirty}
-						<p
-							class="text-label-2 line-clamp-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]"
-						>
+						<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]">
 							{editor.problems.length > 0
 								? editor.problems[0]
 								: invalidFormats.size > 0

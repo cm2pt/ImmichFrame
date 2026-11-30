@@ -424,6 +424,15 @@ body.if-sheet-open .if-savebar {
 		outline: none;
 	}
 }
+/* On a Mac, a text field in a row shows where the keyboard is: the row gets a ring (iOS shows
+   only the caret, so phones don't). */
+@media (pointer: fine) {
+	.if-admin [data-setting]:has(> span > input:focus-visible),
+	.if-admin [data-setting]:has(> span input:focus-visible) {
+		border-radius: 6px;
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--if-accent-fill) 45%, transparent);
+	}
+}
 /* Containers that receive focus from code (sheets, menus) to move it along never show a ring. */
 .if-admin [tabindex='-1']:focus-visible {
 	outline: none;
@@ -436,4 +445,12 @@ html.if-admin-root {
 }
 html.dark.if-admin-root {
 	background-color: #000;
+}
+
+/* On phones the slider is 44 pt tall, so the whole thumb row is a touch target (the track stays
+   thin; only the input's box grows). */
+@media (pointer: coarse) {
+	.if-admin .if-slider {
+		height: 44px;
+	}
 }
