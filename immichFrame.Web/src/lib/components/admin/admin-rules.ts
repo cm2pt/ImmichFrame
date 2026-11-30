@@ -82,3 +82,29 @@ export function initialsOf(name: string): string {
 		.map((part) => (Array.from(part)[0] ?? '').toUpperCase())
 		.join('');
 }
+
+/**
+ * A date the server reads (System.Text.Json's ISO 8601): "2024-05-01", optionally with a time
+ * ("T08:30", seconds, a fraction) and "Z" or a "+hh:mm" offset. The day must exist: browsers roll
+ * "2024-02-30" over to 1 March (Chromium) or refuse it (WebKit), and the server refuses it.
+ */
+export function isIsoDate(value: string): boolean {
+	const m =
+		/^([0-9]{4})-([0-9]{2})-([0-9]{2})(T([0-9]{2}):([0-9]{2})(:([0-9]{2})(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$/.exec(
+			value
+		);
+	if (!m) return false;
+	const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+	const day = new Date(Date.UTC(y, mo - 1, d));
+	if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d)
+		return false;
+	return (
+		(m[5] === undefined || Number(m[5]) < 24) &&
+		(m[6] === undefined || Number(m[6]) < 60) &&
+		(m[8] === undefined || Number(m[8]) < 60)
+	);
+}
+
+/** A name as it's shown and saved: invisible characters dropped, trimmed (the server does the same). */
+export const cleanName = (name: string | null | undefined) =>
+	(name ?? '').replace(/\p{Cf}/gu, '').trim();

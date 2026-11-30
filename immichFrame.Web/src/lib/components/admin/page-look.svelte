@@ -206,6 +206,21 @@
 	const defaultTextColor = '#f5deb3';
 	const defaultBoxColor = '#000000';
 	const isDefault = (v: string, d: string) => v.toLowerCase() === d;
+	// The colour picker only takes #rrggbb: open it at the current colour, whatever its form
+	// ("rgb(255 0 0 / 50%)", "teal"), by letting the browser resolve it.
+	function hexOf(css: string): string {
+		if (/^#[0-9a-f]{6}$/i.test(css)) return css;
+		const ctx = document.createElement('canvas').getContext('2d');
+		if (!ctx) return '#000000';
+		ctx.fillStyle = '#000000';
+		ctx.fillStyle = css;
+		const resolved = String(ctx.fillStyle);
+		if (resolved.startsWith('#')) return resolved;
+		const rgb = /(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(resolved);
+		return rgb
+			? '#' + rgb.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, '0')).join('')
+			: '#000000';
+	}
 
 	// The frame reads 0 days ahead as 1 (today): show what it does.
 	const daysAhead = $derived(Math.max(1, get('calendarDaysAhead') ?? 1));
@@ -302,11 +317,13 @@
 				: 'conic-gradient(#f87171,#fbbf24,#34d399,#60a5fa,#a78bfa,#f87171)'}"
 			title="Custom color"
 		>
-			<span class="sr-only">Custom {label.toLowerCase()}</span>
 			<input
 				type="color"
+				role="radio"
+				aria-checked={custom}
+				aria-label="Custom {label.toLowerCase()}"
 				class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-				value={current}
+				value={hexOf(current)}
 				{disabled}
 				oninput={(e) => set(e.currentTarget.value)}
 			/>

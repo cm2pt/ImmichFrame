@@ -1,6 +1,7 @@
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import { accountSecrets, generalSecrets } from './admin-defaults';
 import { settingLabel } from './admin-history';
+import { isIsoDate, nameKey } from './admin-rules';
 
 type Kind = 'boolean' | 'number' | 'string' | 'array';
 
@@ -104,8 +105,7 @@ function clean(
 				throw wrong('has an ID that isn’t an Immich ID');
 			if (
 				(key === 'imagesFromDate' || key === 'imagesUntilDate') &&
-				(!/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value as string) ||
-					Number.isNaN(Date.parse(value as string)))
+				!isIsoDate(value as string)
 			)
 				throw wrong('isn’t a date');
 		}
@@ -220,7 +220,15 @@ export function settingsFromFile(parsed: unknown, saved: ServerSettings): Server
 	const general = parsed.General ? clean(parsed.General, generalKinds, 'General') : {};
 	const fileAccounts = parsed.Accounts
 		? (parsed.Accounts as Record<string, unknown>[]).map(
-				(raw, i) => clean(raw, accountKinds, `Account ${i + 1}`) as ServerAccountSettings
+				(raw, i) =>
+					clean(
+						raw,
+						accountKinds,
+						// Named as the file names it ("Family: …"), else by position.
+						typeof raw.name === 'string' && nameKey(raw.name)
+							? raw.name.trim()
+							: `Account ${i + 1}`
+					) as ServerAccountSettings
 			)
 		: [];
 	const fileMatches = matchSavedAccounts(fileAccounts, savedAccounts);

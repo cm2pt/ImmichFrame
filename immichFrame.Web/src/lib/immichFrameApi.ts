@@ -648,6 +648,9 @@ export function getAdminPreview({ count }: {
     } | {
         status: 401;
         data: string;
+    } | {
+        status: 502;
+        data: ProblemDetails;
     }>(`/api/Admin/Preview${QS.query(QS.explode({
         count
     }))}`, {

@@ -330,10 +330,22 @@ namespace ImmichFrame.WebApi.Controllers
         /// the ordered slideshows it is exactly what comes next, and looking doesn't use it up.
         /// </summary>
         [HttpGet("Preview", Name = "GetAdminPreview")]
-        public async Task<List<AdminPreviewAssetDto>> GetAdminPreview(int count = 4)
+        [ProducesResponseType(typeof(List<AdminPreviewAssetDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+        public async Task<ActionResult<List<AdminPreviewAssetDto>>> GetAdminPreview(int count = 4)
         {
             count = ClampPreviewCount(count);
-            var assets = (await _logic.PeekAssets()).ToList();
+            List<AssetResponseDto> assets;
+            try
+            {
+                assets = (await _logic.PeekAssets()).ToList();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Immich didn't answer (or refused): a gateway problem, not a fault here.
+                _logger.LogWarning(ex, "Admin preview: Immich couldn't be read");
+                return Problem(detail: "Immich can’t be reached right now.", statusCode: StatusCodes.Status502BadGateway);
+            }
             return assets
                 .DistinctBy(a => a.Id)
                 .Take(count)

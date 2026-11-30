@@ -3,6 +3,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import Btn from './btn.svelte';
+	import { holdFocus } from './modal-focus';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import Thumbnail from './thumbnail.svelte';
@@ -87,6 +88,11 @@
 
 	onMount(() => {
 		if (!phone) measure();
+		// The phone sheet is modal: the page behind goes inert, Tab stays inside, and focus comes
+		// back to the button that opened it. Focus lands on the sheet itself, so the keyboard stays
+		// down until someone taps the search field.
+		const release = phone && panel ? holdFocus(panel, anchor) : () => {};
+		if (phone) panel?.focus({ preventScroll: true });
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') {
 				e.preventDefault();
@@ -108,6 +114,7 @@
 		window.addEventListener('resize', onMove);
 		window.addEventListener('scroll', onMove, true);
 		return () => {
+			release();
 			document.removeEventListener('keydown', onKey);
 			document.removeEventListener('mousedown', onDown);
 			window.removeEventListener('resize', onMove);
@@ -282,6 +289,7 @@
 				role="dialog"
 				aria-modal="true"
 				aria-label="Add {noun}"
+				tabindex="-1"
 				class="relative flex max-h-[85dvh] min-h-[50dvh] flex-col rounded-t-[12px] bg-[#f5f5f7] px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] dark:bg-[#1c1c1e]"
 				transition:fly={{ y: 40, duration: 240, easing: cubicOut }}
 			>

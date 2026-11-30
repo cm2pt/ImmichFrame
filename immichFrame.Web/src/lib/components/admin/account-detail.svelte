@@ -5,7 +5,7 @@
 	import InlineConfirm from './inline-confirm.svelte';
 	import Monogram from './monogram.svelte';
 	import { isWebAddress, monogramOf, withScheme } from './admin-library.svelte';
-	import { nameKey } from './admin-rules';
+	import { cleanName, nameKey } from './admin-rules';
 	import PageCard from './page-card.svelte';
 	import SettingRow from './setting-row.svelte';
 	import Toggle from './toggle.svelte';
@@ -84,14 +84,14 @@
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
 <div class="flex flex-col items-center gap-2 pt-1 text-center">
 	<Monogram
-		name={account.name?.trim() || immichName || (onremove ? monogramOf(name) : '')}
+		name={cleanName(account.name) || immichName || (onremove ? monogramOf(name) : '')}
 		size={56}
 		avatarOf={index}
 	/>
-	{#if onremove || account.name?.trim() || immichName}
+	{#if onremove || cleanName(account.name) || immichName}
 		<p class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
 			<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
-			{onremove ? name : account.name?.trim() || immichName || ''}
+			{onremove ? name : cleanName(account.name) || immichName || ''}
 		</p>
 	{/if}
 	{#if status}

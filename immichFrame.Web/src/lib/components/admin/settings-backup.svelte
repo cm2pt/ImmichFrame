@@ -52,6 +52,9 @@
 
 	async function restore(file: File) {
 		message = '';
+		// A newer file replaces any question still open about an older one: its Load must never
+		// bring the older file back.
+		pending = null;
 		try {
 			const settings = settingsFromFile(JSON.parse(await file.text()), saved);
 			// Accounts no file account matches leave the frame, however many accounts the file has.

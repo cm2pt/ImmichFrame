@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
 import { formatExample } from './format-presets';
-import { initialsOf, isColour, isLanguage, isTextSize, isWebLink, nameKey } from './admin-rules';
+import {
+	cleanName,
+	initialsOf,
+	isColour,
+	isIsoDate,
+	isLanguage,
+	isTextSize,
+	isWebLink,
+	nameKey
+} from './admin-rules';
 import { languageName } from './language-names';
 import { withScheme } from './admin-library.svelte';
 
@@ -221,5 +230,36 @@ describe('shared rules', () => {
 		['1e1,2', false]
 	])('isLatLong(%j) → %s', (v, ok) => {
 		expect(isLatLong(v)).toBe(ok);
+	});
+});
+
+describe('dates the server reads', () => {
+	// What the server answered for each (probed against the dev API). REGRESSION: Chromium rolled
+	// "2024-02-30" over to 1 March, so the page took a date the server refused.
+	it.each([
+		['2024-02-29', true],
+		['2024-02-30', false],
+		['2024-01-01T00:00', true],
+		['2024-01-01T00:00:00', true],
+		['2024-01-01T00:00:00.1234567Z', true],
+		['2024-01-01T00:00:00+01:00', true],
+		['2024-01-01T00:00:00+0100', false],
+		['2024-01-01T24:00:00', false],
+		['2024-01-01T00:00Z', true],
+		['2024-1-01', false],
+		['2024-01-01T00:00:60', false]
+	])('%s → %s', (v, ok) => {
+		expect(isIsoDate(v)).toBe(ok);
+	});
+});
+
+describe('cleanName', () => {
+	// REGRESSION: a name of only a zero-width space showed as a blank title and "Renamed to ".
+	it.each([
+		['\u200b', ''],
+		[' Family\u200b ', 'Family'],
+		['Avó', 'Avó']
+	])('%j → %j', (v, out) => {
+		expect(cleanName(v)).toBe(out);
 	});
 });

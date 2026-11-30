@@ -398,6 +398,21 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             });
         }
 
+        // REGRESSION: an unreachable Immich made the preview answer 500 (a server fault); it's a
+        // gateway problem, so 502 with a reason.
+        [Test]
+        public async Task Preview_ImmichUnreachable_Is502()
+        {
+            var admin = CreateAdminClient();
+            var body = SettingsBody("single");
+            body["Accounts"]![0]!["ImmichServerUrl"] = "http://127.0.0.1:9";
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", body)).EnsureSuccessStatusCode();
+
+            var response = await admin.GetAsync("/api/Admin/Preview?count=4");
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadGateway));
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("can’t be reached"));
+        }
+
         [TestCase(0, 1)]
         [TestCase(4, 4)]
         [TestCase(500, AdminController.MaxPreviewCount)]

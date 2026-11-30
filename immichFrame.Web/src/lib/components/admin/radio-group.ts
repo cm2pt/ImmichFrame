@@ -28,7 +28,9 @@ export function radioGroup(node: HTMLElement) {
 						: (at + step + all.length) % all.length;
 		if (next === null) return;
 		e.preventDefault();
-		all[next].click();
+		// A colour well is an option too, but choosing it opens a picker: arrows only move to it
+		// (Space opens it), as macOS does.
+		if (all[next].tagName !== 'INPUT') all[next].click();
 		all[next].focus();
 	};
 	sync();

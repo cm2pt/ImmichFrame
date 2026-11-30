@@ -1,4 +1,5 @@
 import { languageName } from './language-names';
+import { cleanName } from './admin-rules';
 import { settingOf } from './admin-editor.svelte';
 import { accountDefaults, generalDefaults } from './admin-defaults';
 
@@ -137,6 +138,10 @@ function value(key: string, raw: string): string {
 	if (key === 'Interval' || key === 'TransitionDuration') return `${raw} s`;
 	if (key === 'Rating') return raw === '0' ? 'Any' : `${raw} star${raw === '1' ? '' : 's'} and up`;
 	if (key === 'Language') return languageName(raw);
+	// As the rows show them: the frame reads 0 days ahead as today, and 0 days kept as none.
+	if (key === 'CalendarDaysAhead') return Number(raw) <= 1 ? 'Today' : `Next ${raw} days`;
+	if (key === 'RenewImagesDuration')
+		return raw === '0' ? 'every time' : raw === '1' ? '1 day' : `${raw} days`;
 	if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) return raw.slice(0, 10);
 	return raw;
 }
@@ -193,8 +198,8 @@ export function describeUnsavedChange(
 	// A switch, a number or a named choice reads as its new value ("Videos: on", "Change between
 	// photos: 2 s"); text, colours, lists and secrets just say they changed.
 	// A rename reads as one ("Renamed to Grandmother"), not under the new name it just got.
-	if (field === 'Name' && typeof current === 'string' && current.trim())
-		return `Renamed to ${current.trim()}`;
+	if (field === 'Name' && typeof current === 'string' && cleanName(current))
+		return `Renamed to ${cleanName(current)}`;
 	const plain =
 		typeof current === 'boolean' ||
 		typeof current === 'number' ||

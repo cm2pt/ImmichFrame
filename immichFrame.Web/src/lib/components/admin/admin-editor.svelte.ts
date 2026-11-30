@@ -1,7 +1,7 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts, formatExample } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
-import { isColour, isLanguage, isTextSize, isWebLink, nameKey } from './admin-rules';
+import { cleanName, isColour, isLanguage, isTextSize, isWebLink, nameKey } from './admin-rules';
 import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
@@ -40,7 +40,7 @@ export class AdminEditor {
 		const out: Problem[] = [];
 		const accounts = this.settings.Accounts ?? [];
 		accounts.forEach((a, i) => {
-			const name = a.name?.trim() || `Account ${i + 1}`;
+			const name = cleanName(a.name) || `Account ${i + 1}`;
 			const photos = (title: string) => ({
 				page: 'photos',
 				title,
@@ -67,7 +67,7 @@ export class AdminEditor {
 		if (later >= 0) {
 			const shown = accounts[keys.indexOf(keys[later])];
 			out.push({
-				text: `Two accounts are called ${(shown?.name ?? '').replace(/\p{Cf}/gu, '').trim()}: give each its own name.`,
+				text: `Two accounts are called ${cleanName(shown?.name)}: give each its own name.`,
 				at: { page: 'access', title: `account-row-${later}`, then: ['Immich accounts'] }
 			});
 		}

@@ -277,11 +277,12 @@
 										? 'bg-[#30d158]'
 										: 'bg-[#ff9f0a]'}"
 								></span>
+								<!-- Each "·" stays with what follows it, so a wrapped line never ends in one. -->
 								<span
-									>{device.label}&ensp;·&ensp;{#if addressOf(screen)}{addressOf(
-											screen
-										)}&ensp;·&ensp;{/if}<span class="whitespace-nowrap"
-										>{live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}</span
+									>{device.label}{#if addressOf(screen)}<span class="whitespace-nowrap"
+											>&ensp;·&ensp;{addressOf(screen)}</span
+										>{/if}<span class="whitespace-nowrap"
+										>&ensp;·&ensp;{live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}</span
 									></span
 								>
 							</p>

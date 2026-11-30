@@ -737,6 +737,13 @@ public class SettingsService : ISettingsProvider
     {
         settings.GeneralSettingsImpl ??= new GeneralSettings();
         settings.AccountsImpl ??= new List<ServerAccountSettings>();
+        // Invisible characters (zero-width spaces…) are never part of a name: a name made only of
+        // them would show as a blank title and blank history lines.
+        foreach (var account in settings.AccountsImpl)
+        {
+            var name = new string((account.Name ?? "").Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray()).Trim();
+            account.Name = name.Length == 0 ? null : name;
+        }
     }
 
     internal static string Serialize(object? value) => JsonSerializer.Serialize(value);

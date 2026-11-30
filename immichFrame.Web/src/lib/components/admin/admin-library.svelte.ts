@@ -1,6 +1,6 @@
 import type { ServerAccountSettings } from '$lib/immichFrameApi';
 import * as adminApi from '$lib/services/admin';
-import { isWebLink } from './admin-rules';
+import { cleanName, isWebLink } from './admin-rules';
 
 export interface LibraryItem {
 	id: string;
@@ -137,7 +137,7 @@ export function accountLabel(
 	index: number,
 	library?: AccountLibrary
 ) {
-	return account.name?.trim() || library?.userName || `Account ${index + 1}`;
+	return cleanName(account.name) || library?.userName || `Account ${index + 1}`;
 }
 
 /** What the monogram spells: the label, or just the number for an unnamed "Account N". */
