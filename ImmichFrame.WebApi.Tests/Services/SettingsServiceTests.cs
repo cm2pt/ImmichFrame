@@ -402,6 +402,28 @@ namespace ImmichFrame.WebApi.Tests.Services
         public void IsDateFnsPattern_MatchesWhatDateFnsReads(string pattern, bool expected) =>
             Assert.That(SettingsService.IsDateFnsPattern(pattern), Is.EqualTo(expected));
 
+        // REGRESSION: the server accepted "bogus" as a colour and "xx" as a language, which the
+        // page then refused, blocking every save.
+        [TestCase("#f5deb3", true)]
+        [TestCase("white", true)]
+        [TestCase("rgb(0, 0, 0)", true)]
+        [TestCase("bogus", false)]
+        public void IsColour_AgreesWithThePage(string value, bool expected) =>
+            Assert.That(SettingsService.IsColour(value), Is.EqualTo(expected));
+
+        [Test]
+        public async Task UpdateAsync_UnknownLanguage_IsRejected()
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.Language = "xx";
+            Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            settings.GeneralSettingsImpl.Language = "pt-BR";
+            await service.UpdateAsync(settings);
+        }
+
         [TestCase("38.72,-9.14", true)]
         [TestCase("38.72, -9.14", true)]
         [TestCase("+38.7, -9.1", true)]

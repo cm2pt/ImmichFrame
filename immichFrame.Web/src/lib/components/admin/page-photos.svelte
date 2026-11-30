@@ -225,7 +225,10 @@
 				<button
 					type="button"
 					class="min-h-11 shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
-					onclick={() => retries++}>Try Again</button
+					onclick={() => {
+						libraryFor(accounts[i], true);
+						retries++;
+					}}>Try Again</button
 				>
 			</div>
 		</div>

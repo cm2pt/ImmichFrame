@@ -20,7 +20,7 @@ export function describeDevice(userAgent: string | null | undefined): {
 	return { kind: 'desktop', label: ua ? 'Browser' : 'Unknown device' };
 }
 
-const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
 
 export function relativeTime(then: number, now = Date.now()): string {
 	const seconds = Math.round((then - now) / 1000);

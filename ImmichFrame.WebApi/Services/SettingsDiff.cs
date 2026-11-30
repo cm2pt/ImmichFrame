@@ -25,25 +25,87 @@ public static class SettingsDiff
 
         DescribeObject(previous?["General"] as JsonObject, current?["General"] as JsonObject, prefix: "", changes);
 
-        var oldAccounts = previous?["Accounts"] as JsonArray ?? new JsonArray();
-        var newAccounts = current?["Accounts"] as JsonArray ?? new JsonArray();
-        var common = Math.Min(oldAccounts.Count, newAccounts.Count);
-        for (var i = 0; i < common; i++)
+        var oldAccounts = (previous?["Accounts"] as JsonArray ?? new JsonArray()).Select(n => n as JsonObject).ToList();
+        var newAccounts = (current?["Accounts"] as JsonArray ?? new JsonArray()).Select(n => n as JsonObject).ToList();
+        var (pairs, added, removed) = MatchAccounts(oldAccounts, newAccounts);
+        foreach (var (o, n) in pairs)
         {
-            DescribeObject(oldAccounts[i] as JsonObject, newAccounts[i] as JsonObject, $"Account {i + 1}: ", changes);
+            DescribeObject(oldAccounts[o], newAccounts[n], $"{Label(newAccounts[n] ?? oldAccounts[o], n)}: ", changes);
         }
 
-        for (var i = common; i < newAccounts.Count; i++)
+        foreach (var n in added)
         {
-            changes.Add($"Account {i + 1} added");
+            changes.Add($"{Label(newAccounts[n], n)} added");
         }
 
-        for (var i = common; i < oldAccounts.Count; i++)
+        foreach (var o in removed)
         {
-            changes.Add($"Account {i + 1} removed");
+            changes.Add($"{Label(oldAccounts[o], o)} removed");
         }
 
         return changes;
+    }
+
+    /// <summary>
+    /// "Account 2" with the account's name at the time when it has one ("Account 2 \"Grandma\""),
+    /// so a later rename or removal can't relabel the history.
+    /// </summary>
+    private static string Label(JsonObject? account, int index)
+    {
+        var name = Text(account, "Name")?.Trim();
+        return string.IsNullOrEmpty(name) ? $"Account {index + 1}" : $"Account {index + 1} \"{name.Replace("\"", "'")}\"";
+    }
+
+    /// <summary>
+    /// Which old account became which new one: the same name on the same server, else the same
+    /// server and key, else the rest in order. By position alone, removing the first account
+    /// would read as every later account turning into the one before it.
+    /// </summary>
+    internal static (List<(int Old, int New)> Pairs, List<int> Added, List<int> Removed) MatchAccounts(
+        List<JsonObject?> before, List<JsonObject?> after)
+    {
+        var pairs = new List<(int Old, int New)>();
+        var usedOld = new HashSet<int>();
+        var usedNew = new HashSet<int>();
+
+        void Pair(Func<JsonObject?, JsonObject?, bool> same)
+        {
+            for (var n = 0; n < after.Count; n++)
+            {
+                if (usedNew.Contains(n)) continue;
+                for (var o = 0; o < before.Count; o++)
+                {
+                    if (usedOld.Contains(o) || !same(before[o], after[n])) continue;
+                    pairs.Add((o, n));
+                    usedOld.Add(o);
+                    usedNew.Add(n);
+                    break;
+                }
+            }
+        }
+
+        static bool Eq(string? a, string? b) => !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        Pair((a, b) => Eq(Text(a, "Name")?.Trim(), Text(b, "Name")?.Trim()) && Text(a, "ImmichServerUrl") == Text(b, "ImmichServerUrl"));
+        Pair((a, b) => Text(a, "ImmichServerUrl") == Text(b, "ImmichServerUrl")
+                       && (Eq(Text(a, "ApiKey"), Text(b, "ApiKey")) || Eq(Text(a, "ApiKeyFile"), Text(b, "ApiKeyFile"))));
+
+        var restOld = Enumerable.Range(0, before.Count).Where(o => !usedOld.Contains(o)).ToList();
+        var restNew = Enumerable.Range(0, after.Count).Where(n => !usedNew.Contains(n)).ToList();
+        var common = Math.Min(restOld.Count, restNew.Count);
+        for (var i = 0; i < common; i++) pairs.Add((restOld[i], restNew[i]));
+
+        return (pairs.OrderBy(p => p.New).ToList(), restNew.Skip(common).ToList(), restOld.Skip(common).ToList());
+    }
+
+    private static string? Text(JsonObject? obj, string key)
+    {
+        if (obj == null) return null;
+        foreach (var (k, v) in obj)
+        {
+            if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase))
+                return v is JsonValue value && value.TryGetValue<string>(out var s) ? s : null;
+        }
+        return null;
     }
 
     private static void DescribeObject(JsonObject? before, JsonObject? after, string prefix, List<string> changes)

@@ -1,7 +1,7 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts, formatExample } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
-import * as locales from 'date-fns/locale';
+import { isColour, isLanguage } from './admin-rules';
 import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
@@ -36,33 +36,52 @@ export class AdminEditor {
 
 	/** What can't be saved as it is, in the save bar's words (the first one is shown). The
 	 * server refuses the same things; checking here keeps Save off and says why. */
-	problems = $derived.by(() => {
-		const out: string[] = [];
-		(this.settings.Accounts ?? []).forEach((a, i) => {
+	problems: Problem[] = $derived.by(() => {
+		const out: Problem[] = [];
+		const accounts = this.settings.Accounts ?? [];
+		accounts.forEach((a, i) => {
 			const name = a.name?.trim() || `Account ${i + 1}`;
-			if (!isWebAddress(a.immichServerUrl)) out.push(`${name}: fix the server address to save.`);
+			const photos = (title: string) => ({
+				page: 'photos',
+				title,
+				account: accounts.length > 1 ? i : undefined
+			});
+			if (!isWebAddress(a.immichServerUrl))
+				out.push({
+					text: `${name}: fix the server address to save.`,
+					at: { page: 'access', title: 'Immich accounts' }
+				});
 			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
-				out.push(`${name}: the number of days must be 1 to 36,500.`);
+				out.push({ text: `${name}: the number of days must be 1 to 36,500.`, at: photos('Taken') });
 			if (a.rating != null && (a.rating < 0 || a.rating > 5 || !Number.isInteger(a.rating)))
-				out.push(`${name}: the minimum rating must be 0 to 5 stars.`);
+				out.push({
+					text: `${name}: the minimum rating must be 0 to 5 stars.`,
+					at: photos('Minimum rating')
+				});
 			if (a.imagesFromDate && a.imagesUntilDate && a.imagesFromDate > a.imagesUntilDate)
-				out.push(`${name}: the start date is after the end date.`);
+				out.push({ text: `${name}: the start date is after the end date.`, at: photos('Taken') });
 		});
-		const named = (this.settings.Accounts ?? [])
-			.map((a) => a.name?.trim().toLowerCase())
-			.filter((n): n is string => !!n);
+		const named = accounts.map((a) => a.name?.trim().toLowerCase()).filter((n): n is string => !!n);
 		const twice = named.find((n, i) => named.indexOf(n) !== i);
 		if (twice) {
-			const shown = (this.settings.Accounts ?? []).find(
-				(a) => a.name?.trim().toLowerCase() === twice
-			);
-			out.push(`Two accounts are called ${shown?.name?.trim()}: give each its own name.`);
+			const shown = accounts.find((a) => a.name?.trim().toLowerCase() === twice);
+			out.push({
+				text: `Two accounts are called ${shown?.name?.trim()}: give each its own name.`,
+				at: { page: 'access', title: 'Immich accounts' }
+			});
 		}
 		const g = this.settings.General ?? {};
 		out.push(...generalProblems(g));
 		if (g.weatherLatLong?.trim() && !isLatLong(g.weatherLatLong))
-			out.push('Fix the weather location (latitude, longitude) to save.');
-		if (g.webhook?.trim() && !isWebAddress(g.webhook)) out.push('Fix the webhook address to save.');
+			out.push({
+				text: 'Fix the weather location (latitude, longitude) to save.',
+				at: { page: 'look', title: 'Location' }
+			});
+		if (g.webhook?.trim() && !isWebAddress(g.webhook))
+			out.push({
+				text: 'Fix the webhook address to save.',
+				at: { page: 'access', title: 'Webhook' }
+			});
 		return out;
 	});
 
@@ -153,56 +172,103 @@ export function isLatLong(value: string): boolean {
 
 /** The settings that must be in a range or one of a set (the server checks the same). A value
  * the page can't show (a file, an old config) would otherwise save unnoticed. */
-export function generalProblems(g: GeneralSettings): string[] {
-	const out: string[] = [];
+/** What's wrong, and where on the page to fix it (the save bar's message jumps there). */
+export interface Problem {
+	text: string;
+	at?: { page: string; title: string; sub?: 'captions'; account?: number };
+}
+
+/** The settings that must be in a range or one of a set (the server checks the same). A value
+ * the page can't show (a file, an old config) would otherwise save unnoticed. */
+export function generalProblems(g: GeneralSettings): Problem[] {
+	const out: Problem[] = [];
+	const look = (title: string) => ({ page: 'look', title });
+	const captions = (title: string) => ({ page: 'look', title, sub: 'captions' as const });
+	const access = (title: string) => ({ page: 'access', title });
+	const n = (v: number) => v.toLocaleString('en');
 	const range = (
 		v: number | null | undefined,
 		min: number,
 		max: number,
 		what: string,
+		at: Problem['at'],
 		whole = true
 	) => {
 		if (v != null && (Number.isNaN(v) || v < min || v > max || (whole && !Number.isInteger(v))))
-			out.push(`${what} must be ${whole ? 'a whole number ' : ''}between ${min} and ${max}.`);
+			out.push({
+				text: `${what} must be ${whole ? 'a whole number ' : ''}from ${n(min)} to ${n(max)}.`,
+				at
+			});
 	};
-	const oneOf = (v: string | null | undefined, allowed: string[], what: string) => {
+	const oneOf = (
+		v: string | null | undefined,
+		allowed: string[],
+		what: string,
+		at: Problem['at']
+	) => {
 		if (v != null && v !== '' && !allowed.includes(v))
-			out.push(`${what} isn’t one of the choices.`);
+			out.push({ text: `${what} isn’t one of the choices.`, at });
 	};
-	range(g.interval, 1, 86400, 'Time on each photo (seconds)');
-	range(g.transitionDuration, 0, 60, 'Change between photos (seconds)', false);
-	range(g.renewImagesDuration, 0, 3650, 'How long images are kept (days)');
-	range(g.refreshAlbumPeopleInterval, 1, 8760, 'Refresh albums and people (hours)');
-	range(g.calendarDaysAhead, 0, 365, 'Show events for (days)');
-	oneOf(g.layout, ['single', 'splitview'], 'The layout');
-	oneOf(g.style, ['none', 'solid', 'transition', 'blur'], 'Behind the clock and captions');
-	oneOf(g.slideshowOrder, ['random', 'shuffle', 'oldest', 'newest'], 'The order');
-	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units');
-	for (const [colour, what] of [
-		[g.primaryColor, 'The text color'],
-		[g.secondaryColor, 'The box color']
+	range(g.interval, 1, 86400, 'Time on each photo (seconds)', look('Time on each photo'));
+	range(
+		g.transitionDuration,
+		0,
+		60,
+		'Change between photos (seconds)',
+		look('Change between photos'),
+		false
+	);
+	range(
+		g.renewImagesDuration,
+		0,
+		3650,
+		'How long images are kept (days)',
+		access('Keep images on disk')
+	);
+	range(
+		g.refreshAlbumPeopleInterval,
+		1,
+		8760,
+		'Refresh albums and people (hours)',
+		access('Refresh albums and people')
+	);
+	range(g.calendarDaysAhead, 0, 365, 'Show events for (days)', look('Show events for'));
+	oneOf(g.layout, ['single', 'splitview'], 'The layout', look('Layout'));
+	oneOf(
+		g.style,
+		['none', 'solid', 'transition', 'blur'],
+		'Behind the clock and captions',
+		captions('Behind the clock and captions')
+	);
+	oneOf(g.slideshowOrder, ['random', 'shuffle', 'oldest', 'newest'], 'The order', look('Order'));
+	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', look('Weather'));
+	for (const [colour, what, title] of [
+		[g.primaryColor, 'The text color', 'Text color'],
+		[g.secondaryColor, 'The box color', 'Box color']
 	] as const) {
-		if (colour && typeof CSS !== 'undefined' && !CSS.supports('color', colour))
-			out.push(`${what} isn’t a color, like #ffffff.`);
+		if (colour && !isColour(colour))
+			out.push({ text: `${what} isn’t a color, like #ffffff.`, at: captions(title) });
 	}
-	for (const [pattern, what] of [
-		[g.clockFormat, 'The time format'],
-		[g.clockDateFormat, 'The date format'],
-		[g.photoDateFormat, 'The date taken format']
+	for (const [pattern, what, title] of [
+		[g.clockFormat, 'The time format', 'Time format'],
+		[g.clockDateFormat, 'The date format', 'Date format'],
+		[g.photoDateFormat, 'The date taken format', 'Date taken']
 	] as const) {
 		if (pattern && formatExample(pattern, g.language, false) === null)
-			out.push(`${what} can’t be read: letters must be date codes, other text in 'quotes'.`);
+			out.push({
+				text: `${what} can’t be read: letters must be date codes, other text in 'quotes'.`,
+				at: captions(title)
+			});
 	}
 	if (g.baseFontSize && !/^\d+(\.\d+)?(px|rem|em|%)$/.test(g.baseFontSize))
-		out.push('The text size must be a size like 17px.');
-	// A language the frame has: date-fns' locales ("pt", "ptBR" for pt-BR), and "en".
-	if (g.language && g.language !== 'en' && !(g.language.replace('-', '') in locales))
-		out.push('The language isn’t one the frame can show.');
+		out.push({ text: 'The text size must be a size like 17px.', at: captions('Text size') });
+	if (g.language && !isLanguage(g.language))
+		out.push({ text: 'The language isn’t one the frame can show.', at: captions('Language') });
 	if (g.weatherIconUrl && !isWebAddress(g.weatherIconUrl.replace('{IconId}', 'x')))
-		out.push('The weather icon address must be a web address.');
+		out.push({ text: 'The weather icon address must be a web address.', at: look('Weather') });
 	for (const calendar of g.webcalendars ?? []) {
 		if (!/^(https?|webcals?):\/\/[^\s/]+\S*$/i.test(calendar)) {
-			out.push(`The calendar “${calendar}” isn’t a link.`);
+			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: look('Calendars') });
 			break;
 		}
 	}

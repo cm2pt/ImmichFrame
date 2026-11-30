@@ -373,8 +373,8 @@ public class SettingsService : ISettingsProvider
         if (!string.IsNullOrWhiteSpace(general.BaseFontSize)
             && !System.Text.RegularExpressions.Regex.IsMatch(general.BaseFontSize, @"^\d+(\.\d+)?(px|rem|em|%)$"))
             throw new SettingsNotValidException("The text size must be a CSS size, like 17px.");
-        if (!System.Text.RegularExpressions.Regex.IsMatch(general.Language ?? "", @"^[a-z]{2,3}(-[A-Za-z]{2,4})?$"))
-            throw new SettingsNotValidException("The language must be a language code, like en or pt.");
+        if (!Languages.Contains((general.Language ?? "").Replace("-", "")))
+            throw new SettingsNotValidException("The language isn’t one the frame can show.");
         if (!string.IsNullOrWhiteSpace(general.WeatherIconUrl) && !IsWebAddress(general.WeatherIconUrl.Replace("{IconId}", "x")))
             throw new SettingsNotValidException("The weather icon address must be a web address.");
         foreach (var calendar in general.Webcalendars ?? [])
@@ -385,10 +385,7 @@ public class SettingsService : ISettingsProvider
         }
         foreach (var (colour, what) in new[] { (general.PrimaryColor, "The text color"), (general.SecondaryColor, "The box color") })
         {
-            // A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a colour name.
-            if (!string.IsNullOrWhiteSpace(colour)
-                && !System.Text.RegularExpressions.Regex.IsMatch(colour.Trim(),
-                    @"^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla)\([^)]*\)|[a-zA-Z]+)$"))
+            if (!string.IsNullOrWhiteSpace(colour) && !IsColour(colour))
                 throw new SettingsNotValidException($"{what} isn’t a color, like #ffffff.");
         }
         foreach (var (pattern, what) in new[]
@@ -446,6 +443,20 @@ public class SettingsService : ISettingsProvider
             i++;
         }
         return true;
+    }
+
+    // The same lists as the admin page's admin-rules.ts: CSS colour names, and the locales the
+    // frame's date formatting (date-fns) has.
+    private static readonly HashSet<string> ColourNames = new("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent".Split(' '), StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Languages = new("af ar arDZ arEG arMA arSA arTN az be beTarask bg bn bs ca ckb cs cy da de deAT el en enAU enCA enGB enIE enIN enNZ enUS enZA eo es et eu faIR fi fr frCA frCH fy gd gl gu he hi hr ht hu hy id is it itCH ja jaHira ka kk km kn ko lb lt lv mk mn ms mt nb nl nlBE nn oc pl pt ptBR ro ru se sk sl sq sr srLatn sv ta te th tr ug uk uz uzCyrl vi zhCN zhHK zhTW".Split(' '), StringComparer.Ordinal);
+
+    /// <summary>A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a CSS colour name.</summary>
+    internal static bool IsColour(string value)
+    {
+        var v = value.Trim();
+        return System.Text.RegularExpressions.Regex.IsMatch(v, @"^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+               || System.Text.RegularExpressions.Regex.IsMatch(v, @"^(rgb|rgba|hsl|hsla)\([^)]*\)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+               || ColourNames.Contains(v);
     }
 
     /// <summary>"38.72,-9.14" or "38.72, -9.14": two numbers, within the ranges a place can have.</summary>

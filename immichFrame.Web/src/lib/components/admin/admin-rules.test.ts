@@ -30,7 +30,11 @@ describe('generalProblems', () => {
 		[{ webcalendars: ['not a url'] }, 'isn’t a link'],
 		[{ weatherIconUrl: 'javascript:alert(1)' }, 'weather icon']
 	])('flags %o', (general, mentions) => {
-		expect(generalProblems(general).join(' ')).toContain(mentions);
+		expect(
+			generalProblems(general)
+				.map((p) => p.text)
+				.join(' ')
+		).toContain(mentions);
 	});
 });
 

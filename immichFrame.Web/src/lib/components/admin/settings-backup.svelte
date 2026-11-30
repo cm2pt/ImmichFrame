@@ -10,11 +10,18 @@
 		saved: ServerSettings;
 		/** Loads a restored file into the editor as unsaved changes; false if nothing differs. */
 		onrestore: (settings: ServerSettings) => boolean;
+		/** Unsaved changes a file would replace (0 when there are none). */
+		unsaved?: number;
 	}
 
-	let { saved, onrestore }: Props = $props();
+	let { saved, onrestore, unsaved = 0 }: Props = $props();
 
 	let message = $state('');
+	// The note is about the file just loaded: it goes once those changes are saved or discarded.
+	$effect(() => {
+		void saved;
+		if (unsaved === 0) message = message.startsWith('Loaded') ? '' : message;
+	});
 	let input: HTMLInputElement | undefined = $state();
 
 	function download() {
@@ -30,7 +37,8 @@
 
 	// A file that would remove accounts asks first: it's easy to load the wrong one.
 	// Raw: the settings are handed on as plain data (a reactive proxy can't be structuredClone'd).
-	let pending: { settings: ServerSettings; removed: number } | null = $state.raw(null);
+	let pending: { settings: ServerSettings; removed: number; replacing: number } | null =
+		$state.raw(null);
 	function load(settings: ServerSettings) {
 		message = onrestore(settings)
 			? 'Loaded. Review the changes, then Save.'
@@ -41,7 +49,8 @@
 		try {
 			const settings = settingsFromFile(JSON.parse(await file.text()), saved);
 			const removed = (saved.Accounts?.length ?? 0) - (settings.Accounts?.length ?? 0);
-			if (removed > 0) pending = { settings, removed };
+			// Ask first when it would remove accounts or replace edits not saved yet.
+			if (removed > 0 || unsaved > 0) pending = { settings, removed, replacing: unsaved };
 			else load(settings);
 		} catch (e) {
 			message =
@@ -92,10 +101,22 @@
 
 {#if pending}
 	<AlertDialog
-		title={pending.removed === 1
-			? 'This file removes an account'
-			: `This file removes ${pending.removed} accounts`}
-		message="Their photos leave the frame if you save. Nothing changes until then."
+		title={pending.removed > 0
+			? pending.removed === 1
+				? 'This file removes an account'
+				: `This file removes ${pending.removed} accounts`
+			: pending.replacing === 1
+				? 'Replace your unsaved change?'
+				: `Replace your ${pending.replacing} unsaved changes?`}
+		message={[
+			pending.removed > 0 ? 'Their photos leave the frame if you save.' : '',
+			pending.replacing > 0
+				? `Loading the file replaces ${pending.replacing === 1 ? 'the change' : 'the changes'} you haven’t saved.`
+				: '',
+			'Nothing is saved until you press Save.'
+		]
+			.filter(Boolean)
+			.join(' ')}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (pending = null) },
 			{

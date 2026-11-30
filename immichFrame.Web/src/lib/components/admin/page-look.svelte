@@ -7,6 +7,7 @@
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
 	import { isLatLong } from './admin-editor.svelte';
+	import { isColour } from './admin-rules';
 	import { generalField } from './admin-fields';
 	import PageCard from './page-card.svelte';
 	import Segmented from './segmented.svelte';
@@ -96,7 +97,9 @@
 	};
 	let perHour = $derived((3600 / Math.max(interval, 1)) * (get('layout') === 'splitview' ? 2 : 1));
 	let perHourText = $derived(
-		perHour < 1 ? 'Fewer than one photo an hour' : `About ${Math.round(perHour)} photos an hour`
+		perHour < 1
+			? 'Fewer than one photo an hour'
+			: `About ${(perHour >= 100 ? Math.round(perHour / 10) * 10 : Math.round(perHour)).toLocaleString('en')} photos an hour`
 	);
 	const transitions = [
 		{ value: 0.5, label: 'Quick' },
@@ -472,6 +475,11 @@
 					)}
 				{/snippet}
 			</SettingRow>
+			{#if general.primaryColor && !isColour(general.primaryColor)}
+				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+					“{general.primaryColor}” isn’t a color. Pick a swatch or a custom color.
+				</p>
+			{/if}
 			{#if usesBox}
 				<SettingRow
 					title="Box color"
@@ -490,6 +498,11 @@
 						)}
 					{/snippet}
 				</SettingRow>
+				{#if general.secondaryColor && !isColour(general.secondaryColor)}
+					<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+						“{general.secondaryColor}” isn’t a color. Pick a swatch or a custom color.
+					</p>
+				{/if}
 			{/if}
 			<SettingRow title="Text size">
 				{#snippet control()}

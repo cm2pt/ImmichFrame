@@ -91,11 +91,13 @@
 			});
 		}
 		// A run that changed one setting and changed it back says nothing: it goes, and its saves
-		// count with the version before it, which is what the settings equal now.
+		// count with the version before it, which is what the settings equal now. So does a
+		// newest save with nothing you'd see.
 		const shown: typeof out = [];
 		let carried = 0;
 		for (const row of out) {
-			if (row.key !== undefined && row.from === row.to) {
+			const empty = shown.length === 0 && row.lines.length === 1 && row.lines[0] === noChange;
+			if ((row.key !== undefined && row.from === row.to) || (empty && out.length > 1)) {
 				carried += row.saves;
 				continue;
 			}

@@ -59,7 +59,9 @@ describe('settingsFromFile', () => {
 
 	// REGRESSION: a value of the wrong kind loaded, then every Save failed with HTTP 400.
 	it('refuses a setting with the wrong kind of value', () => {
-		expect(() => settingsFromFile({ General: { interval: 'soon' } }, saved)).toThrow(/interval/);
+		expect(() => settingsFromFile({ General: { interval: 'soon' } }, saved)).toThrow(
+			/Time on each photo/
+		);
 		expect(() => settingsFromFile({ General: 'hello' }, saved)).toThrow(/General/);
 	});
 

@@ -108,7 +108,11 @@ function value(key: string, raw: string): string {
 	// Seconds as the slider says them ("1 min", not "60 s").
 	if (key === 'Interval' && /^\d+$/.test(raw)) {
 		const s = Number(raw);
-		return s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
+		if (s < 60) return `${s} s`;
+		if (s < 3600) return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
+		const h = Math.floor(s / 3600);
+		const m = Math.round((s % 3600) / 60);
+		return m ? `${h} h ${m} min` : `${h} h`;
 	}
 	// The date window, in the words of its Taken choices ("Past Year", "last 90 days").
 	if (key === 'ImagesFromDays') {
@@ -143,13 +147,15 @@ export function humanizeChange(line: string, accountNames: string[]): string {
 
 	let prefix = '';
 	let rest = line;
-	const account = /^Account (\d+)(: | added| removed)(.*)$/.exec(line);
+	// "Account 2 "Grandma": …" carries the name it had then; older lines without one are named
+	// as the account is called now.
+	const account = /^Account (\d+)(?: "([^"]*)")?(: | added| removed)(.*)$/.exec(line);
 	if (account) {
-		const name = accountNames[Number(account[1]) - 1] || `Account ${account[1]}`;
-		if (account[2] === ' added') return `${name} added`;
-		if (account[2] === ' removed') return `${name} removed`;
+		const name = account[2] || accountNames[Number(account[1]) - 1] || `Account ${account[1]}`;
+		if (account[3] === ' added') return `${name} added`;
+		if (account[3] === ' removed') return `${name} removed`;
 		prefix = `${name}: `;
-		rest = account[3];
+		rest = account[4];
 	}
 
 	const arrow = /^(\w+): (.*) → (.*)$/.exec(rest);
@@ -205,7 +211,8 @@ export function describeUnsavedChanges(
 	keys: string[],
 	savedCount: number,
 	accountNames: string[],
-	currentValue?: (key: string) => unknown
+	currentValue?: (key: string) => unknown,
+	savedNames: string[] = []
 ): string | null {
 	const count = accountNames.length;
 	if (keys.includes('Accounts.length') && Math.abs(count - savedCount) === 1) {
@@ -216,7 +223,9 @@ export function describeUnsavedChanges(
 			if (others.every((k) => k.startsWith(`Accounts.${added}.`)))
 				return `${accountNames[added] || `Account ${added + 1}`} added`;
 		} else if (others.every((k) => k.startsWith('Accounts.'))) {
-			return 'Account removed';
+			// The saved name no current account has is the one that went.
+			const gone = savedNames.find((n) => n && !accountNames.includes(n));
+			return gone ? `${gone} removed` : 'Account removed';
 		}
 	}
 	if (keys.length === 1)
@@ -230,4 +239,9 @@ export function describeUnsavedChanges(
 		if (label && named) return named.replace(/[^›]*changed$/, ` ${label} changed`).trimStart();
 	}
 	return null;
+}
+
+/** A setting's name as the page shows it ("interval" → "Time on each photo"). */
+export function settingLabel(key: string): string {
+	return labels[key[0].toUpperCase() + key.slice(1)] ?? key;
 }

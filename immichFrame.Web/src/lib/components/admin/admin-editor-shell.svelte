@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { fade, fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import type { ScreenDto, ServerSettings } from '$lib/immichFrameApi';
+	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import Btn from './btn.svelte';
 	import Glyph from './glyph.svelte';
@@ -72,7 +72,7 @@
 		if (!editor.dirty) return onlogout();
 		// Changes that can't be saved yet: say why, and offer only to leave them or go back.
 		const blocked =
-			editor.problems[0] ??
+			editor.problems[0]?.text ??
 			(invalidFormats.size > 0 ? 'Fix the invalid date or clock pattern to save.' : '');
 		if (blocked) {
 			alert = {
@@ -241,6 +241,20 @@
 		return () => cancelAnimationFrame(frame);
 	});
 	// Any change of place becomes a history entry (marked, so Back knows it can go back).
+	// A link to an account that doesn't exist (#photos/account-9) shows the list, and its
+	// address says so too (corrected in place, not as a new history entry).
+	$effect(() => {
+		if (
+			hashPage === 'photos' &&
+			photosAccount !== null &&
+			!editor.settings.Accounts?.[photosAccount]
+		) {
+			untrack(() => {
+				replaceNext = true;
+				photosAccount = null;
+			});
+		}
+	});
 	// Going up without history of our own to go back through (opened at a deep link, or after
 	// a reload) replaces the entry instead of adding one: an added entry would make the next
 	// Back step down into the child again, for ever.
@@ -509,7 +523,10 @@
 					editor.changedKeys,
 					(JSON.parse(editor.saved).Accounts ?? []).length,
 					(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a))),
-					valueAt
+					valueAt,
+					((JSON.parse(editor.saved).Accounts ?? []) as ServerAccountSettings[]).map((a, i) =>
+						accountLabel(a, i, peekLibrary(a))
+					)
 				)
 			: null
 	);
@@ -823,7 +840,11 @@
 										restoredFrom = when;
 									}}
 								/>
-								<SettingsBackup saved={savedSettings} onrestore={restoreFromFile} />
+								<SettingsBackup
+									saved={savedSettings}
+									onrestore={restoreFromFile}
+									unsaved={editor.dirty ? editor.changeCount : 0}
+								/>
 							{/if}
 						</div>
 					</div>
@@ -853,13 +874,25 @@
 							{saveError}
 						</p>
 					{:else if editor.dirty}
-						<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]">
-							{editor.problems.length > 0
-								? editor.problems[0]
-								: invalidFormats.size > 0
-									? 'Fix the invalid date or clock pattern to save'
-									: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
-						</p>
+						{#if editor.problems[0]?.at}
+							<!-- Why Save is off, as a link to the setting to fix. -->
+							<button
+								type="button"
+								class="min-w-0 flex-1 text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
+								onclick={() => {
+									const at = editor.problems[0].at!;
+									jumpTo({ ...at, pageTitle: at.page });
+								}}>{editor.problems[0].text}</button
+							>
+						{:else}
+							<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]">
+								{editor.problems.length > 0
+									? editor.problems[0].text
+									: invalidFormats.size > 0
+										? 'Fix the invalid date or clock pattern to save'
+										: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
+							</p>
+						{/if}
 					{:else}
 						<div class="flex min-w-0 flex-1 flex-col">
 							<span class="flex items-center gap-1.5 text-[0.875rem] font-medium">
@@ -871,7 +904,7 @@
 									/>
 								</span>
 								{restoredFrom
-									? `Restored the settings from ${restoredFrom}`
+									? `Restored the settings from ${restoredFrom.replace(/^(Today|Yesterday), /, (_, d) => `${d.toLowerCase()} at `).replace(/, /, ' at ')}`
 									: saveWarnings.length
 										? 'Saved, with a warning'
 										: 'Saved'}

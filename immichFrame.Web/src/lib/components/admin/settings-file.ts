@@ -1,5 +1,6 @@
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import { accountSecrets, generalSecrets } from './admin-defaults';
+import { settingLabel } from './admin-history';
 
 type Kind = 'boolean' | 'number' | 'string' | 'array';
 
@@ -95,7 +96,7 @@ function clean(
 		if (!kind) continue;
 		if (value !== null && value !== undefined) {
 			const wrong = (detail = 'has the wrong kind of value') =>
-				new SettingsFileError(`${what}: “${key}” ${detail}.`);
+				new SettingsFileError(`${what}: “${settingLabel(key)}” ${detail}.`);
 			if (kindOf(value) !== kind) throw wrong();
 			if (kind === 'array' && !(value as unknown[]).every((v) => typeof v === 'string'))
 				throw wrong();

@@ -36,10 +36,30 @@ export function hasConnection(account: ServerAccountSettings) {
 	return !!account.immichServerUrl && !!(account.apiKey || account.apiKeyFile);
 }
 
+// When each connection last failed, so a failed one is tried again only now and then (or when
+// asked), not every time a component looks at it.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const failedAt = new Map<string, number>();
+
+/**
+ * The library for an account's connection: one object per connection, shared by every card
+ * that shows it, and loaded again into that same object when it failed (Try Again, or a later
+ * look after a short pause). A fresh object each time would leave some cards holding one that
+ * no request ever updates.
+ */
 export function libraryFor(account: ServerAccountSettings, refresh = false): AccountLibrary {
 	const key = connectionKey(account);
 	const cached = cache.get(key);
-	if (cached && !refresh && cached.state !== 'error') return cached;
+	if (cached) {
+		const retry =
+			cached.state === 'error' &&
+			hasConnection(account) &&
+			(refresh || Date.now() - (failedAt.get(key) ?? 0) > 1500);
+		// Loading again is scheduled: this often runs while the page is computing, where state
+		// mustn't change.
+		if (retry) queueMicrotask(() => load(cached, account, key));
+		return cached;
+	}
 
 	const library: AccountLibrary = $state({
 		state: 'loading',
@@ -48,13 +68,24 @@ export function libraryFor(account: ServerAccountSettings, refresh = false): Acc
 		tags: null
 	});
 	cache.set(key, library);
-
 	if (!hasConnection(account)) {
 		library.state = 'error';
 		library.message = 'Add the server address and an API key first.';
 		return library;
 	}
+	load(library, account, key);
+	return library;
+}
 
+// Connections with a load in flight, so one isn't started twice.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const inFlight = new Set<string>();
+
+function load(library: AccountLibrary, account: ServerAccountSettings, key: string) {
+	if (inFlight.has(key)) return;
+	inFlight.add(key);
+	library.state = 'loading';
+	library.message = undefined;
 	adminApi
 		.getAccountLibrary({
 			immichServerUrl: account.immichServerUrl,
@@ -89,13 +120,14 @@ export function libraryFor(account: ServerAccountSettings, refresh = false): Acc
 			// A partial answer is still useful: show what came back.
 			const partial = !!(data.albums?.length || data.people?.length || data.tags?.length);
 			library.state = data.success || partial ? 'ready' : 'error';
+			if (library.state === 'error') failedAt.set(key, Date.now());
 		})
 		.catch(() => {
 			library.state = 'error';
 			library.message = 'Could not reach the ImmichFrame server.';
-		});
-
-	return library;
+			failedAt.set(key, Date.now());
+		})
+		.finally(() => inFlight.delete(key));
 }
 
 /** What an account is called: the name given here, else its Immich user, else "Account N". */

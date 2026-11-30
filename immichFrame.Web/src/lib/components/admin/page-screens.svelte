@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { Input } from '@immich/ui';
+	import { onMount, tick } from 'svelte';
 	import type { RejectedScreenDto, ScreenDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import AddScreen from './add-screen.svelte';
@@ -51,10 +50,28 @@
 		return () => clearInterval(timer);
 	});
 
-	async function rename(screen: ScreenDto) {
-		await adminApi.renameScreen(screen.clientIdentifier!, renameValue.trim() || null);
+	// What went wrong with the last rename or forget, shown under the list.
+	let actionError = $state('');
+	// After renaming (or not), focus goes back to the row's ⋯ button.
+	async function endRename(id: string) {
 		renaming = null;
+		await tick();
+		document.getElementById(`screen-menu-${id}`)?.focus();
+	}
+	async function rename(screen: ScreenDto) {
+		const id = screen.clientIdentifier!;
+		actionError = '';
+		try {
+			const res = await adminApi.renameScreen(id, renameValue.trim() || null);
+			if (res.status >= 400) throw new Error();
+		} catch {
+			actionError = `Couldn’t rename ${screenName(screen)}. Try again.`;
+		}
 		await load();
+		await endRename(id);
+	}
+	function focusOnMount(node: HTMLInputElement) {
+		requestAnimationFrame(() => node.select());
 	}
 
 	async function dismiss(screen: RejectedScreenDto) {
@@ -69,7 +86,13 @@
 
 	async function forget(screen: ScreenDto) {
 		confirmForget = null;
-		await adminApi.forgetScreen(screen.clientIdentifier!);
+		actionError = '';
+		try {
+			const res = await adminApi.forgetScreen(screen.clientIdentifier!);
+			if (res.status >= 400) throw new Error();
+		} catch {
+			actionError = `Couldn’t forget ${screenName(screen)}. Try again.`;
+		}
 		await load();
 	}
 
@@ -128,6 +151,14 @@
 		? `Updated ${relativeTime(now)}. A screen shows up after it first opens the frame.`
 		: 'A screen shows up here after it first opens the frame.'}
 >
+	{#if actionError}
+		<p
+			class="border-sep border-b py-2.5 text-[0.875rem] text-[#d70015] dark:text-[#ff6961]"
+			role="alert"
+		>
+			{actionError}
+		</p>
+	{/if}
 	{#if error}
 		<div class="flex min-h-11 items-center justify-between gap-3 py-2">
 			<p class="text-[0.875rem]">{error}</p>
@@ -168,21 +199,36 @@
 									rename(screen);
 								}}
 							>
-								<Input
+								<!-- Starts selected; Escape cancels, as a text field in a list does. -->
+								<input
+									use:focusOnMount
 									bind:value={renameValue}
 									aria-label="Screen name"
 									placeholder={screenName(screen)}
 									maxlength={40}
+									class="bg-fill h-8 min-w-0 flex-1 rounded-[7px] px-2.5 text-[0.9375rem] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
+									onkeydown={(e) => {
+										if (e.key === 'Escape') {
+											e.preventDefault();
+											endRename(screen.clientIdentifier!);
+										}
+									}}
 								/>
 								<Btn type="submit" size="small">Save</Btn>
-								<Btn variant="ghost" color="primary" size="small" onclick={() => (renaming = null)}
-									>Cancel</Btn
+								<Btn
+									variant="ghost"
+									color="primary"
+									size="small"
+									onclick={() => endRename(screen.clientIdentifier!)}>Cancel</Btn
 								>
 							</form>
 						{:else}
 							<p class="truncate text-[0.9375rem] md:text-[0.875rem]">{screenName(screen)}</p>
-							<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem] md:text-[0.75rem]">
-								<span class="h-1.5 w-1.5 rounded-full {live ? 'bg-[#30d158]' : 'bg-[#ff9f0a]'}"
+							<p class="text-label-2 flex items-start gap-1.5 text-[0.8125rem] md:text-[0.75rem]">
+								<span
+									class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {live
+										? 'bg-[#30d158]'
+										: 'bg-[#ff9f0a]'}"
 								></span>
 								{device.label}&nbsp;·&ensp;{live
 									? 'Showing now'
