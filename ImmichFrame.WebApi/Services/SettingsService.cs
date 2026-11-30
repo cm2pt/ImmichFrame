@@ -340,7 +340,7 @@ public class SettingsService : ISettingsProvider
             if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
                 throw new SettingsNotValidException($"{name}: there’s no key file at {account.ApiKeyFile} on the ImmichFrame server.");
             if (account.ImagesFromDays is < 1 or > 36500)
-                throw new SettingsNotValidException($"{name}: the number of days must be between 1 and 36500.");
+                throw new SettingsNotValidException($"{name}: “Taken in the last” must be a whole number of days from 1 to 36,500.");
             if (account.Rating is < 0 or > 5)
                 throw new SettingsNotValidException($"{name}: the minimum rating must be 0 to 5 stars.");
             if (account.ImagesFromDate is { } from && account.ImagesUntilDate is { } until && from > until)
@@ -479,16 +479,28 @@ public class SettingsService : ISettingsProvider
         CleanName((name ?? "").Normalize(System.Text.NormalizationForm.FormKC)).ToLowerInvariant();
 
     /// <summary>
-    /// A name as it's shown and saved (admin-rules.ts cleanName does the same): invisible (format)
-    /// characters dropped, including those outside the basic plane (tag characters), then trimmed.
-    /// Walks code points, not UTF-16 units, so a surrogate pair is judged as one character.
+    /// Characters that never show and change nothing a person sees (admin-rules.ts has the same
+    /// list): zero-width space, word joiner and other invisible operators, soft hyphen, BOM,
+    /// bidirectional controls, the language tag. Not the zero-width joiner and non-joiner (they hold
+    /// emoji like 👩‍👧 together and shape Persian), nor the tag characters subdivision flags use.
+    /// </summary>
+    private static bool Invisible(int c) =>
+        c is 0x00AD or 0x061C or 0x180E or 0x200B or 0x200E or 0x200F or 0xFEFF or 0xE0001
+        || c is >= 0x202A and <= 0x202E
+        || c is >= 0x2060 and <= 0x2064
+        || c is >= 0x2066 and <= 0x2069;
+
+    /// <summary>
+    /// A name as it's shown and saved (admin-rules.ts cleanName does the same): invisible
+    /// characters dropped, then trimmed. Walks code points, not UTF-16 units, so a character
+    /// outside the basic plane is judged as one.
     /// </summary>
     internal static string CleanName(string? name)
     {
         var kept = new System.Text.StringBuilder();
         foreach (var rune in (name ?? "").EnumerateRunes())
         {
-            if (System.Text.Rune.GetUnicodeCategory(rune) != System.Globalization.UnicodeCategory.Format)
+            if (!Invisible(rune.Value))
                 kept.Append(rune.ToString());
         }
         return kept.ToString().Trim();

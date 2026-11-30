@@ -62,12 +62,17 @@ export function isWebLink(value: string): boolean {
  * (NFKC), invisible characters such as zero-width spaces dropped, trimmed, case ignored.
  */
 export function nameKey(name: string | null | undefined): string {
-	return (name ?? '')
-		.normalize('NFKC')
-		.replace(/\p{Cf}/gu, '')
-		.trim()
-		.toLowerCase();
+	return cleanName((name ?? '').normalize('NFKC')).toLowerCase();
 }
+
+/**
+ * Characters that never show and change nothing a person sees: zero-width space, word joiner and
+ * other invisible operators, soft hyphen, BOM, bidirectional controls, the language tag. Not the
+ * zero-width joiner and non-joiner (they hold emoji like 👩‍👧 together and shape Persian), nor
+ * the tag characters subdivision flags (🏴󠁧󠁢󠁳󠁣󠁴󠁿) are made of. SettingsService.Invisible is the same list.
+ */
+const invisible =
+	/[\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|\u{E0001}/gu;
 
 /**
  * Initials of a name ("Alex Smith" → "AS"; "2" stays "2"). Words that start with an emoji or a
@@ -121,4 +126,4 @@ export function isIsoDate(value: string): boolean {
 
 /** A name as it's shown and saved: invisible characters dropped, trimmed (the server does the same). */
 export const cleanName = (name: string | null | undefined) =>
-	(name ?? '').replace(/\p{Cf}/gu, '').trim();
+	(name ?? '').replace(invisible, '').trim();

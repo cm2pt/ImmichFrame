@@ -434,6 +434,24 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("listed twice"));
         }
 
+        // REGRESSION: two screens could both be called "Living room", and the list then had two
+        // identical rows (and a "Forget Living room?" that didn't say which).
+        [Test]
+        public async Task Screens_DuplicateName_IsRefused()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            var screen = _factory.CreateClient();
+            await screen.GetAsync("/api/Config?clientIdentifier=a");
+            await screen.GetAsync("/api/Config?clientIdentifier=b");
+            Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Living room" })).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            var twice = await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=b", new { Name = " living ROOM " });
+            Assert.That(twice.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(await twice.Content.ReadAsStringAsync(), Does.Contain("Another screen is already called"));
+            // Renaming a screen to its own name is fine.
+            Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Living room" })).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
         // REGRESSION: an unreachable Immich made the preview answer 500 (a server fault); it's a
         // gateway problem, so 502 with a reason.
         [Test]

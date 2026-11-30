@@ -151,6 +151,13 @@
 		}
 	}
 
+	// Moves the pattern field to the end of its row (a [data-setting] block), so it spans the row
+	// under the title and pop-up instead of growing the control beside the title.
+	function belowRow(node: HTMLElement) {
+		node.parentElement?.closest('[data-setting]')?.appendChild(node);
+		return { destroy: () => node.remove() };
+	}
+
 	function updateDate(raw: string) {
 		target[field.key] = raw === '' ? null : new Date(raw).toISOString();
 	}
@@ -187,9 +194,8 @@
 				onChange={selectFormat}
 			/>
 		{:else}
-			<!-- In a row: the pop-up stays where it was, right-aligned, and the pattern field opens
-			     under it at a fixed width, so the row doesn't jump sideways; the row's title stays on
-			     the pop-up's line (app.css, .if-pattern). -->
+			<!-- In a row: the pop-up stays on the title's line, and the pattern field opens as a
+			     full-width line under the whole row (belowRow), as iOS shows a field under its choice. -->
 			<div class="flex flex-col items-end">
 				<PopupSelect
 					label={name || field.label || field.key}
@@ -197,7 +203,9 @@
 					value={customFormat ? CUSTOM_FORMAT : textValue || field.defaultValue || ''}
 					onchange={selectFormat}
 				/>
-				{#if customFormat}{@render custom('if-pattern mt-2 w-40 text-left sm:w-64')}{/if}
+				{#if customFormat}<div use:belowRow class="if-pattern pt-1 pb-0.5 text-left">
+						{@render custom('w-full')}
+					</div>{/if}
 			</div>
 		{/if}
 		{#if customFormat && field.label}{@render custom('mt-2')}{/if}
@@ -220,10 +228,15 @@
 
 {#snippet custom(cls: string)}
 	<div class={cls}>
+		<!-- Named for its row ("Time format: custom pattern"): three of these can be open at once. -->
+		<span id="{uid}-pattern-name" class="sr-only"
+			>{name || field.label || 'Format'}: custom pattern</span
+		>
 		<Field label="Custom pattern" invalid={formatPreview === null}>
 			<Input
 				placeholder={presets[0] ?? ''}
 				value={customDraft}
+				aria-labelledby="{uid}-pattern-name"
 				aria-invalid={formatPreview === null}
 				aria-describedby="{uid}-format-help"
 				oninput={(e) => updateCustom(e.currentTarget.value)}
@@ -241,7 +254,12 @@
 							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
 							: defaultExample
 								? `Empty uses the default: ${defaultExample}. `
-								: ''}Patterns follow date-fns (date-fns.org/docs/format).
+								: ''}Patterns follow date-fns (<a
+							class="whitespace-nowrap text-primary"
+							href="https://date-fns.org/docs/format"
+							target="_blank"
+							rel="noopener noreferrer">date-fns.org/docs/format</a
+						>).
 					</Text>
 				{/if}
 			</div>

@@ -272,11 +272,23 @@ describe('dates the server reads', () => {
 });
 
 describe('cleanName', () => {
-	// REGRESSION: a name of only a zero-width space showed as a blank title and "Renamed to ".
+	// The same table as the server's CleanName tests. REGRESSION: a name of only a zero-width space
+	// showed blank; then the zero-width joiner was stripped too, breaking 👨‍👩‍👧 apart.
 	it.each([
+		['Family\udb40\udc01', 'Family'],
 		['\u200b', ''],
-		[' Family\u200b ', 'Family'],
-		['Avó', 'Avó']
+		[' Fam\u200bily ', 'Family'],
+		[
+			'Family \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67',
+			'Family \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67'
+		],
+		['\u0645\u200c\u06cc', '\u0645\u200c\u06cc'],
+		[
+			'\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f',
+			'\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f'
+		],
+		['\u202eGrandma\u202c', 'Grandma'],
+		['Av\u00ado', 'Avo']
 	])('%j → %j', (v, out) => {
 		expect(cleanName(v)).toBe(out);
 	});

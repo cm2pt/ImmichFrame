@@ -459,12 +459,3 @@ html.dark.if-admin-root {
 		height: 44px;
 	}
 }
-
-/* A format row with its custom pattern open: the title stays level with the pop-up (top), not
-   centred against the pop-up and the field under it. */
-.if-admin [data-setting] > .flex:has(.if-pattern) {
-	align-items: flex-start;
-}
-.if-admin [data-setting] > .flex:has(.if-pattern) > :first-child {
-	padding-top: 0.3rem;
-}

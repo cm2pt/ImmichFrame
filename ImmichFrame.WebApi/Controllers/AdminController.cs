@@ -267,8 +267,17 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPut("Screens/Name", Name = "RenameScreen")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> RenameScreen([FromQuery] string clientIdentifier, [FromBody] ScreenRenameDto rename)
         {
+            // Two screens with one name can't be told apart (in the list, in "Forget …?"): the name
+            // must be its own, compared as account names are.
+            var key = SettingsService.NameKey(rename.Name);
+            if (key.Length > 0 && (await _screenRegistry.GetScreensAsync()).Any(s =>
+                    s.ClientIdentifier != clientIdentifier && SettingsService.NameKey(s.Name) == key))
+            {
+                return Problem(detail: $"Another screen is already called {SettingsService.CleanName(rename.Name)}.", statusCode: StatusCodes.Status409Conflict);
+            }
             return await _screenRegistry.RenameAsync(clientIdentifier, rename.Name) ? NoContent() : NotFound();
         }
 

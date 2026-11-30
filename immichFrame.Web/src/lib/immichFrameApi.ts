@@ -577,6 +577,9 @@ export function renameScreen(screenRenameDto?: ScreenRenameDto, { clientIdentifi
     } | {
         status: 404;
         data: ProblemDetails;
+    } | {
+        status: 409;
+        data: ProblemDetails;
     }>(`/api/Admin/Screens/Name${QS.query(QS.explode({
         clientIdentifier
     }))}`, oazapfts.json({

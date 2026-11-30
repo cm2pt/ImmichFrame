@@ -64,7 +64,9 @@
 		actionError = '';
 		try {
 			const res = await adminApi.renameScreen(id, cleanName(renameValue) || null);
-			if (res.status >= 400) throw new Error();
+			// A name another screen has: the server says so in words.
+			if (res.status === 409) actionError = res.data.detail ?? 'Another screen has that name.';
+			else if (res.status >= 400) throw new Error();
 		} catch {
 			actionError = `Couldn’t rename ${screenName(screen)}. Try again.`;
 		}

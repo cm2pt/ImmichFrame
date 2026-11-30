@@ -460,10 +460,17 @@ namespace ImmichFrame.WebApi.Tests.Services
         public void IsLatLong_MatchesThePage(string value, bool expected) =>
             Assert.That(SettingsService.IsLatLong(value), Is.EqualTo(expected));
 
-        // REGRESSION: tag characters (outside the basic plane) survived a UTF-16-unit strip.
+        // The same table as the page's cleanName tests. REGRESSION: tag characters outside the
+        // basic plane survived a UTF-16-unit strip; then the zero-width joiner was stripped too,
+        // breaking 👨‍👩‍👧 apart and Persian letter shaping.
         [TestCase("Family\U000E0001", "Family")]
         [TestCase("\u200b", "")]
         [TestCase(" Fam\u200bily ", "Family")]
+        [TestCase("Family \U0001F468\u200d\U0001F469\u200d\U0001F467", "Family \U0001F468\u200d\U0001F469\u200d\U0001F467")]
+        [TestCase("\u0645\u200c\u06cc", "\u0645\u200c\u06cc")]
+        [TestCase("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F", "\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F")]
+        [TestCase("\u202eGrandma\u202c", "Grandma")]
+        [TestCase("Av\u00ado", "Avo")]
         public void CleanName_DropsInvisibleCharacters(string name, string clean) =>
             Assert.That(SettingsService.CleanName(name), Is.EqualTo(clean));
 

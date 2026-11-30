@@ -912,7 +912,7 @@
 						<button
 							type="button"
 							class="text-label-3 -my-2 -mr-3 rounded-full p-3 hover:text-[#d70015] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary dark:hover:text-[#ff6961]"
-							aria-label="Remove calendar"
+							aria-label="Remove {calendarLabel(url)}"
 							onclick={() =>
 								(general.webcalendars = (general.webcalendars ?? []).filter((_, j) => j !== i))}
 						>

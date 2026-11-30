@@ -52,7 +52,10 @@ export class AdminEditor {
 					at: { page: 'access', title: 'Immich accounts' }
 				});
 			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
-				out.push({ text: `${name}: the number of days must be 1 to 36,500.`, at: photos('Taken') });
+				out.push({
+					text: `${name}: “Taken in the last” must be a whole number of days from 1 to 36,500.`,
+					at: photos('Taken')
+				});
 			if (a.rating != null && (a.rating < 0 || a.rating > 5 || !Number.isInteger(a.rating)))
 				out.push({
 					text: `${name}: the minimum rating must be 0 to 5 stars.`,
