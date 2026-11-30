@@ -147,24 +147,35 @@ namespace ImmichFrame.WebApi.Controllers
         {
             // Secrets in the body: keep them out of browser and proxy caches.
             Response.Headers.CacheControl = "no-store";
+            Response.Headers.ETag = $"\"{_settingsService.CurrentVersion}\"";
             return _settingsService.GetRawSettings();
         }
 
         [HttpPut("Settings", Name = "UpdateAdminSettings")]
         [ProducesResponseType(typeof(SettingsUpdateResultDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<ActionResult<SettingsUpdateResultDto>> UpdateSettings([FromBody] ServerSettings settings)
         {
             Core.Interfaces.IServerSettings validated;
             try
             {
-                validated = await _settingsService.UpdateAsync(settings);
+                // If-Match: "<version>" — the version the page loaded. Without it (scripts, old
+                // pages) the save goes through as before.
+                validated = await _settingsService.UpdateAsync(settings, ExpectedVersion());
             }
             catch (SettingsNotValidException ex)
             {
                 _logger.LogWarning("Rejected settings update: {message}", ex.Message);
                 return Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
             }
+            catch (SettingsConflictException ex)
+            {
+                _logger.LogWarning("Refused a settings update made from an older version (now {version})", ex.CurrentVersion);
+                Response.Headers.ETag = $"\"{ex.CurrentVersion}\"";
+                return Problem(detail: "The settings were changed somewhere else since this page loaded them.", statusCode: StatusCodes.Status409Conflict);
+            }
+            Response.Headers.ETag = $"\"{_settingsService.CurrentVersion}\"";
 
             // Non-blocking checks: saving is allowed even if a server is currently unreachable
             // (e.g. pre-provisioning), but the admin should know about it.
@@ -396,6 +407,12 @@ namespace ImmichFrame.WebApi.Controllers
                 })
                 .ToList();
 
+        private long? ExpectedVersion()
+        {
+            var header = Request.Headers.IfMatch.ToString().Trim().Trim('"');
+            return long.TryParse(header, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+        }
+
         internal static int ClampPreviewCount(int count) => Math.Clamp(count, 1, MaxPreviewCount);
 
         /// <summary>A person's face, as Immich shows it, for the admin's people lists.</summary>
@@ -457,6 +474,13 @@ namespace ImmichFrame.WebApi.Controllers
             {
                 _logger.LogDebug("Thumbnail not served by Immich ({status})", ex.StatusCode);
                 return NotFound();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                // Immich didn't answer: the page shows initials or an empty tile, nothing to log
+                // as an error here.
+                _logger.LogDebug("Thumbnail not served: Immich unreachable ({message})", ex.Message);
+                return StatusCode(StatusCodes.Status502BadGateway);
             }
         }
 

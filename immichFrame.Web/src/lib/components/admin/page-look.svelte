@@ -218,7 +218,11 @@
 		if (resolved.startsWith('#')) return resolved;
 		const rgb = /(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(resolved);
 		return rgb
-			? '#' + rgb.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, '0')).join('')
+			? '#' +
+					rgb
+						.slice(1, 4)
+						.map((n) => Number(n).toString(16).padStart(2, '0'))
+						.join('')
 			: '#000000';
 	}
 
@@ -239,14 +243,22 @@
 	}
 	// A calendar is a web link (http, https or webcal); anything else can't be fetched.
 	const calendarLink = (raw: string) => isCalendarLink(raw.trim());
-	let calendarProblem = $derived(
-		newCalendar.trim() && !calendarLink(newCalendar)
-			? 'A calendar link starts with https:// or webcal://.'
-			: ''
-	);
+	const asHttp = (url: string) => url.replace(/^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?:\/\//, 'https://');
+	let calendarProblem = $derived.by(() => {
+		const url = newCalendar.trim();
+		if (!url) return '';
+		// The scheme is right but the rest isn't a link ("https://exa mple.com", "https://").
+		if (!calendarLink(url))
+			return /^(https?|webcals?):\/\//i.test(url)
+				? 'That isn’t a valid link.'
+				: 'A calendar link starts with https:// or webcal://.';
+		if ((general.webcalendars ?? []).some((c) => asHttp(c) === asHttp(url)))
+			return 'That calendar is already in the list.';
+		return '';
+	});
 	function addCalendar() {
 		const url = newCalendar.trim();
-		if (!url || !calendarLink(url)) return false;
+		if (!url || calendarProblem) return false;
 		general.webcalendars = [...(general.webcalendars ?? []), url];
 		newCalendar = '';
 		return true;

@@ -75,7 +75,8 @@
 
 <PageCard
 	title="Backup"
-	footer={message || 'Exports the saved settings as one file, without secrets, or restores one.'}
+	footer={message ||
+		'Exports the saved settings as one file, or restores one. API keys, the frame secret and the admin password are left out; calendar and webhook links are kept, so keep the file private.'}
 >
 	<!-- A labeled row with its buttons trailing, as in macOS settings. -->
 	<div

@@ -20,12 +20,25 @@ export function setup(adminPassword: string) {
 	return api.setupAdmin({ adminPassword });
 }
 
-export function getSettings() {
-	return api.getAdminSettings(authOpts());
+// The version of the settings this page loaded (the server's ETag). Each save sends it back, so
+// a page left open can't quietly save over newer settings from another device: the server
+// answers 409 instead.
+let settingsVersion: string | null = null;
+
+export async function getSettings() {
+	const res = await api.getAdminSettings(authOpts());
+	if (res.status === 200) settingsVersion = res.headers.get('ETag');
+	return res;
 }
 
-export function updateSettings(settings: ServerSettings) {
-	return api.updateAdminSettings(clean(settings), authOpts());
+/** `overwrite` saves even if the settings changed elsewhere (after the person chose to). */
+export async function updateSettings(settings: ServerSettings, overwrite = false) {
+	const opts = authOpts();
+	const headers: Record<string, string> = { ...opts.headers };
+	if (settingsVersion && !overwrite) headers['If-Match'] = settingsVersion;
+	const res = await api.updateAdminSettings(clean(settings), { headers });
+	if (res.status === 200) settingsVersion = res.headers.get('ETag') ?? settingsVersion;
+	return res;
 }
 
 export function testAccount(account: ServerAccountSettings) {

@@ -464,6 +464,9 @@ export function updateAdminSettings(serverSettings?: ServerSettings, opts?: Oaza
     } | {
         status: 401;
         data: string;
+    } | {
+        status: 409;
+        data: ProblemDetails;
     }>("/api/Admin/Settings", oazapfts.json({
         ...opts,
         method: "PUT",

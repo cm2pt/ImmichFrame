@@ -11,6 +11,7 @@
 	import AdminSetup from './admin-setup.svelte';
 	import { invalidFormats } from './format-presets';
 	import { settingLabel } from './admin-history';
+	import AlertDialog from './alert-dialog.svelte';
 
 	type PageState = 'loading' | 'setup' | 'disabled' | 'file' | 'login' | 'editor' | 'error';
 
@@ -128,15 +129,19 @@
 		pageState = 'login';
 	}
 
-	async function save() {
+	// Saved somewhere else since this page loaded the settings: ask before replacing that.
+	let conflict = $state(false);
+	async function save(overwrite = false) {
 		if (invalidFormats.size > 0 || editor.problems.length > 0) return;
 		saving = true;
 		saveError = '';
 		saveWarnings = [];
 		try {
 			const sent = editor.snapshot();
-			const res = await adminApi.updateSettings(sent as ServerSettings);
-			if (res.status == 200) {
+			const res = await adminApi.updateSettings(sent as ServerSettings, overwrite);
+			if (res.status == 409) {
+				conflict = true;
+			} else if (res.status == 200) {
 				saveWarnings = res.data.warnings ?? [];
 				// A new admin password signs this browser in with it.
 				if (sent.General?.adminPassword && sent.General.adminPassword !== get(adminPasswordStore)) {
@@ -192,7 +197,7 @@
 			bind:saveError
 			{saveWarnings}
 			{savedAt}
-			onsave={save}
+			onsave={() => save()}
 			onreload={loadSettings}
 			onlogout={logout}
 		/>
@@ -238,3 +243,29 @@
 		</AppShell>
 	{/if}
 </div>
+
+{#if conflict}
+	<AlertDialog
+		title="Settings changed somewhere else"
+		message="They were saved on another device or tab after this page loaded them. Saving now replaces those changes with yours; reloading shows them and drops yours."
+		buttons={[
+			{
+				label: 'Reload',
+				role: 'destructive',
+				onclick: () => {
+					conflict = false;
+					editor.discard();
+					loadSettings();
+				}
+			},
+			{
+				label: 'Save Anyway',
+				onclick: () => {
+					conflict = false;
+					save(true);
+				}
+			},
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (conflict = false) }
+		]}
+	/>
+{/if}

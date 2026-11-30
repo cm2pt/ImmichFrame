@@ -237,7 +237,9 @@ public class ScreenRegistry
         ScreenRecord snapshot;
         lock (entry)
         {
-            entry.Record.Name = string.IsNullOrWhiteSpace(name) ? null : Truncate(name.Trim(), MaxNameLength);
+            // Invisible characters alone aren't a name (as for accounts): the row would be blank.
+            var clean = SettingsService.CleanName(name);
+            entry.Record.Name = clean.Length == 0 ? null : Truncate(clean, MaxNameLength);
             snapshot = Copy(entry.Record);
         }
 

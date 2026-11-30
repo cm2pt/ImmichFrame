@@ -103,10 +103,7 @@ function clean(
 				throw wrong();
 			if (idLists.includes(key) && !(value as string[]).every((id) => guid.test(id)))
 				throw wrong('has an ID that isn’t an Immich ID');
-			if (
-				(key === 'imagesFromDate' || key === 'imagesUntilDate') &&
-				!isIsoDate(value as string)
-			)
+			if ((key === 'imagesFromDate' || key === 'imagesUntilDate') && !isIsoDate(value as string))
 				throw wrong('isn’t a date');
 		}
 		out[key] = value;
@@ -225,9 +222,7 @@ export function settingsFromFile(parsed: unknown, saved: ServerSettings): Server
 						raw,
 						accountKinds,
 						// Named as the file names it ("Family: …"), else by position.
-						typeof raw.name === 'string' && nameKey(raw.name)
-							? raw.name.trim()
-							: `Account ${i + 1}`
+						typeof raw.name === 'string' && nameKey(raw.name) ? raw.name.trim() : `Account ${i + 1}`
 					) as ServerAccountSettings
 			)
 		: [];

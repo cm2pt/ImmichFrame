@@ -282,11 +282,19 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		out.push({ text: 'The language isn’t one the frame can show.', at: captions('Language') });
 	if (g.weatherIconUrl && !isFullWebAddress(g.weatherIconUrl.replaceAll('{IconId}', 'x')))
 		out.push({ text: 'The weather icon address must be a web address.', at: look('Icon address') });
+	const calendarsSeen: string[] = [];
 	for (const calendar of g.webcalendars ?? []) {
 		if (!isCalendarLink(calendar)) {
 			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: look('Calendars') });
 			break;
 		}
+		// webcal:// and https:// to the same file are one calendar (the server checks the same).
+		const asHttp = calendar.replace(/^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?:\/\//, 'https://');
+		if (calendarsSeen.includes(asHttp)) {
+			out.push({ text: `The calendar “${calendar}” is listed twice.`, at: look('Calendars') });
+			break;
+		}
+		calendarsSeen.push(asHttp);
 	}
 	return out;
 }

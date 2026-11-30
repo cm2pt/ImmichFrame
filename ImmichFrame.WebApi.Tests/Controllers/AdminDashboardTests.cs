@@ -398,6 +398,42 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             });
         }
 
+        // REGRESSION: a tab left open saved over newer settings from another device. The page sends
+        // the version it loaded (If-Match); an older one is refused with 409 and the current ETag.
+        [Test]
+        public async Task Settings_SaveFromAnOlderVersion_IsRefused()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            var loaded = await admin.GetAsync("/api/Admin/Settings");
+            var etag = loaded.Headers.ETag!.Tag;
+
+            // Saved elsewhere in the meantime.
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("splitview"))).EnsureSuccessStatusCode();
+
+            var stale = new HttpRequestMessage(HttpMethod.Put, "/api/Admin/Settings") { Content = JsonContent.Create(SettingsBody("single")) };
+            stale.Headers.TryAddWithoutValidation("If-Match", etag);
+            var refused = await admin.SendAsync(stale);
+            Assert.That(refused.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(refused.Headers.ETag!.Tag, Is.Not.EqualTo(etag));
+
+            var current = new HttpRequestMessage(HttpMethod.Put, "/api/Admin/Settings") { Content = JsonContent.Create(SettingsBody("single")) };
+            current.Headers.TryAddWithoutValidation("If-Match", refused.Headers.ETag!.Tag);
+            Assert.That((await admin.SendAsync(current)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // REGRESSION: the same calendar twice (webcal:// and https://) showed its events twice.
+        [Test]
+        public async Task Settings_DuplicateCalendar_IsRefused()
+        {
+            var admin = CreateAdminClient();
+            var body = SettingsBody("single");
+            body["General"]!["Webcalendars"] = new JsonArray("webcal://example.com/a.ics", "https://example.com/a.ics");
+            var response = await admin.PutAsJsonAsync("/api/Admin/Settings", body);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("listed twice"));
+        }
+
         // REGRESSION: an unreachable Immich made the preview answer 500 (a server fault); it's a
         // gateway problem, so 502 with a reason.
         [Test]

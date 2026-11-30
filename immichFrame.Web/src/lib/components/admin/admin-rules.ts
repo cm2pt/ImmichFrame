@@ -95,13 +95,20 @@ export function isIsoDate(value: string): boolean {
 		);
 	if (!m) return false;
 	const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-	const day = new Date(Date.UTC(y, mo - 1, d));
+	if (y < 1) return false;
+	// setUTCFullYear, not Date.UTC: Date.UTC reads years 0–99 as 1900–1999.
+	const day = new Date(0);
+	day.setUTCFullYear(y, mo - 1, d);
 	if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d)
 		return false;
+	// Offsets go up to ±14:00, as .NET allows.
+	const offset = m[10] && m[10] !== 'Z' ? m[10].slice(1).split(':').map(Number) : [0, 0];
 	return (
 		(m[5] === undefined || Number(m[5]) < 24) &&
 		(m[6] === undefined || Number(m[6]) < 60) &&
-		(m[8] === undefined || Number(m[8]) < 60)
+		(m[8] === undefined || Number(m[8]) < 60) &&
+		offset[1] < 60 &&
+		offset[0] * 60 + offset[1] <= 14 * 60
 	);
 }
 

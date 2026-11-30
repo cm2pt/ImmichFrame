@@ -304,7 +304,7 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("transition", "“Change between photos”")]
         [TestCase("layout", "layout")]
         [TestCase("order", "order")]
-        [TestCase("calendar", "isn't a link")]
+        [TestCase("calendar", "isn’t a link")]
         [TestCase("font", "text size")]
         [TestCase("names", "Two accounts are called")]
         [TestCase("rating", "minimum rating")]
@@ -459,6 +459,13 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("1e1,2", false)]
         public void IsLatLong_MatchesThePage(string value, bool expected) =>
             Assert.That(SettingsService.IsLatLong(value), Is.EqualTo(expected));
+
+        // REGRESSION: tag characters (outside the basic plane) survived a UTF-16-unit strip.
+        [TestCase("Family\U000E0001", "Family")]
+        [TestCase("\u200b", "")]
+        [TestCase(" Fam\u200bily ", "Family")]
+        public void CleanName_DropsInvisibleCharacters(string name, string clean) =>
+            Assert.That(SettingsService.CleanName(name), Is.EqualTo(clean));
 
         // The same table as the page's nameKey tests.
         [TestCase("Family", "family", true)]

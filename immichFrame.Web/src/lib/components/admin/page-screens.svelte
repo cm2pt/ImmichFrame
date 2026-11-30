@@ -4,6 +4,7 @@
 	import * as adminApi from '$lib/services/admin';
 	import AddScreen from './add-screen.svelte';
 	import { describeDevice, relativeTime } from './admin-format';
+	import { cleanName } from './admin-rules';
 	import Btn from './btn.svelte';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
@@ -62,7 +63,7 @@
 		const id = screen.clientIdentifier!;
 		actionError = '';
 		try {
-			const res = await adminApi.renameScreen(id, renameValue.trim() || null);
+			const res = await adminApi.renameScreen(id, cleanName(renameValue) || null);
 			if (res.status >= 400) throw new Error();
 		} catch {
 			actionError = `Couldn’t rename ${screenName(screen)}. Try again.`;
@@ -277,13 +278,12 @@
 										? 'bg-[#30d158]'
 										: 'bg-[#ff9f0a]'}"
 								></span>
-								<!-- Each "·" stays with what follows it, so a wrapped line never ends in one. -->
-								<span
-									>{device.label}{#if addressOf(screen)}<span class="whitespace-nowrap"
-											>&ensp;·&ensp;{addressOf(screen)}</span
-										>{/if}<span class="whitespace-nowrap"
-										>&ensp;·&ensp;{live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}</span
-									></span
+								<!-- The line wraps at the spaces before each "·", and a no-break space ties each "·" to what
+								     follows, so a wrapped line never ends in one; a long address can break anywhere. -->
+								<span class="min-w-0 [overflow-wrap:anywhere]"
+									>{device.label}{#if addressOf(screen)}{' '}·&nbsp;{addressOf(screen)}{/if}{' '}·&nbsp;{live
+										? 'Showing now'
+										: `Last seen ${relativeTime(seen, now)}`}</span
 								>
 							</p>
 						{/if}

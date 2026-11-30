@@ -55,6 +55,12 @@ public class SettingsService : ISettingsProvider
     private volatile IServerSettings _current = EmptySettings();
     // The raw (pre-Validate) form: ApiKeyFile stays unresolved so it round-trips to the admin UI and DB
     private ServerSettings _raw = EmptySettings();
+    // The saved document's version (0 before the first save): the admin page sends the one it
+    // loaded with each save, so a tab left open can't overwrite a newer save from elsewhere.
+    private long _version;
+
+    /// <summary>The version of the saved settings, as the admin page's If-Match carries it.</summary>
+    public long CurrentVersion => _version;
     private volatile bool _isUnconfigured;
 
     /// <summary>
@@ -112,6 +118,7 @@ public class SettingsService : ISettingsProvider
             LogIgnoredFileConfig();
             var raw = Deserialize(row.Json);
             _raw = raw;
+            _version = row.Version;
             _current = ValidateOrSafeMode(raw);
             _logger.LogInformation("Loaded settings from database (last updated {updatedAt:u})", row.UpdatedAtUtc);
             return;
@@ -252,6 +259,7 @@ public class SettingsService : ISettingsProvider
         await db.SaveChangesAsync();
 
         _raw = raw;
+        _version = 1;
         _current = validated;
         var source = DetectImportSource();
         _logger.LogInformation("Imported existing configuration ({source}) into the database. The database is now the source of truth; later changes to the file are ignored.", source);
@@ -260,7 +268,9 @@ public class SettingsService : ISettingsProvider
             source, SettingsSourceParser.EnvVar);
     }
 
-    public async Task<IServerSettings> UpdateAsync(ServerSettings raw)
+    /// <param name="expectedVersion">The version the change was made from (the admin page's
+    /// If-Match); a save from an older version is refused with <see cref="SettingsConflictException"/>.</param>
+    public async Task<IServerSettings> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
     {
         EnsureMutable();
         CheckAdminInput(raw);
@@ -269,6 +279,8 @@ public class SettingsService : ISettingsProvider
         await _updateLock.WaitAsync();
         try
         {
+            if (expectedVersion is { } expected && expected != _version)
+                throw new SettingsConflictException(_version);
             return await PersistAsync(raw, validated);
         }
         finally
@@ -322,7 +334,7 @@ public class SettingsService : ISettingsProvider
         for (var i = 0; i < accounts.Count; i++)
         {
             var account = accounts[i];
-            var name = string.IsNullOrWhiteSpace(account.Name) ? $"Account {i + 1}" : account.Name.Trim();
+            var name = CleanName(account.Name) is { Length: > 0 } clean ? clean : $"Account {i + 1}";
             if (!IsWebAddress(account.ImmichServerUrl))
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
             if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
@@ -341,7 +353,7 @@ public class SettingsService : ISettingsProvider
             .FirstOrDefault(g => g.Count() > 1);
         if (names != null)
         {
-            var shown = new string(names.First().Name!.Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray()).Trim();
+            var shown = CleanName(names.First().Name);
             throw new SettingsNotValidException($"Two accounts are called {shown}: give each its own name.");
         }
 
@@ -376,11 +388,16 @@ public class SettingsService : ISettingsProvider
             throw new SettingsNotValidException("The language isn’t one the frame can show.");
         if (!string.IsNullOrWhiteSpace(general.WeatherIconUrl) && !IsWebAddress(general.WeatherIconUrl.Replace("{IconId}", "x")))
             throw new SettingsNotValidException("The weather icon address must be a web address.");
+        // webcal:// is https:// for a calendar app, so "webcal://x" and "https://x" are one calendar
+        // (listed twice, its events would show twice).
+        var calendarsSeen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var calendar in general.Webcalendars ?? [])
         {
             var asHttp = System.Text.RegularExpressions.Regex.Replace(calendar ?? "", "^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?://", "https://");
             if (!IsWebAddress(asHttp))
-                throw new SettingsNotValidException($"The calendar \"{calendar}\" isn't a link (https:// or webcal://).");
+                throw new SettingsNotValidException($"The calendar “{calendar}” isn’t a link (https:// or webcal://).");
+            if (!calendarsSeen.Add(asHttp))
+                throw new SettingsNotValidException($"The calendar “{calendar}” is listed twice.");
         }
         foreach (var (colour, what) in new[] { (general.PrimaryColor, "The text color"), (general.SecondaryColor, "The box color") })
         {
@@ -459,9 +476,23 @@ public class SettingsService : ISettingsProvider
     /// invisible (format) characters dropped, trimmed, case ignored.
     /// </summary>
     internal static string NameKey(string? name) =>
-        new string((name ?? "").Normalize(System.Text.NormalizationForm.FormKC)
-            .Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray())
-            .Trim().ToLowerInvariant();
+        CleanName((name ?? "").Normalize(System.Text.NormalizationForm.FormKC)).ToLowerInvariant();
+
+    /// <summary>
+    /// A name as it's shown and saved (admin-rules.ts cleanName does the same): invisible (format)
+    /// characters dropped, including those outside the basic plane (tag characters), then trimmed.
+    /// Walks code points, not UTF-16 units, so a surrogate pair is judged as one character.
+    /// </summary>
+    internal static string CleanName(string? name)
+    {
+        var kept = new System.Text.StringBuilder();
+        foreach (var rune in (name ?? "").EnumerateRunes())
+        {
+            if (System.Text.Rune.GetUnicodeCategory(rune) != System.Globalization.UnicodeCategory.Format)
+                kept.Append(rune.ToString());
+        }
+        return kept.ToString().Trim();
+    }
 
     // The shared rules below are written with ASCII classes and \z on purpose: .NET's \d and \w
     // match any script's digits and letters, $ matches before a final newline, and a
@@ -544,6 +575,7 @@ public class SettingsService : ISettingsProvider
         row.RestoredFromVersion = restoredFrom;
         row.Version++;
         await db.SaveChangesAsync();
+        _version = row.Version;
         await TrimHistoryAsync(db);
 
         var old = _raw;
@@ -741,7 +773,7 @@ public class SettingsService : ISettingsProvider
         // them would show as a blank title and blank history lines.
         foreach (var account in settings.AccountsImpl)
         {
-            var name = new string((account.Name ?? "").Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray()).Trim();
+            var name = CleanName(account.Name);
             account.Name = name.Length == 0 ? null : name;
         }
     }
@@ -768,4 +800,10 @@ public class SettingsService : ISettingsProvider
     {
         return Deserialize(JsonSerializer.Serialize(settings));
     }
+}
+
+/// <summary>The settings were saved from somewhere else since this change was made from them.</summary>
+public class SettingsConflictException(long currentVersion) : Exception("The settings were changed somewhere else.")
+{
+    public long CurrentVersion { get; } = currentVersion;
 }
