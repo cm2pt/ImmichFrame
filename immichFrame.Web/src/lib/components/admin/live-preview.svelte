@@ -163,7 +163,7 @@
 
 <PageCard
 	title="Preview"
-	footer="Shows your changes before you save. The photos are a sample of what's saved."
+	footer="Shows your changes before you save. The photos are a sample of what’s saved."
 >
 	{#snippet actions()}
 		<button

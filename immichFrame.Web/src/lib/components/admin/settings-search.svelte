@@ -115,9 +115,13 @@
 			page: 'look',
 			words: 'interval seconds duration speed delay how long'
 		},
-		{ title: 'Change between photos', page: 'look', words: 'transition fade' },
+		{
+			title: 'Change between photos',
+			page: 'look',
+			words: 'transition fade crossfade cross-fade dissolve'
+		},
 		{ title: 'Progress bar', page: 'look' },
-		{ title: 'Layout', page: 'look', words: 'split view portrait two photos' },
+		{ title: 'Layout', page: 'look', words: 'split view portrait landscape two photos side' },
 		{ title: 'Photo size', page: 'look', words: 'fit fill crop' },
 		{ title: 'Movement', page: 'look', words: 'zoom pan ken burns motion animation' },
 		{ title: 'Video sound', page: 'look', words: 'audio mute' },
@@ -235,8 +239,7 @@
 		searching?: boolean;
 		/** The phone's root list shows results as a grouped card; the sidebar as plain rows. */
 		variant?: 'sidebar' | 'list';
-		/** The query. The phone keeps it after a result is opened, so Back returns to the
-		 * results, as in iOS Settings; the sidebar clears it. */
+		/** The query, kept after a result is opened (so the phone's Back returns to the results). */
 		query?: string;
 		/** True while the field is in use (focused or holding a query): the phone hides its large
 		 * title and shows Cancel. */
@@ -333,8 +336,9 @@
 		if (autofocus) input?.focus();
 	});
 
+	// The query and results stay after a pick, as in System Settings and iOS Settings: the next
+	// result is one click away, and Clear (or Escape) brings the sections back.
 	function pick(hit: Result) {
-		if (variant === 'sidebar') query = '';
 		input?.blur();
 		onpick(hit.target);
 	}

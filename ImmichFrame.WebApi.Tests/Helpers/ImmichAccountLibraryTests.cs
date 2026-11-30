@@ -23,12 +23,18 @@ namespace ImmichFrame.WebApi.Tests.Helpers
         private sealed class FakeImmich : HttpMessageHandler
         {
             public bool FailTags { get; init; }
+            public bool Unreachable { get; init; }
             public bool DenyUserRead { get; init; }
             public List<string> StatisticsBodies { get; } = new();
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
             {
                 var path = request.RequestUri!.AbsolutePath;
+                if (Unreachable)
+                {
+                    throw new HttpRequestException("Connection refused (immich.local:2283)",
+                        new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused));
+                }
                 string body;
                 if (path.EndsWith("/users/me") && DenyUserRead)
                 {
@@ -209,6 +215,38 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             var library = await ImmichAccountLibrary.Load(account, new Factory(new FakeImmich { FailTags = true }));
 
             Assert.That(library.MatchingAssets, Is.Null);
+        }
+
+        /// <summary>
+        /// REGRESSION: an unreachable server answered with empty lists, which the admin page
+        /// showed as "No matches" and "The whole library" instead of "Not connected".
+        /// </summary>
+        [Test]
+        public async Task Load_Unreachable_ListsAreUnknownAndTheMessageIsOneSentence()
+        {
+            var library = await ImmichAccountLibrary.Load(Account(), new Factory(new FakeImmich { Unreachable = true }));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(library.Success, Is.False);
+                Assert.That(library.Albums, Is.Null);
+                Assert.That(library.People, Is.Null);
+                Assert.That(library.Tags, Is.Null);
+                Assert.That(library.Message, Is.EqualTo("Can’t connect to immich.local. Check the address and that Immich is running."));
+            });
+        }
+
+        [Test]
+        public async Task Load_OneFailingPart_SaysWhichPart()
+        {
+            var library = await ImmichAccountLibrary.Load(Account(), new Factory(new FakeImmich { FailTags = true }));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(library.Tags, Is.Null);
+                Assert.That(library.Albums, Is.Not.Null);
+                Assert.That(library.Message, Does.StartWith("Couldn’t read tags: Immich at immich.local had a problem (500)."));
+            });
         }
 
         [Test]

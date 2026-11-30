@@ -51,9 +51,10 @@ namespace ImmichFrame.WebApi.Helpers
         /// </summary>
         public int? MatchingAssets { get; set; }
 
-        public List<LibraryAlbumDto> Albums { get; set; } = new();
-        public List<LibraryPersonDto> People { get; set; } = new();
-        public List<LibraryTagDto> Tags { get; set; } = new();
+        /// <summary>Null when they couldn't be read (as opposed to an account with none).</summary>
+        public List<LibraryAlbumDto>? Albums { get; set; }
+        public List<LibraryPersonDto>? People { get; set; }
+        public List<LibraryTagDto>? Tags { get; set; }
     }
 
     public class MatchingCountDto
@@ -94,7 +95,7 @@ namespace ImmichFrame.WebApi.Helpers
                 {
                     lock (errors)
                     {
-                        errors.Add($"{part}: {ex.Message}");
+                        errors.Add($"{part}: {ImmichErrors.Describe(ex, account.ImmichServerUrl)}");
                     }
                 }
             }
@@ -176,11 +177,11 @@ namespace ImmichFrame.WebApi.Helpers
             {
                 await Try("matching photos", async () =>
                 {
-                    var tagIds = result.Tags
+                    var tagIds = (result.Tags ?? [])
                         .Where(t => account.Tags.Contains(t.Name))
                         .Select(t => t.Id)
                         .ToList();
-                    var excludedTagIds = result.Tags
+                    var excludedTagIds = (result.Tags ?? [])
                         .Where(t => (account.ExcludedTags ?? []).Contains(t.Name))
                         .Select(t => t.Id)
                         .ToList();
@@ -200,8 +201,8 @@ namespace ImmichFrame.WebApi.Helpers
 
             result.Success = errors.Count == 0;
             result.Message = result.Success
-                ? $"Read {result.Albums.Count} albums, {result.People.Count} named people and {result.Tags.Count} tags."
-                : $"Could not read everything from {account.ImmichServerUrl}: {Summarize(errors)}";
+                ? $"Read {result.Albums!.Count} albums, {result.People!.Count} named people and {result.Tags!.Count} tags."
+                : Summarize(errors);
             return result;
         }
 
@@ -247,7 +248,7 @@ namespace ImmichFrame.WebApi.Helpers
             }
             catch (Exception ex)
             {
-                return new MatchingCountDto { Message = $"Could not count from {account.ImmichServerUrl}: {ex.Message}" };
+                return new MatchingCountDto { Message = $"Could not count the photos. {ImmichErrors.Describe(ex, account.ImmichServerUrl)}" };
             }
         }
 
@@ -258,11 +259,19 @@ namespace ImmichFrame.WebApi.Helpers
             Type = new EnumFilterAssetType { In = new List<AssetTypeEnum> { AssetTypeEnum.IMAGE } }
         };
 
-        /// <summary>One line per distinct error, so an unreachable server isn't reported once per part.</summary>
-        private static string Summarize(List<string> errors) => string.Join("; ", errors
-            .Select(e => e.Split(": ", 2))
-            .GroupBy(parts => parts.Length > 1 ? parts[1] : parts[0])
-            .Select(g => $"{string.Join(", ", g.Select(parts => parts[0]))}: {g.Key}"));
+        /// <summary>
+        /// One sentence per distinct problem, so an unreachable server is reported once, not once
+        /// per part; when only some parts failed, it says which ("Couldn't read tags: …").
+        /// </summary>
+        internal static string Summarize(List<string> errors)
+        {
+            var groups = errors
+                .Select(e => e.Split(": ", 2))
+                .GroupBy(parts => parts.Length > 1 ? parts[1] : parts[0])
+                .ToList();
+            if (groups.Count == 1 && groups[0].Count() >= 5) return groups[0].Key;
+            return string.Join(" ", groups.Select(g => $"Couldn’t read {string.Join(", ", g.Select(parts => parts[0]))}: {g.Key}"));
+        }
 
         private static int ToInt(long value) => (int)Math.Min(value, int.MaxValue);
     }

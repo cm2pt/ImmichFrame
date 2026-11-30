@@ -92,7 +92,13 @@
 		...presets.map((pattern) => {
 			const example = formatExample(pattern, target.language, field.localized === true) ?? pattern;
 			const hint = formatHint(pattern);
-			return { value: pattern, label: hint ? `${example} · ${hint}` : example, short: example };
+			// The phone's button keeps a short hint for times, where "02:30" alone is ambiguous.
+			const shortHint = hint === '24-hour' ? ' · 24h' : hint === '12-hour' ? ' · 12h' : '';
+			return {
+				value: pattern,
+				label: hint ? `${example} · ${hint}` : example,
+				short: example + shortHint
+			};
 		}),
 		{ value: CUSTOM_FORMAT, label: 'Custom…' }
 	]);
@@ -187,7 +193,7 @@
 					<div id="{uid}-format-help" aria-live="polite">
 						{#if formatPreview === null}
 							<Text color="danger" size="small" class="pt-1">
-								Not a valid date-fns pattern. It isn't saved until it's valid.
+								Not a valid date-fns pattern. It isn’t saved until it’s valid.
 							</Text>
 						{:else}
 							<Text size="small" class="text-label-2 pt-1">

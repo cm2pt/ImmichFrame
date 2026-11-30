@@ -54,8 +54,8 @@ const labels: Record<string, string> = {
 	ShowArchived: 'Archived photos',
 	ShowVideos: 'Videos',
 	ImagesFromDays: 'Taken',
-	ImagesFromDate: 'Taken from',
-	ImagesUntilDate: 'Taken until',
+	ImagesFromDate: 'Start date',
+	ImagesUntilDate: 'End date',
 	Albums: 'Albums',
 	ExcludedAlbums: 'Never-show albums',
 	ExcludedPeople: 'Never-show people',
@@ -150,4 +150,29 @@ export function describeUnsavedChange(key: string, accountNames: string[]): stri
 	const account =
 		m[2] !== undefined && accountNames.length > 1 ? `${accountNames[Number(m[2])]}: ` : '';
 	return `${account}${label} changed`;
+}
+
+/**
+ * The save bar's words for the whole set of unsaved changes, when one phrase covers it: one
+ * setting ("Clock changed"), or an account added or removed with nothing else changed
+ * ("Grandpa added"); null otherwise (then the bar counts them).
+ */
+export function describeUnsavedChanges(
+	keys: string[],
+	savedCount: number,
+	accountNames: string[]
+): string | null {
+	const count = accountNames.length;
+	if (keys.includes('Accounts.length') && Math.abs(count - savedCount) === 1) {
+		// Everything else that differs belongs to the accounts after the change point.
+		const others = keys.filter((k) => k !== 'Accounts.length');
+		if (count > savedCount) {
+			const added = count - 1;
+			if (others.every((k) => k.startsWith(`Accounts.${added}.`)))
+				return `${accountNames[added] || `Account ${added + 1}`} added`;
+		} else if (others.every((k) => k.startsWith('Accounts.'))) {
+			return 'Account removed';
+		}
+	}
+	return keys.length === 1 ? describeUnsavedChange(keys[0], accountNames) : null;
 }

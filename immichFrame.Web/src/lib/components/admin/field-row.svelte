@@ -6,6 +6,8 @@
 		type?: 'text' | 'password' | 'url';
 		autocomplete?: HTMLInputElement['autocomplete'];
 		oninput: (value: string) => void;
+		/** When editing ends (the field loses focus with a changed value), e.g. to tidy it up. */
+		onchange?: (value: string) => void;
 		id?: string;
 		/** Long paths: show the start and the end ("/run/…/immich.key") until the field is edited. */
 		truncate?: 'middle';
@@ -18,6 +20,7 @@
 		type = 'text',
 		autocomplete = 'off',
 		oninput,
+		onchange,
 		id,
 		truncate
 	}: Props = $props();
@@ -51,6 +54,7 @@
 			onfocus={() => (focused = true)}
 			onblur={() => (focused = false)}
 			oninput={(e) => oninput(e.currentTarget.value)}
+			onchange={(e) => onchange?.(e.currentTarget.value)}
 			class="min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem] {parts
 				? 'text-transparent'
 				: ''}"

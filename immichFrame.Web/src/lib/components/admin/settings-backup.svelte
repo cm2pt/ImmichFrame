@@ -68,7 +68,7 @@
 
 <PageCard
 	title="Backup"
-	footer={message || 'Download every setting as one file, without secrets, or restore one.'}
+	footer={message || 'Exports every setting as one file, without secrets, or restores one.'}
 >
 	<!-- A labeled row with its buttons trailing, as in macOS settings. -->
 	<div
@@ -80,7 +80,7 @@
 			<Btn size="small" variant="outline" color="secondary" onclick={() => input?.click()}
 				>Restore from File…</Btn
 			>
-			<Btn size="small" variant="outline" color="secondary" onclick={download}>Download</Btn>
+			<Btn size="small" variant="outline" color="secondary" onclick={download}>Export</Btn>
 		</span>
 		<input
 			bind:this={input}

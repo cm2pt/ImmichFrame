@@ -9,7 +9,13 @@
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
-	import { accountLabel, libraryFor, monogramOf } from './admin-library.svelte';
+	import {
+		accountLabel,
+		isWebAddress,
+		libraryFor,
+		monogramOf,
+		withScheme
+	} from './admin-library.svelte';
 	import Monogram from './monogram.svelte';
 	import Sheet from './sheet.svelte';
 	import ValueRow from './value-row.svelte';
@@ -127,7 +133,7 @@
 	let draft = $state<ServerAccountSettings | null>(null);
 	let draftStatus: AccountStatus | undefined = $state();
 	let draftReady = $derived(
-		!!draft?.immichServerUrl?.trim() && !!(draft?.apiKey?.trim() || draft?.apiKeyFile?.trim())
+		isWebAddress(draft?.immichServerUrl) && !!(draft?.apiKey?.trim() || draft?.apiKeyFile?.trim())
 	);
 	function startNewAccount() {
 		draft = {};
@@ -136,6 +142,7 @@
 	function addDraft() {
 		if (!draft || !draftReady) return;
 		const account = $state.snapshot(draft) as ServerAccountSettings;
+		account.immichServerUrl = withScheme(account.immichServerUrl ?? '');
 		const status = draftStatus;
 		draft = null;
 		onaddaccount(account);
@@ -172,7 +179,7 @@
 <div class="flex flex-col gap-7">
 	<PageCard
 		title="Immich accounts"
-		footer="The frame only reads from Immich. Each account's key stays on the server."
+		footer="The frame only reads from Immich. Each account’s key stays on the server."
 	>
 		{#each settings.Accounts ?? [] as account, index (index)}
 			{@const status = statuses[index]}
@@ -443,7 +450,7 @@
 				</SettingRow>
 				<SettingRow
 					title="Refresh albums and people"
-					description="How often the frame re-reads what's in them"
+					description="How often the frame re-reads what’s in them"
 				>
 					{#snippet control()}
 						<PopupSelect

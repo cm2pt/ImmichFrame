@@ -286,7 +286,7 @@
 <div class="flex flex-col gap-6">
 	{#if captions}
 		<PageCard title="Show" footer="Shown in the corners of every slide.">
-			<SettingRow title="Clock" description="With today's date, and the weather when it's set up">
+			<SettingRow title="Clock" description="With today’s date, and the weather when it’s set up">
 				{#snippet control()}
 					<Toggle
 						aria-label="Clock"

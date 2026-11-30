@@ -4,7 +4,9 @@ using ImmichFrame.Core.Interfaces;
 
 namespace ImmichFrame.WebApi.Helpers
 {
-    public record AccountCheckResult(bool Success, string Message, string? Version);
+    /// <param name="Message">For people: one plain sentence.</param>
+    /// <param name="Detail">For the log: the underlying error, when there was one.</param>
+    public record AccountCheckResult(bool Success, string Message, string? Version, string? Detail = null);
 
     public static class ImmichServerVersionChecker
     {
@@ -49,8 +51,8 @@ namespace ImmichFrame.WebApi.Helpers
             }
             catch (Exception ex)
             {
-                return new AccountCheckResult(false,
-                    $"Could not determine Immich server version for {account.ImmichServerUrl}: {ex.Message}", null);
+                return new AccountCheckResult(false, ImmichErrors.Describe(ex, account.ImmichServerUrl), null,
+                    $"Could not determine Immich server version for {account.ImmichServerUrl}: {ex.Message}");
             }
         }
 
@@ -87,7 +89,7 @@ namespace ImmichFrame.WebApi.Helpers
                 }
                 else
                 {
-                    logger.LogCritical("{Message}", result.Message);
+                    logger.LogCritical("{Message}", result.Detail ?? result.Message);
                 }
             }
 

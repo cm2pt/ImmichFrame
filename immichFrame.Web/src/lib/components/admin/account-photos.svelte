@@ -1,6 +1,5 @@
 <script lang="ts">
 	import PopupSelect from './popup-select.svelte';
-	import { Input } from '@immich/ui';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import { accountDefaults, effective } from './admin-defaults';
 	import { formatCount, libraryFor } from './admin-library.svelte';
@@ -53,6 +52,20 @@
 	let excludedTagsMap = $derived(marks(account.excludedTags, 'In Never show'));
 
 	const dateOnly = (iso: string | null | undefined) => (iso ?? '').substring(0, 10);
+	// Which empty date is being picked (its field shows only while it is).
+	let editingDate: string | null = $state(null);
+	// A date field that has just replaced its button: focused, with the picker open.
+	function openPicker(node: HTMLInputElement, open: boolean) {
+		if (open)
+			requestAnimationFrame(() => {
+				node.focus();
+				try {
+					node.showPicker?.();
+				} catch {
+					// not allowed here: focusing is enough
+				}
+			});
+	}
 	const toIso = (raw: string) => (raw === '' ? null : new Date(raw).toISOString());
 
 	// "Taken" maps onto ImagesFromDays / ImagesFromDate / ImagesUntilDate.
@@ -287,27 +300,21 @@
 				{/snippet}
 			</SettingRow>
 		{:else}
-			<SettingRow title="From" description="Empty: from the oldest photo" nested>
-				{#snippet control()}
-					<Input
-						type="date"
-						class="h-8 py-0"
-						aria-label="From"
-						value={dateOnly(account.imagesFromDate)}
-						oninput={(e) => (account.imagesFromDate = toIso(e.currentTarget.value))}
-					/>
-				{/snippet}
+			<SettingRow title="From" nested>
+				{#snippet control()}{@render datePick(
+						'From',
+						'Oldest Photo',
+						account.imagesFromDate,
+						(v) => (account.imagesFromDate = v)
+					)}{/snippet}
 			</SettingRow>
-			<SettingRow title="Until" description="Empty: up to today" nested>
-				{#snippet control()}
-					<Input
-						type="date"
-						class="h-8 py-0"
-						aria-label="Until"
-						value={dateOnly(account.imagesUntilDate)}
-						oninput={(e) => (account.imagesUntilDate = toIso(e.currentTarget.value))}
-					/>
-				{/snippet}
+			<SettingRow title="Until" nested>
+				{#snippet control()}{@render datePick(
+						'Until',
+						'Today',
+						account.imagesUntilDate,
+						(v) => (account.imagesUntilDate = v)
+					)}{/snippet}
 			</SettingRow>
 		{/if}
 	{/if}
@@ -317,11 +324,12 @@
 				label="Minimum rating"
 				options={[
 					{ value: '0', label: 'Any' },
-					{ value: '1', label: '★ and up' },
-					{ value: '2', label: '★★ and up' },
-					{ value: '3', label: '★★★ and up' },
-					{ value: '4', label: '★★★★ and up' },
-					{ value: '5', label: '★★★★★' }
+					// In words, which VoiceOver reads well; stars on the phone's narrow button.
+					{ value: '1', label: '1 star and up', short: '★ and up' },
+					{ value: '2', label: '2 stars and up', short: '★★ and up' },
+					{ value: '3', label: '3 stars and up', short: '★★★ and up' },
+					{ value: '4', label: '4 stars and up', short: '★★★★ and up' },
+					{ value: '5', label: '5 stars', short: '★★★★★' }
 				]}
 				value={String(account.rating ?? 0)}
 				onchange={(v) => (account.rating = v === '0' ? null : Number(v))}
@@ -347,3 +355,41 @@
 		{/snippet}
 	</SettingRow>
 </PageCard>
+
+<!-- A date, or a button naming what "no date" means ("Today"), as Calendar does: an empty date
+     field shows a greyed date that looks like a value. Tapping it, or Clear, switches between them. -->
+{#snippet datePick(
+	label: string,
+	none: string,
+	value: string | null | undefined,
+	set: (v: string | null) => void
+)}
+	{#if value || editingDate === label}
+		<span class="flex items-center gap-2">
+			<input
+				type="date"
+				aria-label={label}
+				class="bg-fill h-8 rounded-[7px] px-2.5 text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
+				value={dateOnly(value)}
+				oninput={(e) => set(toIso(e.currentTarget.value))}
+				onblur={() => editingDate === label && !value && (editingDate = null)}
+				use:openPicker={editingDate === label && !value}
+			/>
+			{#if value}
+				<button
+					type="button"
+					class="if-hit text-label-2 text-[0.8125rem]"
+					aria-label="Clear {label.toLowerCase()} date"
+					onclick={() => set(null)}>Clear</button
+				>
+			{/if}
+		</span>
+	{:else}
+		<button
+			type="button"
+			aria-label="{label}: {none}. Choose a date"
+			class="bg-fill h-8 rounded-[7px] px-3 text-[0.9375rem] md:h-7 md:text-[0.8125rem]"
+			onclick={() => (editingDate = label)}>{none}</button
+		>
+	{/if}
+{/snippet}

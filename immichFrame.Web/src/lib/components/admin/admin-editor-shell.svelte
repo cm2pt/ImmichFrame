@@ -11,7 +11,7 @@
 	import { invalidFormats } from './format-presets';
 	import type { AdminEditor } from './admin-editor.svelte';
 	import { accountLabel, libraryFor, peekLibrary } from './admin-library.svelte';
-	import { describeUnsavedChange } from './admin-history';
+	import { describeUnsavedChanges } from './admin-history';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageAccess from './page-access.svelte';
@@ -340,6 +340,17 @@
 	});
 
 	let barVisible = $derived(editor.dirty || justSaved || !!saveError);
+	// One phrase for the unsaved changes when there is one ("Grandpa added"); otherwise the bar
+	// counts them, and so does Discard.
+	let unsavedPhrase = $derived(
+		editor.dirty
+			? describeUnsavedChanges(
+					editor.changedKeys,
+					(JSON.parse(editor.saved).Accounts ?? []).length,
+					(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
+				)
+			: null
+	);
 	// While the bar floats over the bottom of the page, keyboard focus must not land under it
 	// (WCAG 2.4.11): scrolling keeps a bar's height clear, and a control tabbed to behind it is
 	// scrolled up into view.
@@ -539,7 +550,7 @@
 						Lock
 					</button>
 					<!-- Status as small print, like the version: Screens in the list above has the details. -->
-					<div class="text-label-2 mt-2 px-2 text-[0.6875rem] leading-relaxed">
+					<div class="mt-2 px-2 text-[0.75rem] leading-relaxed text-[#58585d] dark:text-[#a1a1a6]">
 						{#if statusText}
 							<p class="flex items-center gap-1.5">
 								<span
@@ -632,94 +643,86 @@
 					</div>
 				{/key}
 			</div>
-
-			<!-- The save bar floats over the content column, in translucent material. -->
-			{#if barVisible}
-				<div
-					class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
-					transition:fly={{ y: 16, duration: 200 }}
-				>
-					<!-- Desktop: rows fade out under the bar instead of showing at full strength behind it. -->
-					<div class="if-savebar-fade p-4 md:pl-[15rem]">
-						<div
-							class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white/97 px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(30_30_30/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
-							role="region"
-							aria-label="Unsaved changes"
-							aria-live="polite"
-						>
-							{#if saveError}
-								<p
-									class="min-w-0 flex-1 text-[0.875rem] font-medium text-[#d70015] dark:text-[#ff6961]"
-								>
-									{saveError}
-								</p>
-							{:else if editor.dirty}
-								<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem]">
-									{invalidFormats.size > 0
-										? 'Fix the invalid date or clock pattern to save'
-										: editor.changeCount === 1
-											? (describeUnsavedChange(
-													editor.changedKeys[0],
-													(editor.settings.Accounts ?? []).map((a, i) =>
-														accountLabel(a, i, peekLibrary(a))
-													)
-												) ?? '1 unsaved change')
-											: plural(Math.max(editor.changeCount, 1), 'unsaved change')}
-								</p>
-							{:else}
-								<div class="flex min-w-0 flex-1 flex-col">
-									<span class="flex items-center gap-1.5 text-[0.875rem] font-medium">
-										<span class={saveWarnings.length ? 'text-[#ff9f0a]' : 'text-[#30d158]'}>
-											<Glyph
-												name={saveWarnings.length ? 'triangleAlert' : 'circleCheck'}
-												size={17}
-												stroke={2}
-											/>
-										</span>
-										{saveWarnings.length ? 'Saved, with a warning' : 'Saved'}
-									</span>
-									<p class="text-label-2 text-[0.8125rem]">
-										{saveWarnings.length
-											? saveWarnings.join(' ')
-											: 'Screens in a browser update within a minute.'}
-									</p>
-								</div>
-							{/if}
-							{#if editor.dirty}
-								<div class="flex gap-2">
-									<Btn
-										variant="outline"
-										color="secondary"
-										size="small"
-										disabled={saving}
-										onclick={discard}
-									>
-										{editor.changeCount > 3 ? `Discard ${editor.changeCount}` : 'Discard'}
-									</Btn>
-									<Btn
-										size="small"
-										loading={saving}
-										disabled={!canSave}
-										onclick={onsave}
-										title="Save (⌘S)"
-									>
-										Save
-									</Btn>
-								</div>
-							{:else}
-								<Btn
-									variant="ghost"
-									color="secondary"
-									size="small"
-									onclick={() => (justSaved = false)}>Dismiss</Btn
-								>
-							{/if}
-						</div>
-					</div>
-				</div>
-			{/if}
 		</main>
 	</div>
+	<!-- The save bar floats over the content column, in translucent material. It sits outside
+	     the column so it also shows over the phone's root list, where the column is hidden. -->
+	{#if barVisible}
+		<div
+			class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
+			transition:fly={{ y: 16, duration: 200 }}
+		>
+			<!-- Desktop: rows fade out under the bar instead of showing at full strength behind it. -->
+			<div class="if-savebar-fade p-4 md:ml-[15rem]">
+				<div
+					class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white/97 px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(30_30_30/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
+					role="region"
+					aria-label="Unsaved changes"
+					aria-live="polite"
+				>
+					{#if saveError}
+						<p
+							class="min-w-0 flex-1 text-[0.875rem] font-medium text-[#d70015] dark:text-[#ff6961]"
+						>
+							{saveError}
+						</p>
+					{:else if editor.dirty}
+						<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem]">
+							{invalidFormats.size > 0
+								? 'Fix the invalid date or clock pattern to save'
+								: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
+						</p>
+					{:else}
+						<div class="flex min-w-0 flex-1 flex-col">
+							<span class="flex items-center gap-1.5 text-[0.875rem] font-medium">
+								<span class={saveWarnings.length ? 'text-[#ff9f0a]' : 'text-[#30d158]'}>
+									<Glyph
+										name={saveWarnings.length ? 'triangleAlert' : 'circleCheck'}
+										size={17}
+										stroke={2}
+									/>
+								</span>
+								{saveWarnings.length ? 'Saved, with a warning' : 'Saved'}
+							</span>
+							<p class="text-label-2 text-[0.8125rem]">
+								{saveWarnings.length
+									? saveWarnings.join(' ')
+									: 'Screens in a browser update within a minute.'}
+							</p>
+						</div>
+					{/if}
+					{#if editor.dirty}
+						<div class="flex gap-2">
+							<Btn
+								variant="outline"
+								color="secondary"
+								size="small"
+								disabled={saving}
+								onclick={discard}
+							>
+								{editor.changeCount > 3 && !unsavedPhrase
+									? `Discard ${editor.changeCount}`
+									: 'Discard'}
+							</Btn>
+							<Btn
+								size="small"
+								loading={saving}
+								disabled={!canSave}
+								onclick={onsave}
+								title="Save (⌘S)"
+							>
+								Save
+							</Btn>
+						</div>
+					{:else}
+						<Btn variant="ghost" color="secondary" size="small" onclick={() => (justSaved = false)}
+							>Dismiss</Btn
+						>
+					{/if}
+				</div>
+			</div>
+		</div>
+	{/if}
 </div>
 
 {#if alert}

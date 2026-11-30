@@ -242,8 +242,8 @@
 		</ul>
 	{:else}
 		<p class="text-label-2 px-1 pb-2 text-[0.8125rem]">
-			Immich's list isn't available, so paste the ID (it's in the address bar when you open it in
-			Immich).
+			Immich can’t be reached, so there’s no list to choose from. Paste the ID instead (it’s in the
+			address bar when you open it in Immich).
 		</p>
 		<form
 			class="flex gap-2"

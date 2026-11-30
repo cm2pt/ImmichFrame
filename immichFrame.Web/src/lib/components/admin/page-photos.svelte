@@ -26,7 +26,23 @@
 	let { settings, version, onaddaccount, selected = $bindable(null) }: Props = $props();
 
 	let accounts = $derived(settings.Accounts ?? []);
-	let libraries = $derived(accounts.map((account) => libraryFor(account)));
+	// Bumped by Try Again: libraryFor fetches again for an account whose last try failed.
+	let retries = $state(0);
+	let libraries = $derived.by(() => {
+		void retries;
+		return accounts.map((account) => libraryFor(account));
+	});
+	// Immich couldn't be reached at all (not just one part of it): say so plainly.
+	const unreachable = (i: number) => {
+		const library = libraries[i];
+		return (
+			hasConnection(accounts[i]) &&
+			library?.state === 'error' &&
+			!library.albums &&
+			!library.people &&
+			!library.tags
+		);
+	};
 	// Several accounts: a list that drills into one, like a list in System Settings. A single
 	// account has nothing to choose from, so its settings are the page itself, with no extra level.
 	let single = $derived(accounts.length === 1);
@@ -38,6 +54,7 @@
 	// on its way (instead of a number that seems not to react).
 	let recounting = $state(false);
 	$effect(() => {
+		void retries;
 		const snapshot = JSON.stringify(accounts);
 		const list: ServerAccountSettings[] = JSON.parse(snapshot);
 		// Only this run may write the counts: an older, slower answer must not overwrite a newer
@@ -92,6 +109,7 @@
 	function summary(account: ServerAccountSettings, i: number) {
 		const library = libraries[i];
 		if (!hasConnection(account)) return 'Not connected. Add it under Access & Accounts.';
+		if (unreachable(i)) return 'Not connected';
 		if (library?.state === 'error' && !library.albums)
 			return library.message ?? 'Can’t reach Immich.';
 		const get = <K extends keyof ServerAccountSettings>(k: K) =>
@@ -124,8 +142,10 @@
 					<span class="block text-[0.9375rem] md:text-[0.875rem]"
 						>{accountLabel(account, i, libraries[i])}</span
 					>
-					<span class="text-label-2 block truncate text-[0.8125rem] md:text-[0.75rem]"
-						>{summary(account, i)}</span
+					<span
+						class="text-label-2 flex items-center gap-1.5 truncate text-[0.8125rem] md:text-[0.75rem]"
+						>{#if unreachable(i)}<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"
+							></span>{/if}{summary(account, i)}</span
 					>
 				</span>
 				{#if matching[i] != null}
@@ -175,6 +195,21 @@
 			</p>
 		</div>
 	</div>
+	{#if unreachable(i)}
+		<!-- What's wrong, and the way out, before the settings that can't load. -->
+		<div class="bg-group rounded-group flex min-h-11 items-center gap-3 px-4 py-2.5" role="status">
+			<span class="h-2 w-2 shrink-0 rounded-full bg-[#ff3b30]"></span>
+			<p class="min-w-0 flex-1 text-[0.9375rem] md:text-[0.875rem]">
+				<span class="font-medium">Can’t reach Immich.</span>
+				<span class="text-label-2">{libraries[i]?.message}</span>
+			</p>
+			<button
+				type="button"
+				class="if-hit shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
+				onclick={() => retries++}>Try Again</button
+			>
+		</div>
+	{/if}
 	{#key `${version}-${i}`}
 		<AccountPhotos account={accounts[i]} accountIndex={i} />
 	{/key}

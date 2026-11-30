@@ -4,7 +4,7 @@
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
 	import Monogram from './monogram.svelte';
-	import { monogramOf } from './admin-library.svelte';
+	import { isWebAddress, monogramOf, withScheme } from './admin-library.svelte';
 	import PageCard from './page-card.svelte';
 	import SettingRow from './setting-row.svelte';
 	import Toggle from './toggle.svelte';
@@ -76,13 +76,20 @@
 	/>
 </PageCard>
 
-<PageCard footer={status && !status.success && !status.testing ? status.message : undefined}>
+<PageCard
+	footer={account.immichServerUrl?.trim() && !isWebAddress(account.immichServerUrl)
+		? 'That isn’t a web address. It looks like http://immich:2283.'
+		: status && !status.success && !status.testing
+			? status.message
+			: undefined}
+>
 	<FieldRow
 		title="Server address"
 		placeholder="http://immich:2283"
 		type="url"
 		value={account.immichServerUrl}
 		oninput={(v) => (account.immichServerUrl = v)}
+		onchange={(v) => (account.immichServerUrl = withScheme(v))}
 	/>
 	<SettingRow title="Use key file" description="Read the key from a file on the server instead">
 		{#snippet control()}

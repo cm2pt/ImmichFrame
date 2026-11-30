@@ -22,7 +22,7 @@
 		<button
 			type="button"
 			class="if-hit text-primary disabled:opacity-40"
-			disabled={preview.state === 'loading'}
+			disabled={preview.state === 'loading' || preview.state === 'error'}
 			onclick={() => preview.load(4)}>Shuffle</button
 		>
 	{/snippet}
