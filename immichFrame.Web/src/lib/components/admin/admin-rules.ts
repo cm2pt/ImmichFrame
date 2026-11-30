@@ -90,7 +90,7 @@ export function initialsOf(name: string): string {
  */
 export function isIsoDate(value: string): boolean {
 	const m =
-		/^([0-9]{4})-([0-9]{2})-([0-9]{2})(T([0-9]{2}):([0-9]{2})(:([0-9]{2})(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$/.exec(
+		/^([0-9]{4})-([0-9]{2})-([0-9]{2})(T([0-9]{2}):([0-9]{2})(:([0-9]{2})(\.[0-9]{1,16})?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$/.exec(
 			value
 		);
 	if (!m) return false;
@@ -103,13 +103,20 @@ export function isIsoDate(value: string): boolean {
 		return false;
 	// Offsets go up to ±14:00, as .NET allows.
 	const offset = m[10] && m[10] !== 'Z' ? m[10].slice(1).split(':').map(Number) : [0, 0];
-	return (
-		(m[5] === undefined || Number(m[5]) < 24) &&
-		(m[6] === undefined || Number(m[6]) < 60) &&
-		(m[8] === undefined || Number(m[8]) < 60) &&
-		offset[1] < 60 &&
-		offset[0] * 60 + offset[1] <= 14 * 60
-	);
+	const [h, mi, sec] = [Number(m[5] ?? 0), Number(m[6] ?? 0), Number(m[8] ?? 0)];
+	if (h > 23 || mi > 59 || sec > 59 || offset[1] > 59 || offset[0] * 60 + offset[1] > 14 * 60)
+		return false;
+	// The moment in UTC must stay within years 1–9999 (.NET's DateTime): "9999-12-31T23:59-14:00"
+	// is already year 10000 there.
+	const sign = m[10]?.startsWith('-') ? -1 : 1;
+	day.setUTCHours(h, mi - sign * (offset[0] * 60 + offset[1]), sec);
+	const min = new Date(0);
+	min.setUTCFullYear(1, 0, 1);
+	min.setUTCHours(0, 0, 0, 0);
+	const max = new Date(0);
+	max.setUTCFullYear(9999, 11, 31);
+	max.setUTCHours(23, 59, 59, 999);
+	return day.getTime() >= min.getTime() && day.getTime() <= max.getTime();
 }
 
 /** A name as it's shown and saved: invisible characters dropped, trimmed (the server does the same). */

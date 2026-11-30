@@ -57,7 +57,7 @@
 	);
 	// The weather location by name, the way the frame will show it. Coordinates are only shown
 	// while editing them, or when there's no API key to look the name up with.
-	let place: { name?: string | null; message?: string | null } = $state({});
+	let place: { name?: string | null; message?: string | null; failed?: boolean } = $state({});
 	let editingLocation = $state(false);
 	$effect(() => {
 		const apiKey = general.weatherApiKey;
@@ -68,7 +68,10 @@
 		const timer = setTimeout(async () => {
 			try {
 				const res = await adminApi.getWeatherPlace({ apiKey, latLong, language });
-				place = res.status === 200 ? { name: res.data.name, message: res.data.message } : {};
+				place =
+					res.status === 200
+						? { name: res.data.name, message: res.data.message, failed: res.data.failed }
+						: {};
 			} catch {
 				place = {};
 			}
@@ -811,7 +814,12 @@
 						class="border-sep flex min-h-11 items-center justify-end gap-3 border-t py-2 text-[0.9375rem] md:text-[0.875rem]"
 						aria-live="polite"
 					>
-						<span class="text-label-2 min-w-0 truncate"
+						<!-- A failed lookup (key refused, no answer) is a problem in red, wrapped in full. -->
+						<span
+							class="min-w-0 {place.failed
+								? 'text-left text-[#d70015] dark:text-[#ff6961]'
+								: 'text-label-2 truncate'}"
+							role={place.failed ? 'alert' : undefined}
 							>{place.name ?? place.message ?? 'Looking up the place…'}</span
 						>
 						{#if place.name}

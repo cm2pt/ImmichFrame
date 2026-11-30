@@ -89,10 +89,11 @@
 		avatarOf={index}
 	/>
 	{#if onremove || cleanName(account.name) || immichName}
-		<p class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
+		<!-- The sheet's title (its nav bar hides it, as a contact card does), so it's a heading. -->
+		<h2 class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
 			<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
 			{onremove ? name : cleanName(account.name) || immichName || ''}
-		</p>
+		</h2>
 	{/if}
 	{#if status}
 		<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem]">

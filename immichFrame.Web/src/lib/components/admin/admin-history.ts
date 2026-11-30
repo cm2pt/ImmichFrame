@@ -1,4 +1,5 @@
 import { languageName } from './language-names';
+import { formatExample } from './format-presets';
 import { cleanName } from './admin-rules';
 import { settingOf } from './admin-editor.svelte';
 import { accountDefaults, generalDefaults } from './admin-defaults';
@@ -12,8 +13,8 @@ const labels: Record<string, string> = {
 	TransitionDuration: 'Change between photos',
 	Layout: 'Layout',
 	Style: 'Behind the clock and captions',
-	ImageZoom: 'Slow zoom',
-	ImagePan: 'Pan',
+	ImageZoom: 'Movement (zoom)',
+	ImagePan: 'Movement (pan)',
 	ImageFill: 'Photo size',
 	PlayAudio: 'Video sound',
 	ShowProgressBar: 'Progress bar',
@@ -57,8 +58,8 @@ const labels: Record<string, string> = {
 	ShowArchived: 'Archived photos',
 	ShowVideos: 'Videos',
 	ImagesFromDays: 'Taken',
-	ImagesFromDate: 'Start date',
-	ImagesUntilDate: 'End date',
+	ImagesFromDate: 'Taken from',
+	ImagesUntilDate: 'Taken until',
 	Albums: 'Albums',
 	ExcludedAlbums: 'Never-show albums',
 	ExcludedPeople: 'Never-show people',
@@ -121,6 +122,8 @@ function value(key: string, raw: string): string {
 		if (raw === '(empty)') return 'Any Time';
 		return { '365': 'Past Year', '1825': 'Past 5 Years' }[raw] ?? `last ${raw} days`;
 	}
+	// Rating 0 and "not set" are both "Any" (so a change between them isn't a change).
+	if (key === 'Rating' && raw === '(empty)') return 'Any';
 	if (raw === '(empty)') {
 		// Not set means the default: say what that is, not "default".
 		const camel = key[0].toLowerCase() + key.slice(1);
@@ -138,6 +141,18 @@ function value(key: string, raw: string): string {
 	if (key === 'Interval' || key === 'TransitionDuration') return `${raw} s`;
 	if (key === 'Rating') return raw === '0' ? 'Any' : `${raw} star${raw === '1' ? '' : 's'} and up`;
 	if (key === 'Language') return languageName(raw);
+	// Patterns as what they show ("Thu, Dec 25"), the way the pop-ups list them.
+	if (key === 'ClockFormat' || key === 'ClockDateFormat' || key === 'PhotoDateFormat')
+		return formatExample(raw, 'en', key !== 'ClockFormat') ?? raw;
+	if (key === 'ImageLocationFormat')
+		return (
+			{ 'City,State,Country': 'city, region, country', 'City,Country': 'city, country' }[raw] ??
+			raw
+				.split(',')
+				.map((p) => (p.trim() === 'State' ? 'region' : p.trim().toLowerCase()))
+				.join(', ')
+		);
+	if (key === 'RefreshAlbumPeopleInterval') return raw === '1' ? '1 hour' : `${raw} hours`;
 	// As the rows show them: the frame reads 0 days ahead as today, and 0 days kept as none.
 	if (key === 'CalendarDaysAhead') return Number(raw) <= 1 ? 'Today' : `Next ${raw} days`;
 	if (key === 'RenewImagesDuration')

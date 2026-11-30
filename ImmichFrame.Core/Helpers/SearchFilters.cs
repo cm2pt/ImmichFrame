@@ -134,5 +134,7 @@ public static class SearchFilters
     }
 
     private static NumberFilterNullable? Rating(IAccountSettings settings) =>
-        settings.Rating is int rating ? new NumberFilterNullable { Gte = rating } : null;
+        // 0 is "any rating" (the admin page shows it so): no filter, since Immich's ">= 0" would
+        // also drop every photo that has no rating at all.
+        settings.Rating is int rating and > 0 ? new NumberFilterNullable { Gte = rating } : null;
 }

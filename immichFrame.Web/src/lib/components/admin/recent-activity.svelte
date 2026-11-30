@@ -146,8 +146,16 @@
 	// Each row can stand for several saves (repeated toggles of one setting), so count saves.
 	function restoreMessage(index: number, when: string) {
 		const undone = rows.slice(0, index).reduce((n, r) => n + r.saves, 0);
+		// What changes back that people would want warned about: who can see the photos.
+		const lines = rows.slice(0, index).flatMap((r) => r.lines);
+		const secret = lines.some((l) => /Frame secret/.test(l));
+		const access = lines.some((l) => /API key|Key file|Server address/.test(l));
 		return (
 			`Go back to the settings from ${inSentence(when)}? This undoes ${undone === 1 ? 'the save' : `${undone} saves`} since then.` +
+			(secret
+				? ' The frame secret changes back too, so screens set up since then need it again.'
+				: '') +
+			(access ? ' Server addresses and API keys change back too.' : '') +
 			(dirty ? ' Your unsaved changes are lost too.' : '')
 		);
 	}

@@ -3620,6 +3620,9 @@
           "message": {
             "type": "string",
             "nullable": true
+          },
+          "failed": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

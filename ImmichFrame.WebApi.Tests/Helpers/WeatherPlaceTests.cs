@@ -48,5 +48,18 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             var result = await WeatherPlace.Lookup(new WeatherPlaceRequestDto { ApiKey = "k", LatLong = "Lisbon" });
             Assert.That(result.Message, Does.Contain("latitude and longitude"));
         }
+    
+        // REGRESSION: a refused key showed "OpenWeatherMap didn't answer: Response status code does
+        // not indicate success: 401 (Unauthorized)." — .NET's text, and wrong ("didn't answer").
+        [Test]
+        public void Describe_UsesThePagesWords()
+        {
+            Assert.That(WeatherPlace.Describe(new HttpRequestException("x", null, System.Net.HttpStatusCode.Unauthorized)),
+                Does.StartWith("OpenWeatherMap didn’t accept this API key."));
+            Assert.That(WeatherPlace.Describe(new HttpRequestException("x", null, System.Net.HttpStatusCode.BadGateway)),
+                Does.Contain("HTTP 502"));
+            Assert.That(WeatherPlace.Describe(new TaskCanceledException()), Does.Contain("didn’t answer in time"));
+            Assert.That(WeatherPlace.Describe(new HttpRequestException("no route")), Does.Contain("can’t be reached"));
+        }
     }
 }

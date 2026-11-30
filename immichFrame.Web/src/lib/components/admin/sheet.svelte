@@ -94,10 +94,13 @@
 	>
 		<!-- Phone: an iOS page sheet, with a grabber and a nav bar. Desktop: a macOS sheet, with
 		     no title bar and its buttons at the bottom right. -->
+		<!-- The grabber is a picture of a handle, as on iOS: not a control for VoiceOver or the
+		     keyboard (Cancel and Done are), though a tap on it still closes, with a full-size hit area. -->
 		<button
 			type="button"
-			class="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 md:hidden dark:bg-white/25"
-			aria-label="Close"
+			class="if-hit mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 md:hidden dark:bg-white/25"
+			aria-hidden="true"
+			tabindex="-1"
 			onclick={onclose}
 		></button>
 		<header

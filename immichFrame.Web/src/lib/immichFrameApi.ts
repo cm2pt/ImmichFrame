@@ -145,6 +145,7 @@ export type WeatherPlaceRequestDto = {
 export type WeatherPlaceDto = {
     name?: string | null;
     message?: string | null;
+    failed?: boolean;
 };
 export type ScreenDto = {
     clientIdentifier?: string | null;

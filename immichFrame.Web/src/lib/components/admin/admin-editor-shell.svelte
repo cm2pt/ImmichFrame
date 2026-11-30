@@ -621,8 +621,9 @@
 		liveScreens === null
 			? ''
 			: liveScreens
-				? `${plural(liveScreens, 'screen')} showing photos`
-				: 'No screens connected'
+				? // "Online", not "showing photos": a screen that's asking may be showing an error.
+					`${plural(liveScreens, 'screen')} online`
+				: 'No screens online'
 	);
 </script>
 

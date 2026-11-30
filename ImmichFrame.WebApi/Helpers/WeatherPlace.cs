@@ -17,6 +17,8 @@ namespace ImmichFrame.WebApi.Helpers
         /// <summary>The place OpenWeatherMap reports for these coordinates (what the frame shows); null when unknown.</summary>
         public string? Name { get; set; }
         public string Message { get; set; } = string.Empty;
+        /// <summary>The lookup failed (key refused, no answer): the page shows Message as a problem.</summary>
+        public bool Failed { get; set; }
     }
 
     /// <summary>
@@ -63,8 +65,22 @@ namespace ImmichFrame.WebApi.Helpers
             }
             catch (Exception ex)
             {
-                return new WeatherPlaceDto { Message = $"OpenWeatherMap didn't answer: {ex.Message}" };
+                return new WeatherPlaceDto { Message = Describe(ex), Failed = true };
             }
         }
+
+        /// <summary>What went wrong, in the page's words (never .NET's exception text).</summary>
+        internal static string Describe(Exception ex) => ex switch
+        {
+            HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } =>
+                "OpenWeatherMap didn’t accept this API key. Check it, or wait: a new key can take a few hours to start working.",
+            HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } =>
+                "OpenWeatherMap says this key has made too many requests. Try again later.",
+            HttpRequestException { StatusCode: { } status } =>
+                $"OpenWeatherMap answered with an error (HTTP {(int)status}). Try again later.",
+            TaskCanceledException or TimeoutException =>
+                "OpenWeatherMap didn’t answer in time. Try again later.",
+            _ => "OpenWeatherMap can’t be reached. Check the server’s internet connection."
+        };
     }
 }
