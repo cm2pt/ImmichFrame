@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import PopupSelect from './popup-select.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import { accountDefaults, effective } from './admin-defaults';
@@ -34,9 +35,30 @@
 			(account.tags?.length ?? 0) > 0
 	);
 
+	// The frame reads Memories as off when both kinds are off (it then has nothing to pick from
+	// them), so the page does too.
+	let memoriesOn = $derived(
+		!!get('showMemories') && (!!get('showOnThisDayMemories') || !!get('showBirthdayMemories'))
+	);
+	// As iOS does with a parent switch: turning off its last kind turns Memories off, and turning
+	// Memories on with no kind on brings both back.
+	function setMemories(on: boolean) {
+		account.showMemories = on;
+		if (on && !get('showOnThisDayMemories') && !get('showBirthdayMemories')) {
+			account.showOnThisDayMemories = true;
+			account.showBirthdayMemories = true;
+		}
+	}
+	function setMemoryKind(kind: 'showOnThisDayMemories' | 'showBirthdayMemories', on: boolean) {
+		account[kind] = on;
+		const other =
+			kind === 'showOnThisDayMemories' ? 'showBirthdayMemories' : 'showOnThisDayMemories';
+		if (!on && !get(other)) account.showMemories = false;
+	}
+
 	let includeFooter = $derived.by(() => {
 		if (!hasSource)
-			return get('showMemories')
+			return memoriesOn
 				? 'Only memories: nothing else is picked.'
 				: 'Nothing is picked, so the frame shows the whole library.';
 		return 'Each source adds photos: a photo shows if it matches any of them.';
@@ -82,6 +104,16 @@
 	// "Taken" maps onto ImagesFromDays / ImagesFromDate / ImagesUntilDate.
 	type Taken = 'any' | '365' | '1825' | 'custom';
 	let takenCustom = $state(false);
+	// Clear stays in Between Dates (even with both dates gone) and puts focus on the button that
+	// takes the field's place ("Oldest Photo", "Today"), not on the page.
+	async function clearDate(label: string, set: (v: string | null) => void) {
+		takenCustom = true;
+		customDatesPicked = true;
+		editingDate = null;
+		set(null);
+		await tick();
+		document.getElementById(`date-none-${label}`)?.focus();
+	}
 	let taken: Taken = $derived.by(() => {
 		if (takenCustom || account.imagesFromDate || account.imagesUntilDate) return 'custom';
 		if (account.imagesFromDays == null) return 'any';
@@ -166,20 +198,16 @@
 		description="On this day and birthdays from past years, refreshed daily"
 	>
 		{#snippet control()}
-			<Toggle
-				aria-label="Memories"
-				checked={get('showMemories')}
-				onCheckedChange={(v) => (account.showMemories = v)}
-			/>
+			<Toggle aria-label="Memories" checked={memoriesOn} onCheckedChange={setMemories} />
 		{/snippet}
 	</SettingRow>
-	{#if get('showMemories')}
+	{#if memoriesOn}
 		<SettingRow title="On this day" nested>
 			{#snippet control()}
 				<Toggle
 					aria-label="On this day"
 					checked={get('showOnThisDayMemories')}
-					onCheckedChange={(v) => (account.showOnThisDayMemories = v)}
+					onCheckedChange={(v) => setMemoryKind('showOnThisDayMemories', v)}
 				/>
 			{/snippet}
 		</SettingRow>
@@ -188,7 +216,7 @@
 				<Toggle
 					aria-label="Birthdays"
 					checked={get('showBirthdayMemories')}
-					onCheckedChange={(v) => (account.showBirthdayMemories = v)}
+					onCheckedChange={(v) => setMemoryKind('showBirthdayMemories', v)}
 				/>
 			{/snippet}
 		</SettingRow>
@@ -259,7 +287,10 @@
 	/>
 </PageCard>
 
-<PageCard title="Narrow down" footer="These apply to everything above except memories.">
+<PageCard
+	title="Narrow down"
+	footer="These apply to everything above. Memories follow only Videos: dates, rating and archived photos don’t change them."
+>
 	<SettingRow title="Taken">
 		{#snippet control()}
 			<Segmented
@@ -433,13 +464,14 @@
 					type="button"
 					class="if-hit text-label-2 text-[0.8125rem]"
 					aria-label="Clear {label.toLowerCase()} date"
-					onclick={() => set(null)}>Clear</button
+					onclick={() => clearDate(label, set)}>Clear</button
 				>
 			{/if}
 		</span>
 	{:else}
 		<button
 			type="button"
+			id="date-none-{label}"
 			aria-label="{label}: {none}. Choose a date"
 			class="bg-fill h-8 rounded-[7px] px-3 text-[0.9375rem] md:h-7 md:text-[0.8125rem]"
 			onclick={() => (editingDate = label)}>{none}</button

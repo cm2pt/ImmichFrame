@@ -53,6 +53,7 @@
 	}: Props = $props();
 
 	let query = $state('');
+	const uid = $props.id();
 	let manual = $state('');
 	let manualError = $state('');
 	let active = $state(0);
@@ -274,11 +275,29 @@
 				bind:value={manual}
 				placeholder={manualPlaceholder}
 				aria-label={manualPlaceholder}
+				aria-invalid={!!manualError}
+				aria-describedby={manualError ? `${uid}-manual-error` : undefined}
+				oninput={() => (manualError = '')}
+				onblur={() => {
+					// Said once the field is left too, not only on Add.
+					const v = manual.trim();
+					if (
+						v &&
+						manualPattern &&
+						!manualPattern.test(v) &&
+						!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(v)
+					)
+						manualError = 'That doesn’t look like an ID or an Immich address with one.';
+				}}
 				class="bg-fill rounded-control w-full px-2.5 py-1.5 text-[1rem] outline-none md:text-[0.875rem]"
 			/>
 			<Btn type="submit" size="small" disabled={!manual.trim()}>Add</Btn>
 		</form>
-		{#if manualError}<p class="mt-1 px-1 text-[0.75rem] text-[#d70015] dark:text-[#ff6961]">
+		{#if manualError}<p
+				id="{uid}-manual-error"
+				class="mt-1 px-1 text-[0.75rem] text-[#d70015] dark:text-[#ff6961]"
+				role="alert"
+			>
 				{manualError}
 			</p>{/if}
 	{/if}
@@ -323,7 +342,7 @@
 		<div
 			bind:this={panel}
 			role="dialog"
-			aria-label="Add {noun.toLowerCase()}"
+			aria-label="Add {noun}"
 			class="fixed z-50 w-[22rem] rounded-[10px] p-2 shadow-[0_10px_30px_rgb(0_0_0/0.18),0_0_0_0.5px_rgb(0_0_0/0.12)] dark:shadow-[0_10px_30px_rgb(0_0_0/0.5),0_0_0_0.5px_rgb(255_255_255/0.12)] {material}"
 			style="left:{place.left}px;top:{place.top}px;{place.up ? 'transform:translateY(-100%)' : ''}"
 			transition:fade={{ duration: 120 }}

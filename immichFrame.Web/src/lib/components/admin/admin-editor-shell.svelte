@@ -594,6 +594,19 @@
 	});
 
 	let barVisible = $derived(editor.dirty || justSaved || !!saveError);
+	// When the bar first appears, the focused control (often a button that just closed a picker)
+	// must not end up under it: scroll it up out of the bar's way.
+	$effect(() => {
+		if (!barVisible) return;
+		const timer = setTimeout(() => {
+			const el = document.activeElement as HTMLElement | null;
+			const bar = document.querySelector('.if-savebar [class*="rounded-2xl"]');
+			if (!el || el === document.body || !bar || bar.contains(el)) return;
+			const covered = el.getBoundingClientRect().bottom - (bar.getBoundingClientRect().top - 12);
+			if (covered > 0) window.scrollBy({ top: covered, behavior: 'smooth' });
+		}, 250);
+		return () => clearTimeout(timer);
+	});
 	let accountNames = $derived(
 		(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
 	);
