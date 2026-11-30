@@ -86,14 +86,17 @@
 		});
 		return best;
 	});
-	const duration = (s: number) =>
-		s < 60
-			? `${s} seconds`
-			: s % 60 === 0
-				? `${s / 60} min`
-				: `${Math.floor(s / 60)} min ${s % 60} s`;
-	let perHour = $derived(
-		Math.round(3600 / Math.max(interval, 1)) * (get('layout') === 'splitview' ? 2 : 1)
+	// Seconds, minutes or hours, as a person would say it (a saved 86400 is "24 h", not "1440 min").
+	const duration = (s: number) => {
+		if (s < 60) return `${s} seconds`;
+		if (s < 3600) return s % 60 === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${s % 60} s`;
+		const h = Math.floor(s / 3600);
+		const m = Math.round((s % 3600) / 60);
+		return m ? `${h} h ${m} min` : `${h} h`;
+	};
+	let perHour = $derived((3600 / Math.max(interval, 1)) * (get('layout') === 'splitview' ? 2 : 1));
+	let perHourText = $derived(
+		perHour < 1 ? 'Fewer than one photo an hour' : `About ${Math.round(perHour)} photos an hour`
 	);
 	const transitions = [
 		{ value: 0.5, label: 'Quick' },
@@ -117,6 +120,15 @@
 	let order = $derived(orders.find((o) => o.value === get('slideshowOrder')) ?? orders[0]);
 
 	// Calendars: how far ahead the events go (CalendarDaysAhead).
+	// A saved value that isn't one of the choices joins the list, so the pop-up never shows blank.
+	const withSaved = (
+		options: { value: string; label: string }[],
+		saved: number | null | undefined,
+		label: (n: number) => string
+	) =>
+		saved == null || options.some((o) => o.value === String(saved))
+			? options
+			: [...options, { value: String(saved), label: label(saved) }];
 	const calendarRanges = [
 		{ value: '1', label: 'Today' },
 		{ value: '2', label: 'Today and Tomorrow' },
@@ -485,8 +497,15 @@
 						label="Text size"
 						value={general.baseFontSize || '17px'}
 						options={fontSizes}
+						otherLabel={(v) => String(v)}
 						onchange={(v) => (general.baseFontSize = v === '17px' ? null : v)}
 					/>
+					<!-- A size set elsewhere (e.g. 3rem) is shown, since no segment is selected for it. -->
+					{#if general.baseFontSize && !fontSizes.some((f) => f.value === general.baseFontSize)}
+						<span class="text-label-2 hidden text-sm tabular-nums sm:inline"
+							>{general.baseFontSize}</span
+						>
+					{/if}
 				{/snippet}
 			</SettingRow>
 			<SettingRow title="Language" description="For dates, the clock and the weather">
@@ -515,9 +534,7 @@
 			<SettingRow
 				wide
 				title="Time on each photo"
-				description="About {perHour} photos an hour{get('layout') === 'splitview'
-					? ', two at a time'
-					: ''}"
+				description="{perHourText}{get('layout') === 'splitview' ? ', two at a time' : ''}"
 			>
 				{#snippet control()}
 					<input
@@ -527,7 +544,7 @@
 						step="1"
 						value={stepIndex}
 						aria-label="Time on each photo"
-						aria-valuetext={duration(steps[stepIndex])}
+						aria-valuetext={duration(interval)}
 						class="if-slider min-w-0 flex-1 sm:w-52 sm:flex-none"
 						style="--fill:{(stepIndex / (steps.length - 1)) * 100}%"
 						oninput={(e) => (general.interval = steps[Number(e.currentTarget.value)])}
@@ -846,7 +863,9 @@
 					{#snippet control()}
 						<PopupSelect
 							label="Show events for"
-							options={calendarRanges}
+							options={withSaved(calendarRanges, get('calendarDaysAhead'), (n) =>
+								n === 1 ? 'Today' : `Next ${n} Days`
+							)}
 							value={String(get('calendarDaysAhead') ?? 1)}
 							onchange={(v) => (general.calendarDaysAhead = Number(v))}
 						/>

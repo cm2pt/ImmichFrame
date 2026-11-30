@@ -305,6 +305,10 @@
 								const v = e.currentTarget.value;
 								account.imagesFromDays = v === '' ? null : Number(v);
 							}}
+							onchange={(e) => {
+								// Left empty, there's no window: show it as what it is, Any Time.
+								if (e.currentTarget.value === '') takenCustom = false;
+							}}
 						/>
 						<span class="text-label-2 text-[0.875rem]">days</span>
 					</span>

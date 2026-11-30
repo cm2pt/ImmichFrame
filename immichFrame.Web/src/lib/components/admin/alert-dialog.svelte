@@ -69,11 +69,10 @@
 	class="if-admin fixed inset-0 z-[60] flex items-center justify-center p-6"
 	style="background:transparent"
 >
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<!-- The dimmed page ignores clicks, as an Apple alert does: answer it with a button. -->
 	<div
 		class="absolute inset-0 bg-black/30 dark:bg-black/55"
 		transition:fade={{ duration: 120 }}
-		onclick={() => cancel?.onclick()}
 	></div>
 	<div
 		bind:this={panel}

@@ -29,9 +29,33 @@
 		ontest: () => void;
 		/** Absent for an account being added: there's nothing to remove yet. */
 		onremove?: () => void;
+		/** The other accounts' names, to flag a name that's already taken. */
+		otherNames?: string[];
 	}
 
-	let { account, name, index = null, immichName, status, ontest, onremove }: Props = $props();
+	let {
+		account,
+		name,
+		index = null,
+		immichName,
+		status,
+		ontest,
+		onremove,
+		otherNames = []
+	}: Props = $props();
+	let nameTaken = $derived(
+		!!account.name?.trim() &&
+			otherNames.some((n) => n.trim().toLowerCase() === account.name!.trim().toLowerCase())
+	);
+	// A new account's sheet starts in the address field, ready to type, as iOS does.
+	$effect(() => {
+		if (onremove) return;
+		const t = setTimeout(
+			() => document.getElementById(`${uid}-server`)?.querySelector('input')?.focus(),
+			80
+		);
+		return () => clearTimeout(t);
+	});
 
 	// Initial values only: the sheet is created fresh each time it opens.
 	const initial = untrack(() => ({ key: account.apiKey, file: account.apiKeyFile }));
@@ -82,6 +106,7 @@
 <PageCard>
 	<FieldRow
 		title="Server address"
+		id="{uid}-server"
 		placeholder="http://immich:2283"
 		type="url"
 		value={account.immichServerUrl}
@@ -176,7 +201,18 @@
 		placeholder={immichName || 'Optional'}
 		value={account.name}
 		oninput={(v) => (account.name = v.trim() ? v : null)}
+		invalid={nameTaken}
+		describedby={nameTaken ? `${uid}-name` : undefined}
 	/>
+	{#if nameTaken}
+		<p
+			id="{uid}-name"
+			class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+			aria-live="polite"
+		>
+			Another account already has this name.
+		</p>
+	{/if}
 </PageCard>
 
 {#if onremove}

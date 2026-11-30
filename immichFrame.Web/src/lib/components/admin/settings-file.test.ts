@@ -57,6 +57,17 @@ describe('settingsFromFile', () => {
 		expect(restored.General?.authenticationSecret).toBe('secret');
 	});
 
+	// REGRESSION: a value of the wrong kind loaded, then every Save failed with HTTP 400.
+	it('refuses a setting with the wrong kind of value', () => {
+		expect(() => settingsFromFile({ General: { interval: 'soon' } }, saved)).toThrow(/interval/);
+		expect(() => settingsFromFile({ General: 'hello' }, saved)).toThrow(/General/);
+	});
+
+	it('drops settings the frame doesn’t know', () => {
+		const restored = settingsFromFile({ General: { interval: 7, madeUp: true } }, saved);
+		expect((restored.General as Record<string, unknown>).madeUp).toBeUndefined();
+	});
+
 	it('rejects something that is not a settings file', () => {
 		expect(() => settingsFromFile({ hello: 1 }, saved)).toThrow();
 		expect(() => settingsFromFile(null, saved)).toThrow();

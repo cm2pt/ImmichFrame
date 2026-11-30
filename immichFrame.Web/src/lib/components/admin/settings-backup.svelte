@@ -3,14 +3,14 @@
 	import PageCard from './page-card.svelte';
 	import type { ServerSettings } from '$lib/immichFrameApi';
 	import { accountSecrets, generalSecrets } from './admin-defaults';
-	import { settingsFromFile } from './settings-file';
+	import { SettingsFileError, settingsFromFile } from './settings-file';
 	import AlertDialog from './alert-dialog.svelte';
 
 	interface Props {
 		/** The last saved settings (a download never includes unsaved edits). */
 		saved: ServerSettings;
-		/** Loads a restored file into the editor as unsaved changes. */
-		onrestore: (settings: ServerSettings) => void;
+		/** Loads a restored file into the editor as unsaved changes; false if nothing differs. */
+		onrestore: (settings: ServerSettings) => boolean;
 	}
 
 	let { saved, onrestore }: Props = $props();
@@ -34,10 +34,12 @@
 	}
 
 	// A file that would remove accounts asks first: it's easy to load the wrong one.
-	let pending: { settings: ServerSettings; removed: number } | null = $state(null);
+	// Raw: the settings are handed on as plain data (a reactive proxy can't be structuredClone'd).
+	let pending: { settings: ServerSettings; removed: number } | null = $state.raw(null);
 	function load(settings: ServerSettings) {
-		onrestore(settings);
-		message = 'Loaded. Review the changes, then Save.';
+		message = onrestore(settings)
+			? 'Loaded. Review the changes, then Save.'
+			: 'That file matches the current settings.';
 	}
 
 	async function restore(file: File) {
@@ -46,8 +48,11 @@
 			const removed = (saved.Accounts?.length ?? 0) - (settings.Accounts?.length ?? 0);
 			if (removed > 0) pending = { settings, removed };
 			else load(settings);
-		} catch {
-			message = 'That file isn’t an ImmichFrame settings download.';
+		} catch (e) {
+			message =
+				e instanceof SettingsFileError
+					? e.message
+					: 'That file isn’t an ImmichFrame settings download.';
 		} finally {
 			if (input) input.value = '';
 		}

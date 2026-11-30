@@ -371,8 +371,27 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(service.GetRawSettings().AccountsImpl.First().ImmichServerUrl, Is.EqualTo(url));
         }
 
+        // REGRESSION: a missing key file came back as the raw .NET exception text.
+        [Test]
+        public async Task UpdateAsync_MissingKeyFile_SaysSoPlainly()
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetRawSettings();
+            var account = settings.AccountsImpl.First();
+            account.ApiKey = "";
+            account.ApiKeyFile = "/no/such/dir/key";
+
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(ex!.Message, Does.Contain("there’s no key file at /no/such/dir/key"));
+        }
+
         [TestCase("38.72,-9.14", true)]
         [TestCase("38.72, -9.14", true)]
+        [TestCase("+38.7, -9.1", true)]
+        [TestCase("1e1,2", false)]
         [TestCase("91,0", false)]
         [TestCase("somewhere", false)]
         public void IsLatLong_AcceptsOnlyCoordinates(string value, bool expected) =>

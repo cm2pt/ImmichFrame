@@ -1,5 +1,5 @@
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
-import { accountSecrets, generalSecrets } from './admin-defaults';
+import { accountDefaults, accountSecrets, generalDefaults, generalSecrets } from './admin-defaults';
 
 /**
  * A settings download has no secrets (API keys, the frame secret, the admin password). When a
@@ -33,10 +33,78 @@ export function matchSavedAccount(
  * file leaves out stays as it is now, instead of being emptied, and a General section with only
  * some settings changes only those.
  */
+/** A file that can't be loaded, with what's wrong with it in the page's words. */
+export class SettingsFileError extends Error {}
+
+const kind = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
+const isObject = (v: unknown): v is Record<string, unknown> => kind(v) === 'object';
+
+/**
+ * Only settings the frame knows, each with the kind of value it takes (a number, a switch, a
+ * list…), judged against the current settings and the defaults. Unknown names are dropped; a
+ * known one with the wrong kind of value makes the file unloadable, rather than a Save that the
+ * server refuses with no way to fix it.
+ */
+function clean(
+	section: Record<string, unknown>,
+	references: Record<string, unknown>[],
+	extra: string[],
+	what: string
+): Record<string, unknown> {
+	const known = new Set([...references.flatMap((r) => Object.keys(r)), ...extra]);
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(section)) {
+		if (!known.has(key)) continue;
+		const reference = references.map((r) => r[key]).find((v) => v !== null && v !== undefined);
+		if (value !== null && reference !== undefined && kind(value) !== kind(reference))
+			throw new SettingsFileError(`${what}: “${key}” has the wrong kind of value.`);
+		out[key] = value;
+	}
+	return out;
+}
+
 export function settingsFromFile(parsed: unknown, saved: ServerSettings): ServerSettings {
-	if (typeof parsed !== 'object' || parsed === null) throw new Error('not a settings file');
-	const file = parsed as Partial<ServerSettings>;
-	if (!file.General && !file.Accounts) throw new Error('not a settings file');
+	if (!isObject(parsed))
+		throw new SettingsFileError('That file isn’t an ImmichFrame settings download.');
+	if (parsed.General === undefined && parsed.Accounts === undefined)
+		throw new SettingsFileError('That file isn’t an ImmichFrame settings download.');
+	if (parsed.General !== undefined && !isObject(parsed.General))
+		throw new SettingsFileError('That file’s General section isn’t a list of settings.');
+	if (
+		parsed.Accounts !== undefined &&
+		(!Array.isArray(parsed.Accounts) || !parsed.Accounts.every(isObject))
+	)
+		throw new SettingsFileError('That file’s Accounts section isn’t a list of accounts.');
+	const savedAccounts = (saved.Accounts ?? []) as Record<string, unknown>[];
+	const file: Partial<ServerSettings> = {
+		General: parsed.General
+			? clean(
+					parsed.General as Record<string, unknown>,
+					[saved.General ?? {}, generalDefaults],
+					[],
+					'General'
+				)
+			: undefined,
+		Accounts: parsed.Accounts
+			? (parsed.Accounts as Record<string, unknown>[]).map((a, i) =>
+					clean(
+						a,
+						[...savedAccounts, accountDefaults as Record<string, unknown>],
+						[
+							'name',
+							'immichServerUrl',
+							'apiKey',
+							'apiKeyFile',
+							'imagesFromDays',
+							'imagesFromDate',
+							'imagesUntilDate',
+							'rating'
+						],
+						`Account ${i + 1}`
+					)
+				)
+			: undefined
+	};
 	const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 	const restored: ServerSettings = {
 		// Settings the file names replace the current ones; the rest stay (an export names them

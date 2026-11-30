@@ -329,6 +329,8 @@ public class SettingsService : ISettingsProvider
             var name = string.IsNullOrWhiteSpace(account.Name) ? $"Account {i + 1}" : account.Name.Trim();
             if (!IsWebAddress(account.ImmichServerUrl))
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
+            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
+                throw new SettingsNotValidException($"{name}: there’s no key file at {account.ApiKeyFile} on the ImmichFrame server.");
             if (account.ImagesFromDays is < 1 or > 36500)
                 throw new SettingsNotValidException($"{name}: the number of days must be between 1 and 36500.");
             if (account.Rating is < 0 or > 5)
@@ -391,6 +393,9 @@ public class SettingsService : ISettingsProvider
     internal static bool IsLatLong(string value)
     {
         var parts = value.Split(',');
+        // The same format the page accepts (no exponents, no thousands separators).
+        if (parts.Length != 2 || parts.Any(p => !System.Text.RegularExpressions.Regex.IsMatch(p.Trim(), @"^[+-]?\d+(\.\d+)?$")))
+            return false;
         return parts.Length == 2
                && double.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat)
                && double.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lon)

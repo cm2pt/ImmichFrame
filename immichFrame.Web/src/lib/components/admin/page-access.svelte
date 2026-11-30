@@ -305,6 +305,9 @@
 			>
 				<AccountDetail
 					account={settings.Accounts[openAccount]}
+					otherNames={(settings.Accounts ?? [])
+						.filter((_, j) => j !== openAccount)
+						.map((a) => a.name ?? '')}
 					name={accountName(settings.Accounts[openAccount], openAccount)}
 					index={openAccount}
 					immichName={libraries[openAccount]?.userName}
@@ -330,6 +333,7 @@
 		>
 			<AccountDetail
 				account={draft}
+				otherNames={(settings.Accounts ?? []).map((a) => a.name ?? '')}
 				name="New Account"
 				status={stillCurrent(draftStatus, draft)}
 				ontest={async () => {

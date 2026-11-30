@@ -150,12 +150,21 @@
 				loginError = 'Session expired. Sign in again.';
 				pageState = 'login';
 			} else {
-				const data = res.data as { detail?: string } | string | null;
+				const data = res.data as
+					| { detail?: string; errors?: Record<string, string[]> }
+					| string
+					| null;
+				// The server couldn't read a value at all (model binding): name the setting.
+				const unreadable =
+					typeof data === 'object' && data?.errors
+						? Object.keys(data.errors)[0]?.replace(/^\$\./, '').split('.').at(-1)
+						: undefined;
 				// The server's own message when it sent one; an error page from a proxy is not shown
 				// as text ("<html>…"), only its status.
 				const text = typeof data === 'string' && !/^\s*</.test(data) ? data : '';
 				saveError =
 					(typeof data === 'object' && data?.detail) ||
+					(unreadable ? `Couldn’t save: “${unreadable}” has a value the server can’t read.` : '') ||
 					text ||
 					`Couldn’t save (HTTP ${res.status}). Try again.`;
 			}
@@ -172,7 +181,7 @@
 		<AdminEditorShell
 			{editor}
 			{saving}
-			{saveError}
+			bind:saveError
 			{saveWarnings}
 			{savedAt}
 			onsave={save}

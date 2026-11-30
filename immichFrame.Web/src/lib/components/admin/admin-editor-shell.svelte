@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { fade, fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -35,8 +35,21 @@
 		onlogout: () => void;
 	}
 
-	let { editor, saving, saveError, saveWarnings, savedAt, onsave, onreload, onlogout }: Props =
-		$props();
+	let {
+		editor,
+		saving,
+		saveError = $bindable(''),
+		saveWarnings,
+		savedAt,
+		onsave,
+		onreload,
+		onlogout
+	}: Props = $props();
+	// A failed save's message is about those edits: it goes once they're discarded, undone or
+	// dismissed, instead of staying on every page.
+	$effect(() => {
+		if (!editor.dirty) untrack(() => (saveError = ''));
+	});
 
 	// After saving, focus stays in the bar: on Dismiss once it says Saved, or on Save if the
 	// save failed and it's still there (the button that was pressed may have gone).
@@ -57,6 +70,29 @@
 		editor.changeCount === 1 ? 'your unsaved change' : `your ${editor.changeCount} unsaved changes`;
 	function lock() {
 		if (!editor.dirty) return onlogout();
+		// Changes that can't be saved yet: say why, and offer only to leave them or go back.
+		const blocked =
+			editor.problems[0] ??
+			(invalidFormats.size > 0 ? 'Fix the invalid date or clock pattern to save.' : '');
+		if (blocked) {
+			alert = {
+				title: 'Your changes can’t be saved yet',
+				message: `${blocked} If you lock now, ${changesText()} will be lost.`,
+				buttons: [
+					{
+						label: 'Don’t Save',
+						role: 'destructive',
+						onclick: () => {
+							alert = null;
+							editor.discard();
+							onlogout();
+						}
+					},
+					{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (alert = null) }
+				]
+			};
+			return;
+		}
 		alert = {
 			title: 'Save changes before locking?',
 			message: `If you don’t save, ${changesText()} will be lost.`,
@@ -205,10 +241,18 @@
 		return () => cancelAnimationFrame(frame);
 	});
 	// Any change of place becomes a history entry (marked, so Back knows it can go back).
+	// Going up without history of our own to go back through (opened at a deep link, or after
+	// a reload) replaces the entry instead of adding one: an added entry would make the next
+	// Back step down into the child again, for ever.
+	let replaceNext = false;
 	$effect(() => {
 		const want = hashOf({ page: hashPage, account: photosAccount, captions: lookCaptions });
 		if (want === window.location.hash) return;
-		history.pushState({ immichFrameAdmin: true }, '', want || window.location.pathname);
+		const url = want || window.location.pathname;
+		if (replaceNext) {
+			replaceNext = false;
+			history.replaceState(history.state, '', url);
+		} else history.pushState({ immichFrameAdmin: true }, '', url);
 	});
 	// Going back returns to where you were on that screen, as iOS does: each place remembers
 	// its scroll position (the browser's own restoring can't, since the page re-renders).
@@ -263,6 +307,7 @@
 		// history.back() lands in applyPlace, which restores the parent's scroll position.
 		if (history.state?.immichFrameAdmin) history.back();
 		else {
+			replaceNext = true;
 			if (drill) {
 				if (page === 'photos') photosAccount = null;
 				else lookCaptions = false;
@@ -418,10 +463,12 @@
 		editor.version++;
 	}
 
-	function restoreFromFile(settings: ServerSettings) {
+	/** Loads a settings file as unsaved changes; false when it matches what's saved. */
+	function restoreFromFile(settings: ServerSettings): boolean {
 		const saved = editor.saved;
 		editor.load(settings);
 		editor.saved = saved; // keep it unsaved so the bar offers Save / Discard
+		return editor.dirty;
 	}
 
 	// The bar stays a moment after saving to confirm it (longer when there are warnings).
@@ -872,7 +919,10 @@
 							color="secondary"
 							size="small"
 							class="if-hit"
-							onclick={() => (justSaved = false)}>Dismiss</Btn
+							onclick={() => {
+								justSaved = false;
+								saveError = '';
+							}}>Dismiss</Btn
 						>
 					{/if}
 				</div>

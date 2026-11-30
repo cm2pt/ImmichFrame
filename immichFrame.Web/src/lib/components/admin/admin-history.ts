@@ -74,6 +74,8 @@ const values: Record<string, Record<string, string>> = {
 	Style: { blur: 'Frosted', solid: 'Solid', transition: 'Fade', none: 'None' },
 	ImageFill: { true: 'Fill screen', false: 'Fit whole photo' },
 	UnitSystem: { metric: 'Metric', imperial: 'Imperial' },
+	TransitionDuration: { '0.5': 'Quick', '1': 'Gentle', '2': 'Slow' },
+	BaseFontSize: { '14px': 'Small', '17px': 'Default', '21px': 'Large', '26px': 'Largest' },
 	SlideshowOrder: {
 		random: 'Random',
 		shuffle: 'Shuffle',
