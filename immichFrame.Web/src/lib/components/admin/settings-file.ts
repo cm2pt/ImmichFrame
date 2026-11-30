@@ -218,6 +218,11 @@ export function settingsFromFile(parsed: unknown, saved: ServerSettings): Server
 	const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 	const savedAccounts = saved.Accounts ?? [];
 	const general = parsed.General ? clean(parsed.General, generalKinds, 'General') : {};
+	// A file never sets the admin password or the frame secret (an export never holds them, and
+	// restoring promises not to change them): who can sign in and which screens can show photos
+	// stay as they are.
+	delete general.adminPassword;
+	delete general.authenticationSecret;
 	const fileAccounts = parsed.Accounts
 		? (parsed.Accounts as Record<string, unknown>[]).map(
 				(raw, i) =>

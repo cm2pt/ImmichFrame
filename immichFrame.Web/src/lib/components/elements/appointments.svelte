@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { readablePattern } from '$lib/utils/safe-format';
+	import { frameLocale } from '$lib/utils/frame-locale';
 	import * as api from '$lib/index';
 	import { onMount } from 'svelte';
 	import { format, isSameDay, isToday } from 'date-fns';
@@ -16,14 +17,20 @@
 		const clockFormat = readablePattern($configStore.clockFormat, 'HH:mm');
 		const clockDateFormat = readablePattern($configStore.clockDateFormat, 'eee, MMM d');
 		const fullFormat = clockDateFormat + ' ' + clockFormat;
+		// Dates in the frame's language, as the clock's date is.
+		const locale = frameLocale($configStore.language);
 
 		if (isSameDay(startDate, endDate)) {
 			const times = format(startDate, clockFormat) + ' - ' + format(endDate, clockFormat);
 			// With CalendarDaysAhead above 1, an event on another day says which day.
-			return isToday(startDate) ? times : format(startDate, clockDateFormat) + ' · ' + times;
+			return isToday(startDate)
+				? times
+				: format(startDate, clockDateFormat, { locale }) + ' · ' + times;
 		}
 
-		return format(startDate, fullFormat) + ' - ' + format(endDate, fullFormat);
+		return (
+			format(startDate, fullFormat, { locale }) + ' - ' + format(endDate, fullFormat, { locale })
+		);
 	}
 
 	let appointments: api.IAppointment[] = $state() as api.IAppointment[];

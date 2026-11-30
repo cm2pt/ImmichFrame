@@ -127,13 +127,16 @@
 		const fromBar = !!document.activeElement?.closest('.if-savebar');
 		editor.discard();
 		const title = () =>
-			document.querySelector<HTMLElement>('[data-page-title]')?.focus({ preventScroll: true });
+			[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
+				.find((el) => el.getClientRects().length > 0)
+				?.focus({ preventScroll: true });
 		if (fromBar) return void title();
-		// From an alert: once it has handed focus back (to a Discard button that's going away).
-		requestAnimationFrame(() => {
+		// From the alert: after it has closed and tried to hand focus back to a Discard button
+		// that's gone (its own clean-up runs a frame or two later), land on the title instead.
+		setTimeout(() => {
 			const el = document.activeElement;
 			if (!el || el === document.body || !el.isConnected || el.closest('.if-savebar')) title();
-		});
+		}, 350);
 	}
 	function discard() {
 		if (editor.changeCount <= 1) return discardAndKeepFocus();
@@ -1003,9 +1006,9 @@
 									const at = barProblems[0].at!;
 									jumpTo({ ...at, pageTitle: at.page });
 								}}
-								>{barProblems[0].text}{barProblems.length > 1
-									? ` (and ${barProblems.length - 1} more)`
-									: ''}</button
+								>{barProblems.length > 1
+									? `${barProblems[0].text.replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
+									: barProblems[0].text}</button
 							>
 						{:else}
 							<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]">

@@ -327,7 +327,7 @@
 								<span class="min-w-0 [overflow-wrap:anywhere]"
 									>{device.label}{addressOf(screen)
 										? ` ·\u00a0${addressOf(screen)}`
-										: ''}{` ·\u00a0${live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}`}</span
+										: ''}{` ·\u00a0${live ? 'Online' : `Last seen ${relativeTime(seen, now)}`}`}</span
 								>
 							</p>
 						{/if}

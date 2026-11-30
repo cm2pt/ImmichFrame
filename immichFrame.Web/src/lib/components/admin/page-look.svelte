@@ -50,12 +50,15 @@
 	const defaultIconUrl = 'https://openweathermap.org/img/wn/{IconId}.png';
 	// Notes about the weather go under its group, as everywhere else.
 	let weatherFooter = $derived(
-		!general.weatherApiKey
-			? 'Shown under the clock. It needs a free OpenWeatherMap API key; without one, the weather is hidden.' +
+		// The frame draws the weather inside the clock: without the clock there's none.
+		!effective(general, generalDefaults, 'showClock')
+			? 'Shown under the clock, so it shows only while the Clock is on (Clock & Captions).'
+			: !general.weatherApiKey
+				? 'Shown under the clock. It needs a free OpenWeatherMap API key; without one, the weather is hidden.' +
 					(general.weatherLatLong
 						? ' The location is latitude, longitude; its place name shows once there’s a key.'
 						: '')
-			: 'Shown under the clock.'
+				: 'Shown under the clock.'
 	);
 	// The weather location by name, the way the frame will show it. Coordinates are only shown
 	// while editing them, or when there's no API key to look the name up with.
@@ -654,7 +657,10 @@
 					>
 				{/snippet}
 			</SettingRow>
-			<SettingRow title="Change between photos" description="How long the cross-fade takes">
+			<SettingRow
+				title="Change between photos"
+				description="How long the fade between photos takes"
+			>
 				{#snippet control()}
 					<Segmented
 						label="Change between photos"
@@ -931,7 +937,7 @@
 
 		<PageCard
 			title="Calendars"
-			footer="Upcoming events in the top corner. Paste a calendar’s .ics link; changes show within 15 minutes."
+			footer="Upcoming events in the top corner, on screens at least 1,024 points wide. Paste a calendar’s .ics link; changes show within 15 minutes."
 		>
 			<div data-setting="Calendars">
 				{#each general.webcalendars ?? [] as url, i (i)}

@@ -508,7 +508,7 @@
 	<PageCard
 		title="Advanced"
 		footer={disclosure.advancedOpen
-			? 'The webhook is called each time a screen shows a photo, for home automation.'
+			? 'The webhook is called each time a screen loads a photo, for home automation.'
 			: undefined}
 	>
 		<button

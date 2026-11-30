@@ -298,6 +298,15 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
+        // REGRESSION: a key file with more than the key (e.g. /etc/hosts) was saved, and the
+        // slideshow rebuild then threw "New-line characters are not allowed in header values".
+        [TestCase("abc123", true)]
+        [TestCase("abc 123", false)]
+        [TestCase("line1\nline2", false)]
+        [TestCase("", false)]
+        public void IsJustAKey_RefusesMoreThanAKey(string key, bool ok) =>
+            Assert.That(SettingsService.IsJustAKey(key), Is.EqualTo(ok));
+
         // REGRESSION: a colour, text size or icon address of only spaces was stored as-is (the checks
         // skip it as "not set"), and the admin page then refused it on every save.
         [Test]

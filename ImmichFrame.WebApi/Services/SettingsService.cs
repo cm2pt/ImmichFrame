@@ -339,6 +339,10 @@ public class SettingsService : ISettingsProvider
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
             if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
                 throw new SettingsNotValidException($"{name}: there’s no key file at {account.ApiKeyFile} on the ImmichFrame server.");
+            // The key goes into a request header: a file with more than the key (several lines, a
+            // config file) would save and then break every request to Immich.
+            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !IsJustAKey(File.ReadAllText(account.ApiKeyFile).Trim()))
+                throw new SettingsNotValidException($"{name}: the key file at {account.ApiKeyFile} must hold just the API key, on one line.");
             if (account.ImagesFromDays is < 1 or > 36500)
                 throw new SettingsNotValidException($"{name}: “Taken in the last” must be a whole number of days from 1 to 36,500.");
             if (account.Rating is < 0 or > 5)
@@ -519,6 +523,10 @@ public class SettingsService : ISettingsProvider
             m => m.Groups[1].Value.ToLowerInvariant() + m.Groups[2].Value.ToLowerInvariant());
     }
 
+    /// <summary>An API key as a header can carry it: some text, no spaces or control characters.</summary>
+    internal static bool IsJustAKey(string key) =>
+        key.Length > 0 && !key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));
+
     /// <summary>A CSS size the frame can use: "17px", "1.2rem", "110%".</summary>
     internal static bool IsTextSize(string value) =>
         System.Text.RegularExpressions.Regex.IsMatch(value, @"^[0-9]+(\.[0-9]+)?(px|rem|em|%)\z");
@@ -611,12 +619,21 @@ public class SettingsService : ISettingsProvider
         _isUnconfigured = false;
 
         _logger.LogInformation("Settings updated (accounts changed: {accountsChanged})", accountsChanged);
-        SettingsChanged?.Invoke(this, new SettingsChangedEventArgs
+        // The settings are saved by now: a listener that fails (rebuilding the slideshow) is logged,
+        // not reported as a failed save.
+        try
         {
-            NewSettings = validated,
-            AccountsChanged = accountsChanged,
-            GeneralChanged = generalChanged
-        });
+            SettingsChanged?.Invoke(this, new SettingsChangedEventArgs
+            {
+                NewSettings = validated,
+                AccountsChanged = accountsChanged,
+                GeneralChanged = generalChanged
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Settings were saved, but applying them failed");
+        }
 
         return validated;
     }
