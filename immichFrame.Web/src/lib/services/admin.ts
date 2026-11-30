@@ -25,6 +25,12 @@ export function setup(adminPassword: string) {
 // answers 409 instead.
 let settingsVersion: string | null = null;
 
+/** The version edits were made from, and putting it back (edits kept through a sign-in). */
+export const settingsVersionNow = () => settingsVersion;
+export function useSettingsVersion(version: string | null) {
+	settingsVersion = version;
+}
+
 export async function getSettings() {
 	const res = await api.getAdminSettings(authOpts());
 	if (res.status === 200) settingsVersion = res.headers.get('ETag');

@@ -95,6 +95,9 @@
 
 	// Unsaved edits kept while signing in again after the session expired.
 	let draftBeforeSignIn: ServerSettings | null = null;
+	// …and the version they were made from: saving them after signing in again then checks it, so
+	// changes saved elsewhere meanwhile bring up "Settings changed somewhere else", not a silent revert.
+	let draftVersion: string | null = null;
 	async function loadSettings() {
 		try {
 			const res = await adminApi.getSettings();
@@ -104,6 +107,7 @@
 				if (draftBeforeSignIn) {
 					editor.settings = draftBeforeSignIn;
 					draftBeforeSignIn = null;
+					adminApi.useSettingsVersion(draftVersion);
 				}
 				adminApi.setSavedAccounts(res.data.Accounts ?? []);
 				pageState = 'editor';
@@ -152,6 +156,7 @@
 				savedAt = Date.now();
 			} else if (res.status == 401) {
 				draftBeforeSignIn = editor.snapshot();
+				draftVersion = adminApi.settingsVersionNow();
 				adminPasswordStore.set(null);
 				loginError = 'Session expired. Sign in again.';
 				pageState = 'login';

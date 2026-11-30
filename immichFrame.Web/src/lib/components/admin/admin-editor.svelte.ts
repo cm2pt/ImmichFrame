@@ -51,6 +51,12 @@ export class AdminEditor {
 					text: `${name}: fix the server address to save.`,
 					at: { page: 'access', title: 'Immich accounts' }
 				});
+			// The server takes one or the other (as it says when both come in a file).
+			if (a.apiKey?.trim() && a.apiKeyFile?.trim())
+				out.push({
+					text: `${name}: use either an API key or a key file, not both.`,
+					at: { page: 'access', title: `account-row-${i}`, then: ['Immich accounts'] }
+				});
 			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
 				out.push({
 					text: `${name}: “Taken in the last” must be a whole number of days from 1 to 36,500.`,

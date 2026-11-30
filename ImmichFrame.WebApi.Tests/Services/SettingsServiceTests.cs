@@ -298,6 +298,43 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
+        // REGRESSION: an unreadable key file (permissions changed, a directory, a huge file) made every
+        // save fail with a 500 from File.ReadAllText; it reads as "can't be read" instead.
+        [Test]
+        public void ReadKeyFile_NeverThrows()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "kf-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var good = Path.Combine(dir, "good.key");
+                File.WriteAllText(good, "abc123\n");
+                Assert.That(SettingsService.ReadKeyFile(good), Is.EqualTo("abc123"));
+
+                var big = Path.Combine(dir, "big.key");
+                File.WriteAllText(big, new string('x', 5000));
+                Assert.That(SettingsService.ReadKeyFile(big), Is.Null);
+
+                Assert.That(SettingsService.ReadKeyFile(dir), Is.Null);
+                Assert.That(SettingsService.ReadKeyFile(Path.Combine(dir, "gone.key")), Is.Null);
+
+                if (!OperatingSystem.IsWindows())
+                {
+                    var locked = Path.Combine(dir, "locked.key");
+                    File.WriteAllText(locked, "abc123");
+                    File.SetUnixFileMode(locked, UnixFileMode.None);
+                    // Root can read anything; elsewhere the read is refused and must come back null.
+                    if (Environment.UserName != "root")
+                        Assert.That(SettingsService.ReadKeyFile(locked), Is.Null);
+                    File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+            }
+            finally
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+
         // REGRESSION: a key file with more than the key (e.g. /etc/hosts) was saved, and the
         // slideshow rebuild then threw "New-line characters are not allowed in header values".
         [TestCase("abc123", true)]

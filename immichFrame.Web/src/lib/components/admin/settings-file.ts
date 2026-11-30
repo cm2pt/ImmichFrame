@@ -243,7 +243,10 @@ export function settingsFromFile(parsed: unknown, saved: ServerSettings): Server
 					const base = match ? (copy(match) as Record<string, unknown>) : {};
 					// A key comes only through the matching rules below, never by laying over.
 					for (const key of accountSecrets) delete base[key];
-					return { ...base, ...account } as ServerAccountSettings;
+					const merged = { ...base, ...account } as ServerAccountSettings;
+					// One or the other: a file naming a key file uses it, not a key it also carries.
+					if (merged.apiKeyFile && merged.apiKey) delete merged.apiKey;
+					return merged;
 				})
 			: copy(savedAccounts)
 	};

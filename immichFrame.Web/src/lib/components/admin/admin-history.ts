@@ -157,7 +157,8 @@ function value(key: string, raw: string): string {
 	if (key === 'CalendarDaysAhead') return Number(raw) <= 1 ? 'Today' : `Next ${raw} days`;
 	if (key === 'RenewImagesDuration')
 		return raw === '0' ? 'every time' : raw === '1' ? '1 day' : `${raw} days`;
-	if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) return raw.slice(0, 10);
+	// Non-breaking hyphens: a date never splits across lines ("2024-01-" / "01").
+	if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) return raw.slice(0, 10).replaceAll('-', '\u2011');
 	return raw;
 }
 
@@ -214,7 +215,11 @@ export function describeUnsavedChange(
 	// photos: 2 s"); text, colours, lists and secrets just say they changed.
 	// A rename reads as one ("Renamed to Grandmother"), not under the new name it just got.
 	if (field === 'Name' && typeof current === 'string' && cleanName(current))
-		return `Renamed to ${cleanName(current)}`;
+		return `${account}Renamed to ${cleanName(current)}`;
+	// A value cleared (a key, a webhook): "removed", as Recent changes says once it's saved.
+	// (undefined means no value was given to describe, not a cleared one.)
+	if (current === null || current === '')
+		return `${account}${label} removed`;
 	const plain =
 		typeof current === 'boolean' ||
 		typeof current === 'number' ||

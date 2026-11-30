@@ -47,6 +47,15 @@
 	});
 
 	let badLatLong = $derived(!!general.weatherLatLong?.trim() && !isLatLong(general.weatherLatLong));
+	// What's wrong with it: the format, or a number past the range a place can have.
+	let latLongProblem = $derived.by(() => {
+		const parts = (general.weatherLatLong ?? '').split(',').map((p) => Number(p.trim()));
+		if (parts.length === 2 && parts.every((n) => Number.isFinite(n))) {
+			if (Math.abs(parts[0]) > 90) return 'Latitude goes from −90 to 90.';
+			if (Math.abs(parts[1]) > 180) return 'Longitude goes from −180 to 180.';
+		}
+		return 'Use latitude, longitude, like 38.72, -9.14, or Use Current Location.';
+	});
 	const defaultIconUrl = 'https://openweathermap.org/img/wn/{IconId}.png';
 	// Notes about the weather go under its group, as everywhere else.
 	let weatherFooter = $derived(
@@ -848,7 +857,7 @@
 						class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
 						aria-live="polite"
 					>
-						Use latitude, longitude, like 38.72, -9.14, or Use Current Location.
+						{latLongProblem}
 					</p>
 				{/if}
 				{#if general.weatherApiKey && general.weatherLatLong}

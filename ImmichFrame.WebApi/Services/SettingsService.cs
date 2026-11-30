@@ -339,10 +339,17 @@ public class SettingsService : ISettingsProvider
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
             if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
                 throw new SettingsNotValidException($"{name}: there’s no key file at {account.ApiKeyFile} on the ImmichFrame server.");
+            if (!string.IsNullOrWhiteSpace(account.ApiKey) && !string.IsNullOrWhiteSpace(account.ApiKeyFile))
+                throw new SettingsNotValidException($"{name}: use either an API key or a key file, not both.");
             // The key goes into a request header: a file with more than the key (several lines, a
             // config file) would save and then break every request to Immich.
-            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !IsJustAKey(File.ReadAllText(account.ApiKeyFile).Trim()))
-                throw new SettingsNotValidException($"{name}: the key file at {account.ApiKeyFile} must hold just the API key, on one line.");
+            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile))
+            {
+                var key = ReadKeyFile(account.ApiKeyFile)
+                    ?? throw new SettingsNotValidException($"{name}: ImmichFrame can’t read the key file at {account.ApiKeyFile}. Check its permissions.");
+                if (!IsJustAKey(key))
+                    throw new SettingsNotValidException($"{name}: the key file at {account.ApiKeyFile} must hold just the API key, on one line.");
+            }
             if (account.ImagesFromDays is < 1 or > 36500)
                 throw new SettingsNotValidException($"{name}: “Taken in the last” must be a whole number of days from 1 to 36,500.");
             if (account.Rating is < 0 or > 5)
@@ -523,6 +530,30 @@ public class SettingsService : ISettingsProvider
             m => m.Groups[1].Value.ToLowerInvariant() + m.Groups[2].Value.ToLowerInvariant());
     }
 
+    /// <summary>
+    /// A key file's content, trimmed; null when it can't be read (permissions, gone since the
+    /// existence check, not a regular file, or too big to be a key). Never throws: an unreadable
+    /// file is the admin's to fix, and must say so rather than fail every save with a 500.
+    /// </summary>
+    internal static string? ReadKeyFile(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Attributes.HasFlag(FileAttributes.Directory) || info.Length > 4096)
+                return null;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            var buffer = new char[4097];
+            var read = reader.ReadBlock(buffer, 0, buffer.Length);
+            return read > 4096 ? null : new string(buffer, 0, read).Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>An API key as a header can carry it: some text, no spaces or control characters.</summary>
     internal static bool IsJustAKey(string key) =>
         key.Length > 0 && !key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));
@@ -565,6 +596,12 @@ public class SettingsService : ISettingsProvider
         try
         {
             validated.Validate();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Reading a key file failed (restoring a version whose file has changed since): say so in
+            // words, not .NET's "Access to the path … is denied."
+            throw new SettingsNotValidException("ImmichFrame can’t read an account’s key file. Check the file and its permissions.", ex);
         }
         catch (Exception ex)
         {
