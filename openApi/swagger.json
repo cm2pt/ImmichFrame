@@ -604,43 +604,21 @@
             "ImmichFrameAdminScheme": [ ]
           }
         ]
-      }
-    },
-    "/api/Admin/Screens/{clientIdentifier}/Name": {
-      "put": {
+      },
+      "delete": {
         "tags": [
           "Admin"
         ],
-        "operationId": "RenameScreen",
+        "operationId": "ForgetScreen",
         "parameters": [
           {
             "name": "clientIdentifier",
-            "in": "path",
-            "required": true,
+            "in": "query",
             "schema": {
               "type": "string"
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScreenRenameDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScreenRenameDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScreenRenameDto"
-              }
-            }
-          }
-        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -683,22 +661,40 @@
         ]
       }
     },
-    "/api/Admin/Screens/{clientIdentifier}": {
-      "delete": {
+    "/api/Admin/Screens/Name": {
+      "put": {
         "tags": [
           "Admin"
         ],
-        "operationId": "ForgetScreen",
+        "operationId": "RenameScreen",
         "parameters": [
           {
             "name": "clientIdentifier",
-            "in": "path",
-            "required": true,
+            "in": "query",
             "schema": {
               "type": "string"
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRenameDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRenameDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRenameDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -793,9 +789,7 @@
             "ImmichFrameAdminScheme": [ ]
           }
         ]
-      }
-    },
-    "/api/Admin/Screens/Rejected/{clientIdentifier}": {
+      },
       "delete": {
         "tags": [
           "Admin"
@@ -804,8 +798,7 @@
         "parameters": [
           {
             "name": "clientIdentifier",
-            "in": "path",
-            "required": true,
+            "in": "query",
             "schema": {
               "type": "string"
             }

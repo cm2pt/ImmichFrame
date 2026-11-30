@@ -54,7 +54,7 @@ namespace ImmichFrame.WebApi.Helpers
                 var service = new OpenWeatherMap.OpenWeatherMapService(new OpenWeatherMap.OpenWeatherMapOptions
                 {
                     ApiKey = request.ApiKey,
-                    Language = string.IsNullOrWhiteSpace(request.Language) ? "en" : request.Language
+                    Language = ImmichFrame.Core.Helpers.LanguageCodes.ForOpenWeatherMap(request.Language)
                 });
                 var weather = await service.GetCurrentWeatherAsync(latitude, longitude);
                 return string.IsNullOrWhiteSpace(weather?.CityName)

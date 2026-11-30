@@ -102,28 +102,37 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 Assert.That((string)screens[0]!["userAgent"]!, Is.EqualTo("ImmichFrameTest/1.0"));
             });
 
-            var rename = await admin.PutAsJsonAsync("/api/Admin/Screens/living-room/Name", new { Name = "Living room" });
+            var rename = await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=living-room", new { Name = "Living room" });
             Assert.That(rename.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
             var renamed = JsonNode.Parse(await admin.GetStringAsync("/api/Admin/Screens"))!.AsArray();
             Assert.That((string)renamed[0]!["name"]!, Is.EqualTo("Living room"));
 
-            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/living-room")).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
-            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/living-room")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await admin.DeleteAsync("/api/Admin/Screens?clientIdentifier=living-room")).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That((await admin.DeleteAsync("/api/Admin/Screens?clientIdentifier=living-room")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
 
         // REGRESSION: a screen named with a slash (?client=Kitchen/Left) couldn't be renamed or
         // forgotten: the encoded %2F stayed encoded in the route value.
         [Test]
-        public async Task Screens_IdWithASlash_CanBeRenamedAndForgotten()
+        // REGRESSION: ids with "/", "%" or only dots were renamed/forgotten through a path segment,
+        // which ASP.NET or the browser normalised ("..") or decoded twice ("a%2Fb"): 404/405 forever.
+        [TestCase("Kitchen/Left")]
+        [TestCase("a%2Fb")]
+        [TestCase("..")]
+        [TestCase(".")]
+        [TestCase("50% off")]
+        public async Task Screens_IdWithOddCharacters_CanBeRenamedAndForgotten(string id)
         {
             var admin = CreateAdminClient();
             (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
             var screen = _factory.CreateClient();
-            (await screen.GetAsync("/api/Config?clientIdentifier=Kitchen%2FLeft")).EnsureSuccessStatusCode();
+            var query = Uri.EscapeDataString(id);
+            (await screen.GetAsync($"/api/Config?clientIdentifier={query}")).EnsureSuccessStatusCode();
 
-            var rename = await admin.PutAsJsonAsync("/api/Admin/Screens/Kitchen%2FLeft/Name", new { Name = "Kitchen" });
+            var rename = await admin.PutAsJsonAsync($"/api/Admin/Screens/Name?clientIdentifier={query}", new { Name = "Kitchen" });
             Assert.That(rename.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
-            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/Kitchen%2FLeft")).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That((await admin.DeleteAsync($"/api/Admin/Screens?clientIdentifier={query}")).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(JsonNode.Parse(await admin.GetStringAsync("/api/Admin/Screens"))!.AsArray(), Is.Empty);
         }
 
         [Test]
@@ -171,8 +180,8 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             rejected = JsonNode.Parse(await admin.GetStringAsync("/api/Admin/Screens/Rejected"))!.AsArray();
             Assert.That(rejected.Select(r => (string)r!["clientIdentifier"]!), Is.EqualTo(new[] { "hallway" }));
 
-            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/Rejected/hallway")).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
-            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/Rejected/hallway")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/Rejected?clientIdentifier=hallway")).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That((await admin.DeleteAsync("/api/Admin/Screens/Rejected?clientIdentifier=hallway")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(JsonNode.Parse(await admin.GetStringAsync("/api/Admin/Screens/Rejected"))!.AsArray(), Is.Empty);
         }
 

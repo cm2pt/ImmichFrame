@@ -1,5 +1,6 @@
 import type { ServerAccountSettings } from '$lib/immichFrameApi';
 import * as adminApi from '$lib/services/admin';
+import { isWebLink } from './admin-rules';
 
 export interface LibraryItem {
 	id: string;
@@ -150,25 +151,16 @@ export function peekLibrary(account: ServerAccountSettings): AccountLibrary | un
 /** A server address as typed ("immich.local:2283"), with http:// added when it has no scheme. */
 export function withScheme(address: string): string {
 	const trimmed = address.trim();
-	if (!trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return trimmed;
+	// "http//host" or "http:/host" is a typo of a scheme, not a host called "http": left as typed,
+	// so it's flagged instead of becoming http://http//host.
+	if (!trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || /^https?(:|\/)/i.test(trimmed))
+		return trimmed;
 	return `http://${trimmed}`;
 }
 
 /** Whether an address is a usable web address (http or https, with a host). */
 export function isWebAddress(address: string | null | undefined): boolean {
-	try {
-		// A one-off parse, not state.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const url = new URL(withScheme(address ?? ''));
-		// Checked by hand too: Chromium's parser accepts spaces in a host name.
-		return (
-			(url.protocol === 'http:' || url.protocol === 'https:') &&
-			/^(\[[0-9a-f:.]+\]|[a-z0-9_.-]+)$/i.test(url.hostname) &&
-			!/\s/.test(address ?? '')
-		);
-	} catch {
-		return false;
-	}
+	return isWebLink(withScheme(address ?? ''));
 }
 
 /** The address and key an account connects with, to tell whether a check still applies. */

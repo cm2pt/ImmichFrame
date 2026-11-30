@@ -1,3 +1,9 @@
+<script lang="ts" module>
+	// Outlives the page: Discard, Restore and reloads of the settings rebuild it, and a section
+	// someone opened shouldn't fold away under them.
+	const disclosure = $state({ advancedOpen: false });
+</script>
+
 <script lang="ts">
 	import Btn from './btn.svelte';
 	import Toggle from './toggle.svelte';
@@ -229,13 +235,12 @@
 		}
 	});
 
-	let advancedOpen = $state(false);
 	// Search can jump to a setting inside Advanced: open it first.
 	$effect(() => {
 		const reveal = (e: Event) => {
 			const title = (e as CustomEvent<string>).detail;
 			if (['Keep images on disk', 'Refresh albums and people', 'Webhook'].includes(title)) {
-				advancedOpen = true;
+				disclosure.advancedOpen = true;
 			}
 		};
 		window.addEventListener('if-reveal', reveal);
@@ -498,15 +503,15 @@
 
 	<PageCard
 		title="Advanced"
-		footer={advancedOpen
+		footer={disclosure.advancedOpen
 			? 'The webhook is called each time a screen shows a photo, for home automation.'
 			: undefined}
 	>
 		<button
 			type="button"
 			class="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
-			aria-expanded={advancedOpen}
-			onclick={() => (advancedOpen = !advancedOpen)}
+			aria-expanded={disclosure.advancedOpen}
+			onclick={() => (disclosure.advancedOpen = !disclosure.advancedOpen)}
 		>
 			<span>
 				<span class="block text-[0.9375rem] md:text-[0.875rem]">Cache, refresh and webhook</span>
@@ -514,11 +519,12 @@
 			<!-- Expands in place: a down chevron in the accent colour that turns over when open,
 			     not the gray › that means "opens another screen". -->
 			<span
-				class="text-primary transition-transform duration-200 {advancedOpen ? 'rotate-180' : ''}"
-				><Glyph name="chevronDown" size={16} stroke={2.2} /></span
+				class="text-primary transition-transform duration-200 {disclosure.advancedOpen
+					? 'rotate-180'
+					: ''}"><Glyph name="chevronDown" size={16} stroke={2.2} /></span
 			>
 		</button>
-		{#if advancedOpen}
+		{#if disclosure.advancedOpen}
 			<div class="border-sep border-t">
 				<SettingRow
 					title="Keep images on disk"

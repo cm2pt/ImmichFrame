@@ -114,9 +114,32 @@
 					: 'These screens ask for photos without the frame’s secret or with an old one.';
 		return `${why} Open the frame on ${one ? 'it' : 'them'} again with the current secret.`;
 	});
-	// A screen without a name is called by what it is ("Unnamed iPad"), never by its raw ID.
-	const screenName = (screen: ScreenDto) =>
-		screen.name?.trim() || `Unnamed ${describeDevice(screen.userAgent).label}`;
+	// A screen without a name is called by what it is ("Unnamed iPad"), never by its raw ID; a
+	// second unnamed iPad is "Unnamed iPad 2", numbered by when each was first seen, so the
+	// numbers don't move as screens come and go.
+	const unnamedNumbers = $derived.by(() => {
+		const numbers: Record<string, number> = {};
+		const counts: Record<string, number> = {};
+		const first = (s: ScreenDto | RejectedScreenDto) =>
+			('firstSeenUtc' in s ? s.firstSeenUtc : 'firstRejectedUtc' in s ? s.firstRejectedUtc : '') ??
+			'';
+		const all = [...(screens ?? []), ...rejected];
+		const unnamed = all
+			.filter((s, i) => all.findIndex((t) => t.clientIdentifier === s.clientIdentifier) === i)
+			.filter((s) => !s.name?.trim())
+			.sort((a, b) => first(a).localeCompare(first(b)));
+		for (const screen of unnamed) {
+			const kind = describeDevice(screen.userAgent).label;
+			counts[kind] = (counts[kind] ?? 0) + 1;
+			numbers[screen.clientIdentifier ?? ''] = counts[kind];
+		}
+		return numbers;
+	});
+	const screenName = (screen: ScreenDto) => {
+		if (screen.name?.trim()) return screen.name.trim();
+		const n = unnamedNumbers[screen.clientIdentifier ?? ''] ?? 1;
+		return `Unnamed ${describeDevice(screen.userAgent).label}${n > 1 ? ` ${n}` : ''}`;
+	};
 </script>
 
 {#if rejected.length}
@@ -239,9 +262,11 @@
 										? 'bg-[#30d158]'
 										: 'bg-[#ff9f0a]'}"
 								></span>
-								{device.label}&nbsp;·&ensp;{live
-									? 'Showing now'
-									: `Last seen ${relativeTime(seen, now)}`}
+								<span
+									>{device.label}&nbsp;·&ensp;<span class="whitespace-nowrap"
+										>{live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}</span
+									></span
+								>
 							</p>
 						{/if}
 					</div>

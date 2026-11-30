@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import * as locales from 'date-fns/locale';
+import { frameLocale } from '$lib/utils/frame-locale';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 // A fixed sample moment. Day 25 can't be a month, so 25/12 and 12/25 read as orders, not as
@@ -37,10 +38,10 @@ export function formatExample(
 	date: Date = SAMPLE_DATE
 ): string | null {
 	const locale = localized
-		? (locales[language as keyof typeof locales] as locales.Locale | undefined)
-		: undefined;
+		? frameLocale(typeof language === 'string' ? language : '')
+		: locales.enUS;
 	try {
-		return format(date, pattern, { locale: locale ?? locales.enUS });
+		return format(date, pattern, { locale });
 	} catch {
 		return null;
 	}

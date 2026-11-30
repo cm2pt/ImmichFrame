@@ -29,3 +29,29 @@ const languages = new Set(
 export function isLanguage(value: string): boolean {
 	return languages.has(value.replace('-', ''));
 }
+
+/**
+ * A web address the frame and the server both read the same way: http(s)://, a host made of
+ * letters, digits, "-" and "_" in dot-separated labels (or [IPv6]), an optional port, then any
+ * path without spaces or backslashes. Written out instead of left to a URL parser, because
+ * browsers tidy up what .NET refuses ("http:/x", "https:\\x", "http://imm%69ch").
+ */
+const webLink =
+	/^https?:\/\/([^\s\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:(\d{1,5}))?([/?#][^\s\\]*)?$/i;
+
+export function isWebLink(value: string): boolean {
+	const m = webLink.exec(value);
+	return !!m && (m[5] === undefined || Number(m[5]) <= 65535);
+}
+
+/**
+ * How two account names are compared (SettingsService.NameKey does the same): Unicode-normalised
+ * (NFKC), invisible characters such as zero-width spaces dropped, trimmed, case ignored.
+ */
+export function nameKey(name: string | null | undefined): string {
+	return (name ?? '')
+		.normalize('NFKC')
+		.replace(/\p{Cf}/gu, '')
+		.trim()
+		.toLowerCase();
+}

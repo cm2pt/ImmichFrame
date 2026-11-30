@@ -251,20 +251,22 @@ namespace ImmichFrame.WebApi.Controllers
             return await _screenRegistry.GetScreensAsync();
         }
 
-        [HttpPut("Screens/{clientIdentifier}/Name", Name = "RenameScreen")]
+        // Screen ids are chosen by the screen (?client=Kitchen/Left, "..", "50%"), so they travel in
+        // the query string: a path segment would be normalised ("..") or decoded twice ("%").
+        [HttpPut("Screens/Name", Name = "RenameScreen")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> RenameScreen(string clientIdentifier, [FromBody] ScreenRenameDto rename)
+        public async Task<IActionResult> RenameScreen([FromQuery] string clientIdentifier, [FromBody] ScreenRenameDto rename)
         {
-            return await _screenRegistry.RenameAsync(ScreenId(clientIdentifier), rename.Name) ? NoContent() : NotFound();
+            return await _screenRegistry.RenameAsync(clientIdentifier, rename.Name) ? NoContent() : NotFound();
         }
 
-        [HttpDelete("Screens/{clientIdentifier}", Name = "ForgetScreen")]
+        [HttpDelete("Screens", Name = "ForgetScreen")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> ForgetScreen(string clientIdentifier)
+        public async Task<IActionResult> ForgetScreen([FromQuery] string clientIdentifier)
         {
-            return await _screenRegistry.ForgetAsync(ScreenId(clientIdentifier)) ? NoContent() : NotFound();
+            return await _screenRegistry.ForgetAsync(clientIdentifier) ? NoContent() : NotFound();
         }
 
         /// <summary>Screens turned away in the past week for a wrong or missing frame secret, newest first.</summary>
@@ -274,12 +276,12 @@ namespace ImmichFrame.WebApi.Controllers
             return await _screenRegistry.GetRejectedAsync();
         }
 
-        [HttpDelete("Screens/Rejected/{clientIdentifier}", Name = "DismissRejectedScreen")]
+        [HttpDelete("Screens/Rejected", Name = "DismissRejectedScreen")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public IActionResult DismissRejectedScreen(string clientIdentifier)
+        public IActionResult DismissRejectedScreen([FromQuery] string clientIdentifier)
         {
-            return _screenRegistry.DismissRejected(ScreenId(clientIdentifier)) ? NoContent() : NotFound();
+            return _screenRegistry.DismissRejected(clientIdentifier) ? NoContent() : NotFound();
         }
 
         /// <summary>The current settings version and the kept previous ones, newest first.</summary>
@@ -381,13 +383,6 @@ namespace ImmichFrame.WebApi.Controllers
                     return $"{who}: {g.Key}";
                 })
                 .ToList();
-
-        /// <summary>
-        /// A screen's id from the address. Ids are chosen by the screen (?client=Kitchen/Left), and
-        /// ASP.NET leaves an encoded slash (%2F) encoded in route values, so it's decoded here.
-        /// </summary>
-        private static string ScreenId(string fromRoute) =>
-            fromRoute.Contains('%') ? Uri.UnescapeDataString(fromRoute) : fromRoute;
 
         internal static int ClampPreviewCount(int count) => Math.Clamp(count, 1, MaxPreviewCount);
 

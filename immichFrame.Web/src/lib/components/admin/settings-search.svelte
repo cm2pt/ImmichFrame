@@ -45,7 +45,13 @@
 	// Language names, in English and in the language itself ("German", "Deutsch"), so typing
 	// either finds Language.
 	const languageWords = (() => {
-		const codes = Object.keys(locales).filter((code) => /^[a-z]{2,3}$/.test(code));
+		// The same list as the Language pop-up: English, and regional ones ("pt-BR", "zh-TW").
+		const codes = [
+			'en',
+			...Object.keys(locales)
+				.filter((key) => /^[a-z]{2,3}([A-Z]{2})?$/.test(key))
+				.map((key) => key.replace(/^([a-z]{2,3})([A-Z]{2})$/, '$1-$2'))
+		];
 		const english = new Intl.DisplayNames(['en'], { type: 'language' });
 		const words = codes.flatMap((code) =>
 			[english, safeNames(code)].map((names) => {

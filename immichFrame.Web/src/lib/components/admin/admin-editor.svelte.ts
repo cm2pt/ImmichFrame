@@ -1,7 +1,7 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts, formatExample } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
-import { isColour, isLanguage } from './admin-rules';
+import { isColour, isLanguage, isWebLink, nameKey } from './admin-rules';
 import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
@@ -61,12 +61,12 @@ export class AdminEditor {
 			if (datesBackwards(a.imagesFromDate, a.imagesUntilDate))
 				out.push({ text: `${name}: the start date is after the end date.`, at: photos('Taken') });
 		});
-		const named = accounts.map((a) => a.name?.trim().toLowerCase()).filter((n): n is string => !!n);
+		const named = accounts.map((a) => nameKey(a.name)).filter((n) => !!n);
 		const twice = named.find((n, i) => named.indexOf(n) !== i);
 		if (twice) {
-			const shown = accounts.find((a) => a.name?.trim().toLowerCase() === twice);
+			const shown = accounts.find((a) => nameKey(a.name) === twice);
 			out.push({
-				text: `Two accounts are called ${shown?.name?.trim()}: give each its own name.`,
+				text: `Two accounts are called ${(shown?.name ?? '').replace(/\p{Cf}/gu, '').trim()}: give each its own name.`,
 				at: { page: 'access', title: 'Immich accounts' }
 			});
 		}
@@ -288,20 +288,7 @@ export function datesBackwards(
 }
 
 /** A full web address as typed, scheme included (nothing is added before checking). */
-export function isFullWebAddress(v: string): boolean {
-	if (v !== v.trim() || /\s/.test(v)) return false;
-	try {
-		// A one-off parse, not state.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const url = new URL(v);
-		return (
-			(url.protocol === 'http:' || url.protocol === 'https:') &&
-			/^[a-z0-9_.-]+$|^\[[0-9a-f:.]+\]$/i.test(url.hostname)
-		);
-	} catch {
-		return false;
-	}
-}
+export const isFullWebAddress = (v: string) => isWebLink(v);
 
 /** A calendar link: https, http, webcal or webcals, with a host. */
 export const isCalendarLink = (v: string) =>

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
 import { formatExample } from './format-presets';
+import { isWebLink, nameKey } from './admin-rules';
+import { withScheme } from './admin-library.svelte';
 
 describe('generalProblems', () => {
 	it('accepts the usual settings', () => {
@@ -80,5 +82,55 @@ describe('date patterns', () => {
 		['Hello', false]
 	])('%s → %s', (pattern, readable) => {
 		expect(formatExample(pattern, 'en', false) !== null).toBe(readable);
+	});
+});
+
+describe('web addresses', () => {
+	// The same table as the server's IsWebLink tests: page and server must agree.
+	// REGRESSION: the page's URL parser tidied up "http:/x" and "https:\\x" that the server refused.
+	it.each([
+		['http://immich:2283', true],
+		['https://immich.laginha.pt', true],
+		['http://192.168.1.162:2283/', true],
+		['http://[::1]:2283', true],
+		['https://example.com/hook?x=1#y', true],
+		['http://immich_server:2283', true],
+		['https://user:pw@example.com/a', true],
+		['http//192.168.1.10:2283', false],
+		['http:/x', false],
+		['http:x', false],
+		['https:\\\\x\\y', false],
+		['http://./', false],
+		['http://imm%69ch/', false],
+		['http://:80/hook', false],
+		['ftp://x', false],
+		['http://x:99999', false],
+		['http://ex ample.com', false],
+		['http://a..b', false],
+		[' http://x', false],
+		['http://x/a b', false]
+	])('%s → %s', (address, ok) => {
+		expect(isWebLink(address)).toBe(ok);
+	});
+	it('leaves a mistyped scheme alone instead of adding http:// in front', () => {
+		expect(withScheme('http//192.168.1.10:2283')).toBe('http//192.168.1.10:2283');
+		expect(withScheme('http:/example.com/hook')).toBe('http:/example.com/hook');
+		expect(withScheme('immich:2283')).toBe('http://immich:2283');
+		expect(withScheme('httpbin.org')).toBe('http://httpbin.org');
+	});
+});
+
+describe('account names', () => {
+	// The same table as the server's NameKey tests.
+	// REGRESSION: the server saw "Fam\u200bily" and "Family" as one name, the page as two.
+	it.each([
+		['Family', 'family', true],
+		['Fam\u200bily', 'Family', true],
+		['\uff26\uff21\uff2d\uff29\uff2c\uff39', 'family', true],
+		[' Family ', 'Family', true],
+		['Family', 'Grandma', false],
+		['Av\u00f3', 'Avo', false]
+	])('%s vs %s → same: %s', (a, b, same) => {
+		expect(nameKey(a) === nameKey(b)).toBe(same);
 	});
 });

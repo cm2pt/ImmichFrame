@@ -189,13 +189,22 @@
 		colors.find((c) => c.value === current.toLowerCase())?.name ?? 'Custom';
 	const usesBox = $derived(get('style') === 'solid' || get('style') === 'transition');
 
-	// Languages: plain codes that both date-fns and .NET understand.
+	// Languages: the codes date-fns has a locale for, written as .NET reads them ("pt", "pt-BR").
+	// date-fns has no plain "en" (only enUS, enGB…), so English is added by hand.
 	const names = new Intl.DisplayNames(['en'], { type: 'language' });
 	const extraLanguageNames: Record<string, string> = { se: 'Northern Sami' };
 	const languageOptions = $derived.by(() => {
-		const codes = Object.keys(locales).filter((code) => /^[a-z]{2,3}$/.test(code));
+		const codes = [
+			'en',
+			...Object.keys(locales)
+				.filter((key) => /^[a-z]{2,3}([A-Z]{2})?$/.test(key) && key !== 'enUS')
+				.map((key) => key.replace(/^([a-z]{2,3})([A-Z]{2})$/, '$1-$2'))
+		];
+		// The saved value as it's written ("ptBR" from an older file stays "ptBR").
 		const current = get('language') ?? 'en';
-		if (!codes.includes(current)) codes.push(current);
+		const same = codes.findIndex((code) => code.replace('-', '') === current.replace('-', ''));
+		if (same < 0) codes.push(current);
+		else codes[same] = current;
 		return codes
 			.map((code) => {
 				let label = code;

@@ -5,6 +5,7 @@
 	import InlineConfirm from './inline-confirm.svelte';
 	import Monogram from './monogram.svelte';
 	import { isWebAddress, monogramOf, withScheme } from './admin-library.svelte';
+	import { nameKey } from './admin-rules';
 	import PageCard from './page-card.svelte';
 	import SettingRow from './setting-row.svelte';
 	import Toggle from './toggle.svelte';
@@ -44,8 +45,7 @@
 		otherNames = []
 	}: Props = $props();
 	let nameTaken = $derived(
-		!!account.name?.trim() &&
-			otherNames.some((n) => n.trim().toLowerCase() === account.name!.trim().toLowerCase())
+		!!nameKey(account.name) && otherNames.some((n) => nameKey(n) === nameKey(account.name))
 	);
 	// A new account's sheet starts in the address field, ready to type, as iOS does.
 	$effect(() => {

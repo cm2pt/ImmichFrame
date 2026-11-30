@@ -316,11 +316,7 @@ public class SettingsService : ISettingsProvider
     /// </summary>
     internal static void CheckAdminInput(ServerSettings raw)
     {
-        static bool IsWebAddress(string? value) =>
-            Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-            && !string.IsNullOrEmpty(uri.Host)
-            && !value!.Any(char.IsWhiteSpace);
+        static bool IsWebAddress(string? value) => IsWebLink(value);
 
         var accounts = raw.AccountsImpl?.ToList() ?? [];
         for (var i = 0; i < accounts.Count; i++)
@@ -340,12 +336,14 @@ public class SettingsService : ISettingsProvider
         }
 
         var names = accounts
-            .Select(a => a.Name?.Trim())
-            .Where(n => !string.IsNullOrEmpty(n))
-            .GroupBy(n => n!, StringComparer.CurrentCultureIgnoreCase)
+            .Where(a => NameKey(a.Name).Length > 0)
+            .GroupBy(a => NameKey(a.Name), StringComparer.Ordinal)
             .FirstOrDefault(g => g.Count() > 1);
         if (names != null)
-            throw new SettingsNotValidException($"Two accounts are called {names.Key}: give each its own name.");
+        {
+            var shown = new string(names.First().Name!.Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray()).Trim();
+            throw new SettingsNotValidException($"Two accounts are called {shown}: give each its own name.");
+        }
 
         var general = raw.GeneralSettingsImpl;
         if (general == null) return;
@@ -436,6 +434,33 @@ public class SettingsService : ISettingsProvider
     // frame's date formatting (date-fns) has.
     private static readonly HashSet<string> ColourNames = new("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent".Split(' '), StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Languages = new("af ar arDZ arEG arMA arSA arTN az be beTarask bg bn bs ca ckb cs cy da de deAT el en enAU enCA enGB enIE enIN enNZ enUS enZA eo es et eu faIR fi fr frCA frCH fy gd gl gu he hi hr ht hu hy id is it itCH ja jaHira ka kk km kn ko lb lt lv mk mn ms mt nb nl nlBE nn oc pl pt ptBR ro ru se sk sl sq sr srLatn sv ta te th tr ug uk uz uzCyrl vi zhCN zhHK zhTW".Split(' '), StringComparer.Ordinal);
+
+    private static readonly System.Text.RegularExpressions.Regex WebLink = new(
+        @"^https?://([^\s\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:([0-9]{1,5}))?([/?#][^\s\\]*)?\z",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A web address the frame and the page both read the same way (admin-rules.ts isWebLink):
+    /// http(s)://, a host of letters, digits, "-" and "_" in dot-separated labels (or [IPv6]),
+    /// an optional port, then a path without spaces or backslashes.
+    /// </summary>
+    internal static bool IsWebLink(string? value)
+    {
+        if (value is null) return false;
+        var m = WebLink.Match(value);
+        return m.Success
+            && (!m.Groups[5].Success || int.Parse(m.Groups[5].Value) <= 65535)
+            && Uri.TryCreate(value, UriKind.Absolute, out _);
+    }
+
+    /// <summary>
+    /// How two account names are compared (admin-rules.ts nameKey does the same): NFKC,
+    /// invisible (format) characters dropped, trimmed, case ignored.
+    /// </summary>
+    internal static string NameKey(string? name) =>
+        new string((name ?? "").Normalize(System.Text.NormalizationForm.FormKC)
+            .Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray())
+            .Trim().ToLowerInvariant();
 
     /// <summary>A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a CSS colour name.</summary>
     internal static bool IsColour(string value)

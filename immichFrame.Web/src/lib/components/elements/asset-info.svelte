@@ -2,7 +2,7 @@
 	import { safeFormat } from '$lib/utils/safe-format';
 	import { type AlbumResponseDto, type AssetResponseDto } from '$lib/immichFrameApi';
 	import { differenceInYears, parseISO } from 'date-fns';
-	import * as locale from 'date-fns/locale';
+	import { frameLocale } from '$lib/utils/frame-locale';
 	import { configStore } from '$lib/stores/config.store';
 	import Icon from './icon.svelte';
 	import { mdiCalendar, mdiMapMarker, mdiAccount, mdiText, mdiImageAlbum, mdiTag } from '@mdi/js';
@@ -52,8 +52,7 @@
 	let time = $derived(assetDate ? new Date(assetDate) : null);
 	const selectedLocale = $configStore.language;
 
-	const localeToUse =
-		(selectedLocale && locale[selectedLocale as keyof typeof locale]) || locale.enUS;
+	const localeToUse = frameLocale(selectedLocale);
 	let formattedDate = $derived(
 		time
 			? safeFormat(time, $configStore.photoDateFormat, 'dd.MM.yyyy', { locale: localeToUse })

@@ -411,6 +411,40 @@ namespace ImmichFrame.WebApi.Tests.Services
         public void IsDateFnsPattern_MatchesWhatDateFnsReads(string pattern, bool expected) =>
             Assert.That(SettingsService.IsDateFnsPattern(pattern), Is.EqualTo(expected));
 
+        // The same table as the page's nameKey tests.
+        [TestCase("Family", "family", true)]
+        [TestCase("Fam\u200bily", "Family", true)]
+        [TestCase("\uff26\uff21\uff2d\uff29\uff2c\uff39", "family", true)]
+        [TestCase(" Family ", "Family", true)]
+        [TestCase("Family", "Grandma", false)]
+        [TestCase("Av\u00f3", "Avo", false)]
+        public void NameKey_MatchesThePage(string a, string b, bool same) =>
+            Assert.That(SettingsService.NameKey(a) == SettingsService.NameKey(b), Is.EqualTo(same));
+
+        // The same table as the page's isWebLink tests: page and server must agree.
+        [TestCase("http://immich:2283", true)]
+        [TestCase("https://immich.laginha.pt", true)]
+        [TestCase("http://192.168.1.162:2283/", true)]
+        [TestCase("http://[::1]:2283", true)]
+        [TestCase("https://example.com/hook?x=1#y", true)]
+        [TestCase("http://immich_server:2283", true)]
+        [TestCase("https://user:pw@example.com/a", true)]
+        [TestCase("http//192.168.1.10:2283", false)]
+        [TestCase("http:/x", false)]
+        [TestCase("http:x", false)]
+        [TestCase("https:\\\\x\\y", false)]
+        [TestCase("http://./", false)]
+        [TestCase("http://imm%69ch/", false)]
+        [TestCase("http://:80/hook", false)]
+        [TestCase("ftp://x", false)]
+        [TestCase("http://x:99999", false)]
+        [TestCase("http://ex ample.com", false)]
+        [TestCase("http://a..b", false)]
+        [TestCase(" http://x", false)]
+        [TestCase("http://x/a b", false)]
+        public void IsWebLink_MatchesThePage(string address, bool expected) =>
+            Assert.That(SettingsService.IsWebLink(address), Is.EqualTo(expected));
+
         // REGRESSION: the server accepted "bogus" as a colour and "xx" as a language, which the
         // page then refused, blocking every save.
         [TestCase("#f5deb3", true)]

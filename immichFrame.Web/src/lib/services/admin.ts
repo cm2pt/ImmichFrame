@@ -55,11 +55,11 @@ export function getScreens() {
 }
 
 export function renameScreen(clientIdentifier: string, name: string | null) {
-	return api.renameScreen(clientIdentifier, { name }, authOpts());
+	return api.renameScreen({ name }, { clientIdentifier }, authOpts());
 }
 
 export function forgetScreen(clientIdentifier: string) {
-	return api.forgetScreen(clientIdentifier, authOpts());
+	return api.forgetScreen({ clientIdentifier }, authOpts());
 }
 
 export function getRejectedScreens() {
@@ -67,7 +67,7 @@ export function getRejectedScreens() {
 }
 
 export function dismissRejectedScreen(clientIdentifier: string) {
-	return api.dismissRejectedScreen(clientIdentifier, authOpts());
+	return api.dismissRejectedScreen({ clientIdentifier }, authOpts());
 }
 
 export function getSettingsHistory() {

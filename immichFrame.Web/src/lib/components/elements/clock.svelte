@@ -2,7 +2,7 @@
 	import { safeFormat } from '$lib/utils/safe-format';
 	import * as api from '$lib/index';
 	import { onMount } from 'svelte';
-	import * as locale from 'date-fns/locale';
+	import { frameLocale } from '$lib/utils/frame-locale';
 	import { configStore } from '$lib/stores/config.store';
 	import { clientIdentifierStore } from '$lib/stores/persist.store';
 
@@ -10,9 +10,7 @@
 
 	let weather = $state<api.IWeather | null>(null);
 
-	const localeToUse = $derived(
-		() => locale[$configStore.language as keyof typeof locale] ?? locale.enUS
-	);
+	const localeToUse = $derived(() => frameLocale($configStore.language));
 
 	let now = $state(new Date());
 

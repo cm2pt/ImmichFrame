@@ -173,7 +173,7 @@ namespace ImmichFrame.WebApi.Controllers
             randomAsset.ThumbhashImage.Read(byteArray, 0, byteArray.Length);
             string thumbHashBase64 = Convert.ToBase64String(byteArray);
 
-            CultureInfo cultureInfo = new CultureInfo(_settings.Language);
+            CultureInfo cultureInfo = new CultureInfo(ImmichFrame.Core.Helpers.LanguageCodes.ForDotNet(_settings.Language));
             string photoDateFormat = _settings.PhotoDateFormat!.Replace("''", "\\'");
             string photoDate = randomAsset.LocalDateTime.ToString(photoDateFormat, cultureInfo) ?? string.Empty;
 

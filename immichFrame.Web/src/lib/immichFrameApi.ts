@@ -544,7 +544,9 @@ export function getScreens(opts?: Oazapfts.RequestOpts) {
         ...opts
     });
 }
-export function renameScreen(clientIdentifier: string, screenRenameDto?: ScreenRenameDto, opts?: Oazapfts.RequestOpts) {
+export function forgetScreen({ clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.fetchJson<{
         status: 204;
     } | {
@@ -553,25 +555,31 @@ export function renameScreen(clientIdentifier: string, screenRenameDto?: ScreenR
     } | {
         status: 404;
         data: ProblemDetails;
-    }>(`/api/Admin/Screens/${encodeURIComponent(clientIdentifier)}/Name`, oazapfts.json({
+    }>(`/api/Admin/Screens${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    });
+}
+export function renameScreen(screenRenameDto?: ScreenRenameDto, { clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 204;
+    } | {
+        status: 401;
+        data: string;
+    } | {
+        status: 404;
+        data: ProblemDetails;
+    }>(`/api/Admin/Screens/Name${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, oazapfts.json({
         ...opts,
         method: "PUT",
         body: screenRenameDto
     }));
-}
-export function forgetScreen(clientIdentifier: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.fetchJson<{
-        status: 204;
-    } | {
-        status: 401;
-        data: string;
-    } | {
-        status: 404;
-        data: ProblemDetails;
-    }>(`/api/Admin/Screens/${encodeURIComponent(clientIdentifier)}`, {
-        ...opts,
-        method: "DELETE"
-    });
 }
 export function getRejectedScreens(opts?: Oazapfts.RequestOpts) {
     return oazapfts.fetchJson<{
@@ -584,7 +592,9 @@ export function getRejectedScreens(opts?: Oazapfts.RequestOpts) {
         ...opts
     });
 }
-export function dismissRejectedScreen(clientIdentifier: string, opts?: Oazapfts.RequestOpts) {
+export function dismissRejectedScreen({ clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.fetchJson<{
         status: 204;
     } | {
@@ -593,7 +603,9 @@ export function dismissRejectedScreen(clientIdentifier: string, opts?: Oazapfts.
     } | {
         status: 404;
         data: ProblemDetails;
-    }>(`/api/Admin/Screens/Rejected/${encodeURIComponent(clientIdentifier)}`, {
+    }>(`/api/Admin/Screens/Rejected${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, {
         ...opts,
         method: "DELETE"
     });

@@ -23,17 +23,18 @@
 	}
 </script>
 
-<!-- A read-only value: label, the value in secondary text, then text buttons. Never a fake input. -->
+<!-- A read-only value: label, the value in secondary text, then text buttons. Never a fake input.
+     Shown values wrap rather than cut off: they're what someone types on a TV. -->
 <div
 	class="border-sep flex min-h-11 items-center gap-4 border-t py-1.5 first:border-t-0"
 	data-setting={title}
 >
 	<span class="shrink-0 text-[0.9375rem] md:text-[0.875rem]">{title}</span>
 	<span
-		class="text-label-2 min-w-0 flex-1 truncate text-right text-[0.9375rem] select-all md:text-[0.875rem] {secret &&
+		class="text-label-2 min-w-0 flex-1 text-right text-[0.9375rem] select-all md:text-[0.875rem] {secret &&
 		!revealed
-			? 'tracking-[0.15em]'
-			: ''}">{secret && !revealed ? '••••••••••••' : value}</span
+			? 'truncate tracking-[0.15em]'
+			: 'break-all'}">{secret && !revealed ? '••••••••••••' : value}</span
 	>
 	{#if secret}
 		<button

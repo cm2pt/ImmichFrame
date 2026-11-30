@@ -31,7 +31,7 @@ public class OpenWeatherMapService : IWeatherService
         {
             ApiKey = _settings.WeatherApiKey,
             UnitSystem = _settings.UnitSystem,
-            Language = _settings.Language,
+            Language = ImmichFrame.Core.Helpers.LanguageCodes.ForOpenWeatherMap(_settings.Language),
         };
 
         try

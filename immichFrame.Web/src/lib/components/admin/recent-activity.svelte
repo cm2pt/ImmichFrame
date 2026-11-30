@@ -55,6 +55,9 @@
 		savedAtUtc: string;
 		lines: string[];
 		saves: number;
+		/** The newest save this row stands for, when it's newer than the row's own (saves that
+		 * changed nothing in the end count with it). */
+		latestUtc?: string;
 	}
 	const arrow = /^(.*): (.*) → (.*)$/;
 	let rows: Row[] = $derived.by(() => {
@@ -95,14 +98,17 @@
 		// newest save with nothing you'd see.
 		const shown: typeof out = [];
 		let carried = 0;
+		let latestUtc: string | undefined;
 		for (const row of out) {
 			const empty = shown.length === 0 && row.lines.length === 1 && row.lines[0] === noChange;
 			if ((row.key !== undefined && row.from === row.to) || (empty && out.length > 1)) {
 				carried += row.saves;
+				latestUtc ??= row.savedAtUtc;
 				continue;
 			}
-			shown.push({ ...row, saves: row.saves + carried });
+			shown.push({ ...row, saves: row.saves + carried, latestUtc });
 			carried = 0;
+			latestUtc = undefined;
 		}
 		return shown;
 	});
@@ -186,7 +192,9 @@
 								and {row.lines.length - 3} more
 							</p>{/if}
 						<p class="text-label-2 mt-0.5 text-[0.8125rem] md:text-[0.75rem]">
-							{when}{row.saves > 1 ? ` · saved ${row.saves} times` : ''}
+							{when}{row.saves > 1 ? ` · saved ${row.saves} times` : ''}{row.latestUtc
+								? `, last ${inSentence(savedAt(new Date(row.latestUtc).getTime()))}`
+								: ''}
 						</p>
 					</div>
 					{#if index === 0}
