@@ -7,7 +7,7 @@
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
 	import { isCalendarLink, isFullWebAddress, isLatLong } from './admin-editor.svelte';
-	import { isColour } from './admin-rules';
+	import { isColour, isLanguage, isTextSize } from './admin-rules';
 	import { radioGroup } from './radio-group';
 	import { generalField } from './admin-fields';
 	import PageCard from './page-card.svelte';
@@ -200,6 +200,12 @@
 			.map((code) => ({ value: code, label: languageName(code) }))
 			.sort((a, b) => a.label.localeCompare(b.label));
 	});
+
+	// The default swatch is stored as "not set", as Text size does: picking it after another
+	// colour leaves nothing to save, and the frame follows its own default.
+	const defaultTextColor = '#f5deb3';
+	const defaultBoxColor = '#000000';
+	const isDefault = (v: string, d: string) => v.toLowerCase() === d;
 
 	// The frame reads 0 days ahead as 1 (today): show what it does.
 	const daysAhead = $derived(Math.max(1, get('calendarDaysAhead') ?? 1));
@@ -470,8 +476,8 @@
 					{@render swatches(
 						'Text color',
 						textColors,
-						general.primaryColor || '#f5deb3',
-						(v) => (general.primaryColor = v)
+						general.primaryColor || defaultTextColor,
+						(v) => (general.primaryColor = isDefault(v, defaultTextColor) ? null : v)
 					)}
 				{/snippet}
 			</SettingRow>
@@ -492,8 +498,8 @@
 						{@render swatches(
 							'Box color',
 							boxColors,
-							general.secondaryColor || '#000000',
-							(v) => (general.secondaryColor = v),
+							general.secondaryColor || defaultBoxColor,
+							(v) => (general.secondaryColor = isDefault(v, defaultBoxColor) ? null : v),
 							!usesBox
 						)}
 					{/snippet}
@@ -521,6 +527,11 @@
 					{/if}
 				{/snippet}
 			</SettingRow>
+			{#if general.baseFontSize && !isTextSize(general.baseFontSize)}
+				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+					“{general.baseFontSize}” isn’t a size the frame can use. Pick one of the sizes.
+				</p>
+			{/if}
 			<SettingRow title="Language" description="For dates, the clock and the weather">
 				{#snippet control()}
 					<PopupSelect
@@ -531,6 +542,11 @@
 					/>
 				{/snippet}
 			</SettingRow>
+			{#if general.language && !isLanguage(general.language)}
+				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+					“{general.language}” isn’t a language the frame has. Pick one from the list.
+				</p>
+			{/if}
 		</PageCard>
 	{:else}
 		<PageCard title="Slideshow">
@@ -786,7 +802,7 @@
 					title="Icon address"
 					value={general.weatherIconUrl}
 					oninput={(v) => (general.weatherIconUrl = v)}
-					invalid={!isFullWebAddress(general.weatherIconUrl.replace('{IconId}', 'x'))}
+					invalid={!isFullWebAddress(general.weatherIconUrl.replaceAll('{IconId}', 'x'))}
 				/>
 				<button
 					type="button"

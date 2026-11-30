@@ -22,6 +22,8 @@
 	}: Props = $props();
 
 	let cancelButton: HTMLElement | null = $state(null);
+	// VoiceOver reads the warning with the alert, not just its title and Cancel.
+	const messageId = `confirm-${Math.random().toString(36).slice(2)}`;
 
 	onMount(() => {
 		// Focus the safe choice, like a system alert.
@@ -39,6 +41,7 @@
 	role="alertdialog"
 	aria-modal="false"
 	aria-label={confirmLabel}
+	aria-describedby={messageId}
 	tabindex="-1"
 	onkeydown={(e) => {
 		if (e.key === 'Escape') {
@@ -47,7 +50,7 @@
 		}
 	}}
 >
-	<p class="text-[0.875rem] leading-snug">{message}</p>
+	<p id={messageId} class="text-[0.875rem] leading-snug">{message}</p>
 	<div class="mt-3 flex justify-end gap-2">
 		<span bind:this={cancelButton}>
 			<Btn size="small" variant="outline" color="secondary" onclick={oncancel}>Cancel</Btn>

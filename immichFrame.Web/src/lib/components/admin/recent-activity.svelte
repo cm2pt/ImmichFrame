@@ -132,6 +132,13 @@
 		}
 	}
 
+	// ", last today at 5:24 AM" when a row's newest save was at another time than its own.
+	function latestNote(row: Row, when: string) {
+		if (!row.latestUtc) return '';
+		const latest = savedAt(new Date(row.latestUtc).getTime());
+		return latest === when ? '' : `, last ${inSentence(latest)}`;
+	}
+
 	// "Today, 5:20 AM" in a sentence: "today at 5:20 AM".
 	const inSentence = (when: string) =>
 		when
@@ -192,9 +199,7 @@
 								and {row.lines.length - 3} more
 							</p>{/if}
 						<p class="text-label-2 mt-0.5 text-[0.8125rem] md:text-[0.75rem]">
-							{when}{row.saves > 1 ? ` · saved ${row.saves} times` : ''}{row.latestUtc
-								? `, last ${inSentence(savedAt(new Date(row.latestUtc).getTime()))}`
-								: ''}
+							{when}{row.saves > 1 ? ` · saved ${row.saves} times` : ''}{latestNote(row, when)}
 						</p>
 					</div>
 					{#if index === 0}

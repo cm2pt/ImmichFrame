@@ -370,16 +370,15 @@ public class SettingsService : ISettingsProvider
         OneOf(general.SlideshowOrder, "The order", SlideshowOrders.Random, SlideshowOrders.Shuffle,
             SlideshowOrders.OldestFirst, SlideshowOrders.NewestFirst);
         if (general.UnitSystem != null) OneOf(general.UnitSystem, "The units", "metric", "imperial");
-        if (!string.IsNullOrWhiteSpace(general.BaseFontSize)
-            && !System.Text.RegularExpressions.Regex.IsMatch(general.BaseFontSize, @"^\d+(\.\d+)?(px|rem|em|%)$"))
+        if (!string.IsNullOrWhiteSpace(general.BaseFontSize) && !IsTextSize(general.BaseFontSize))
             throw new SettingsNotValidException("The text size must be a CSS size, like 17px.");
-        if (!Languages.Contains((general.Language ?? "").Replace("-", "")))
+        if (!IsLanguage(general.Language ?? ""))
             throw new SettingsNotValidException("The language isn’t one the frame can show.");
         if (!string.IsNullOrWhiteSpace(general.WeatherIconUrl) && !IsWebAddress(general.WeatherIconUrl.Replace("{IconId}", "x")))
             throw new SettingsNotValidException("The weather icon address must be a web address.");
         foreach (var calendar in general.Webcalendars ?? [])
         {
-            var asHttp = System.Text.RegularExpressions.Regex.Replace(calendar ?? "", "^webcals?://", "https://", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var asHttp = System.Text.RegularExpressions.Regex.Replace(calendar ?? "", "^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?://", "https://");
             if (!IsWebAddress(asHttp))
                 throw new SettingsNotValidException($"The calendar \"{calendar}\" isn't a link (https:// or webcal://).");
         }
@@ -415,9 +414,9 @@ public class SettingsService : ISettingsProvider
         // valid patterns; then the format tokens, where an unquoted letter must be one of its
         // formatters and D, DD, YY and YYYY throw without extra options.
         const string formatters = "GyYRuQqMLwIdDEeciabBhHKkmsSXxOztT";
-        var longTokens = System.Text.RegularExpressions.Regex.Matches(pattern, @"P+p+|P+|p+|''|'(''|[^'])+('|$)|.", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var longTokens = System.Text.RegularExpressions.Regex.Matches(pattern, @"P+p+|P+|p+|''|'(''|[^'])+('|\z)|.", System.Text.RegularExpressions.RegexOptions.Singleline);
         var rest = string.Concat(longTokens.Select(m => m.Value[0] is 'P' or 'p' ? "" : m.Value));
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(rest, @"[yYQqMLwIdDecihHKkms]o|(\w)\1*|''|'(''|[^'])+('|$)|.", System.Text.RegularExpressions.RegexOptions.Singleline))
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(rest, @"[yYQqMLwIdDecihHKkms]o|([A-Za-z0-9_])\1*|''|'(''|[^'])+('|\z)|.", System.Text.RegularExpressions.RegexOptions.Singleline))
         {
             var token = m.Value;
             var first = token[0];
@@ -438,8 +437,8 @@ public class SettingsService : ISettingsProvider
     private static readonly HashSet<string> Languages = new("af ar arDZ arEG arMA arSA arTN az be beTarask bg bn bs ca ckb cs cy da de deAT el en enAU enCA enGB enIE enIN enNZ enUS enZA eo es et eu faIR fi fr frCA frCH fy gd gl gu he hi hr ht hu hy id is it itCH ja jaHira ka kk km kn ko lb lt lv mk mn ms mt nb nl nlBE nn oc pl pt ptBR ro ru se sk sl sq sr srLatn sv ta te th tr ug uk uz uzCyrl vi zhCN zhHK zhTW".Split(' '), StringComparer.Ordinal);
 
     private static readonly System.Text.RegularExpressions.Regex WebLink = new(
-        @"^https?://([^\s\u0085\uFEFF\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:([0-9]{1,5}))?([/?#][^\s\u0085\uFEFF\\]*)?\z",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        @"^[Hh][Tt][Tt][Pp][Ss]?://([^\s\u0085\uFEFF\\/?#@]+@)?([A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*|\[[0-9A-Fa-f:.]+\])(:([0-9]{1,5}))?([/?#][^\s\u0085\uFEFF\\]*)?\z",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A web address the frame and the page both read the same way (admin-rules.ts isWebLink):
@@ -464,25 +463,38 @@ public class SettingsService : ISettingsProvider
             .Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray())
             .Trim().ToLowerInvariant();
 
+    // The shared rules below are written with ASCII classes and \z on purpose: .NET's \d and \w
+    // match any script's digits and letters, $ matches before a final newline, and a
+    // case-insensitive [a-z] matches the Kelvin sign. The page's JavaScript does none of that.
+
+    /// <summary>A CSS size the frame can use: "17px", "1.2rem", "110%".</summary>
+    internal static bool IsTextSize(string value) =>
+        System.Text.RegularExpressions.Regex.IsMatch(value, @"^[0-9]+(\.[0-9]+)?(px|rem|em|%)\z");
+
+    /// <summary>A language the frame has a locale for: "pt", "ptBR" or "pt-BR" (one hyphen, after the language).</summary>
+    internal static bool IsLanguage(string value) =>
+        Languages.Contains(value)
+        || (System.Text.RegularExpressions.Regex.IsMatch(value, @"^[a-z]{2,3}-[A-Za-z]+\z") && Languages.Contains(value.Replace("-", "")));
+
     /// <summary>A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a CSS colour name.</summary>
     internal static bool IsColour(string value)
     {
-        var v = value.Trim();
-        return System.Text.RegularExpressions.Regex.IsMatch(v, @"^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
-               || System.Text.RegularExpressions.Regex.IsMatch(v, @"^(rgb|rgba|hsl|hsla)\([^)]*\)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-               || ColourNames.Contains(v);
+        var v = value;
+        return System.Text.RegularExpressions.Regex.IsMatch(v, @"^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\z")
+               || System.Text.RegularExpressions.Regex.IsMatch(v, @"^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\([^)]*\)\z")
+               || (System.Text.RegularExpressions.Regex.IsMatch(v, @"^[A-Za-z]+\z") && ColourNames.Contains(v));
     }
 
     /// <summary>"38.72,-9.14" or "38.72, -9.14": two numbers, within the ranges a place can have.</summary>
     internal static bool IsLatLong(string value)
     {
-        var parts = value.Split(',');
+        var parts = value.Split(',').Select(p => p.Trim(' ', '\t')).ToArray();
         // The same format the page accepts (no exponents, no thousands separators).
-        if (parts.Length != 2 || parts.Any(p => !System.Text.RegularExpressions.Regex.IsMatch(p.Trim(), @"^[+-]?\d+(\.\d+)?$")))
+        if (parts.Length != 2 || parts.Any(p => !System.Text.RegularExpressions.Regex.IsMatch(p, @"^[+-]?[0-9]+(\.[0-9]+)?\z")))
             return false;
         return parts.Length == 2
-               && double.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat)
-               && double.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lon)
+               && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat)
+               && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lon)
                && lat is >= -90 and <= 90 && lon is >= -180 and <= 180;
     }
 

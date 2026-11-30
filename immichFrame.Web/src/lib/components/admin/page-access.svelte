@@ -257,6 +257,7 @@
 			{@const status = stillCurrent(statuses[index], account)}
 			<button
 				id={`account-row-${index}`}
+				data-setting={`account-row-${index}`}
 				type="button"
 				class="border-sep flex min-h-14 w-full items-center gap-3 border-t py-2 text-left first:border-t-0 focus-visible:outline-2 focus-visible:outline-primary"
 				onclick={() => (openAccount = index)}
@@ -583,7 +584,7 @@
 						class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
 						aria-live="polite"
 					>
-						The webhook is a web address, like https://example.com/hook.
+						The webhook must be a web address, like https://example.com/hook.
 					</p>
 				{/if}
 			</div>

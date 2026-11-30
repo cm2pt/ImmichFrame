@@ -10,12 +10,11 @@ const colourNames = new Set(
 );
 
 /** A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a CSS colour name. */
-export function isColour(value: string): boolean {
-	const v = value.trim();
+export function isColour(v: string): boolean {
 	return (
-		/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ||
-		/^(rgb|rgba|hsl|hsla)\([^)]*\)$/i.test(v) ||
-		colourNames.has(v.toLowerCase())
+		/^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v) ||
+		/^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\([^)]*\)$/.test(v) ||
+		(/^[A-Za-z]+$/.test(v) && colourNames.has(v.toLowerCase()))
 	);
 }
 
@@ -25,10 +24,16 @@ const languages = new Set(
 	)
 );
 
-/** A language the frame has a locale for ("pt", "pt-BR" or "ptBR", "en"). */
+/** A language the frame has a locale for: "pt", "ptBR" or "pt-BR" (one hyphen, after the language). */
 export function isLanguage(value: string): boolean {
-	return languages.has(value.replace('-', ''));
+	return (
+		languages.has(value) ||
+		(/^[a-z]{2,3}-[A-Za-z]+$/.test(value) && languages.has(value.replace('-', '')))
+	);
 }
+
+/** A CSS size the frame can use: "17px", "1.2rem", "110%". */
+export const isTextSize = (value: string) => /^[0-9]+(\.[0-9]+)?(px|rem|em|%)$/.test(value);
 
 /**
  * A web address the frame and the server both read the same way: http(s)://, a host made of
@@ -37,7 +42,7 @@ export function isLanguage(value: string): boolean {
  * browsers tidy up what .NET refuses ("http:/x", "https:\\x", "http://imm%69ch").
  */
 const webLink =
-	/^https?:\/\/([^\s\u0085\uFEFF\\/?#@]+@)?([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])(:(\d{1,5}))?([/?#][^\s\u0085\uFEFF\\]*)?$/i;
+	/^[Hh][Tt][Tt][Pp][Ss]?:\/\/([^\s\u0085\uFEFF\\/?#@]+@)?([A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*|\[[0-9A-Fa-f:.]+\])(:([0-9]{1,5}))?([/?#][^\s\u0085\uFEFF\\]*)?$/;
 
 export function isWebLink(value: string): boolean {
 	const m = webLink.exec(value);

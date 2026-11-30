@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
 import { formatExample } from './format-presets';
-import { initialsOf, isWebLink, nameKey } from './admin-rules';
+import { initialsOf, isColour, isLanguage, isTextSize, isWebLink, nameKey } from './admin-rules';
 import { languageName } from './language-names';
 import { withScheme } from './admin-library.svelte';
 
@@ -80,7 +80,8 @@ describe('date patterns', () => {
 		['DD.MM', false],
 		['YYYY', false],
 		['U', false],
-		['Hello', false]
+		['Hello', false],
+		['HH:mm \u00e9', true]
 	])('%s → %s', (pattern, readable) => {
 		expect(formatExample(pattern, 'en', false) !== null).toBe(readable);
 	});
@@ -115,7 +116,9 @@ describe('web addresses', () => {
 		['http://[1.2.3.4]', false],
 		['http://x/\ufeff', false],
 		['http://x/\u0085', false],
-		['http://[::1]/', true]
+		['http://[::1]/', true],
+		['http://\u212aodak/hook', false],
+		['HTTP://immich:2283', true]
 	])('%s → %s', (address, ok) => {
 		expect(isWebLink(address)).toBe(ok);
 	});
@@ -165,5 +168,58 @@ describe('language names', () => {
 		['beTarask', 'Belarusian (Taraškievica)']
 	])('%s → %s', (code, name) => {
 		expect(languageName(code)).toBe(name);
+	});
+});
+
+describe('shared rules', () => {
+	// The same tables as the server's *_MatchesThePage tests. REGRESSION: .NET's \\d, $ and a
+	// case-insensitive [a-z] let "17px\\n", Arabic digits and a Kelvin sign through the server.
+	it.each([
+		['17px', true],
+		['1.5rem', true],
+		['110%', true],
+		['17px\n', false],
+		['\u0661\u0667px', false],
+		['17 px', false]
+	])('isTextSize(%j) → %s', (v, ok) => {
+		expect(isTextSize(v)).toBe(ok);
+	});
+	it.each([
+		['pt', true],
+		['ptBR', true],
+		['pt-BR', true],
+		['sr-Latn', true],
+		['en', true],
+		['-en-', false],
+		['sr-La-tn', false],
+		['pt-', false],
+		['xx', false]
+	])('isLanguage(%j) → %s', (v, ok) => {
+		expect(isLanguage(v)).toBe(ok);
+	});
+	it.each([
+		['#fff', true],
+		['#F5DEB3', true],
+		['rgb(1,2,3)', true],
+		['RGBA(1,2,3,0.5)', true],
+		['black', true],
+		['Black', true],
+		['blac\u212a', false],
+		[' #fff', false],
+		['#fff\n', false],
+		['bogus', false]
+	])('isColour(%j) → %s', (v, ok) => {
+		expect(isColour(v)).toBe(ok);
+	});
+	it.each([
+		['38.72,-9.14', true],
+		['38.72, -9.14', true],
+		['38.72,\t-9.14', true],
+		['91,0', false],
+		['\u0663\u0668,9', false],
+		['38.72,-9.14\n', false],
+		['1e1,2', false]
+	])('isLatLong(%j) → %s', (v, ok) => {
+		expect(isLatLong(v)).toBe(ok);
 	});
 });

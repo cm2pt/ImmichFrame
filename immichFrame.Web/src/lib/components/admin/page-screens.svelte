@@ -145,7 +145,11 @@
 		return numbers;
 	});
 	// Where the screen asks from ("192.168.1.40"), so two unnamed iPads can be told apart.
-	const addressOf = (screen: ScreenDto) => screen.remoteAddress?.replace(/^::ffff:/, '') ?? '';
+	const addressOf = (screen: ScreenDto) => {
+		const address = screen.remoteAddress?.replace(/^::ffff:/, '') ?? '';
+		// The frame's own computer asks from the loopback address.
+		return /^(::1|127\.\d+\.\d+\.\d+)$/.test(address) ? 'This computer' : address;
+	};
 	const screenName = (screen: ScreenDto) => {
 		if (screen.name?.trim()) return screen.name.trim();
 		const n = unnamedNumbers[screen.clientIdentifier ?? ''] ?? 1;
@@ -274,9 +278,9 @@
 										: 'bg-[#ff9f0a]'}"
 								></span>
 								<span
-									>{device.label}&nbsp;·&ensp;{#if addressOf(screen)}{addressOf(
+									>{device.label}&ensp;·&ensp;{#if addressOf(screen)}{addressOf(
 											screen
-										)}&nbsp;·&ensp;{/if}<span class="whitespace-nowrap"
+										)}&ensp;·&ensp;{/if}<span class="whitespace-nowrap"
 										>{live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}</span
 									></span
 								>

@@ -1,7 +1,7 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts, formatExample } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
-import { isColour, isLanguage, isWebLink, nameKey } from './admin-rules';
+import { isColour, isLanguage, isTextSize, isWebLink, nameKey } from './admin-rules';
 import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
@@ -61,13 +61,14 @@ export class AdminEditor {
 			if (datesBackwards(a.imagesFromDate, a.imagesUntilDate))
 				out.push({ text: `${name}: the start date is after the end date.`, at: photos('Taken') });
 		});
-		const named = accounts.map((a) => nameKey(a.name)).filter((n) => !!n);
-		const twice = named.find((n, i) => named.indexOf(n) !== i);
-		if (twice) {
-			const shown = accounts.find((a) => nameKey(a.name) === twice);
+		const keys = accounts.map((a) => nameKey(a.name));
+		// The later of the two is the one to rename (usually the account just added).
+		const later = keys.findIndex((k, i) => !!k && keys.indexOf(k) !== i);
+		if (later >= 0) {
+			const shown = accounts[keys.indexOf(keys[later])];
 			out.push({
 				text: `Two accounts are called ${(shown?.name ?? '').replace(/\p{Cf}/gu, '').trim()}: give each its own name.`,
-				at: { page: 'access', title: 'Immich accounts' }
+				at: { page: 'access', title: `account-row-${later}`, then: ['Immich accounts'] }
 			});
 		}
 		const g = this.settings.General ?? {};
@@ -163,9 +164,10 @@ export const validDays = (n: number) => Number.isInteger(n) && n >= 1 && n <= 36
 
 /** "38.72,-9.14" or "38.72, -9.14": two numbers within the ranges a place can have. */
 export function isLatLong(value: string): boolean {
-	const parts = value.split(',').map((p) => p.trim());
+	// Spaces and tabs around each number are fine (the server trims the same, nothing more).
+	const parts = value.split(',').map((p) => p.replace(/^[ \t]+|[ \t]+$/g, ''));
 	// The same format the server accepts: an optional sign, digits, an optional decimal part.
-	if (parts.length !== 2 || parts.some((p) => !/^[+-]?\d+(\.\d+)?$/.test(p))) return false;
+	if (parts.length !== 2 || parts.some((p) => !/^[+-]?[0-9]+(\.[0-9]+)?$/.test(p))) return false;
 	const [lat, lon] = parts.map(Number);
 	return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 }
@@ -274,11 +276,11 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 				at: captions(title, parent)
 			});
 	}
-	if (g.baseFontSize && !/^\d+(\.\d+)?(px|rem|em|%)$/.test(g.baseFontSize))
+	if (g.baseFontSize && !isTextSize(g.baseFontSize))
 		out.push({ text: 'The text size must be a size like 17px.', at: captions('Text size') });
 	if (g.language && !isLanguage(g.language))
 		out.push({ text: 'The language isn’t one the frame can show.', at: captions('Language') });
-	if (g.weatherIconUrl && !isFullWebAddress(g.weatherIconUrl.replace('{IconId}', 'x')))
+	if (g.weatherIconUrl && !isFullWebAddress(g.weatherIconUrl.replaceAll('{IconId}', 'x')))
 		out.push({ text: 'The weather icon address must be a web address.', at: look('Icon address') });
 	for (const calendar of g.webcalendars ?? []) {
 		if (!isCalendarLink(calendar)) {
@@ -306,4 +308,4 @@ export const isFullWebAddress = (v: string) => isWebLink(v);
 
 /** A calendar link: https, http, webcal or webcals, with a host. */
 export const isCalendarLink = (v: string) =>
-	isFullWebAddress(v.replace(/^webcals?:\/\//i, 'https://'));
+	isFullWebAddress(v.replace(/^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?:\/\//, 'https://'));

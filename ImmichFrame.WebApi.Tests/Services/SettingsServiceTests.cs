@@ -405,11 +405,60 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("D", false)]
         [TestCase("U", false)]
         [TestCase("Hello", false)]
+        [TestCase("HH:mm \u00e9", true)]
         [TestCase("yyyy-MM-dd'T", true)] // date-fns reads an unclosed quote to the end
         [TestCase("YYYY", false)]
         [TestCase("DD.MM", false)]
         public void IsDateFnsPattern_MatchesWhatDateFnsReads(string pattern, bool expected) =>
             Assert.That(SettingsService.IsDateFnsPattern(pattern), Is.EqualTo(expected));
+
+        // The same table as the page's shared rules tests.
+        [TestCase("17px", true)]
+        [TestCase("1.5rem", true)]
+        [TestCase("110%", true)]
+        [TestCase("17px\u000a", false)]
+        [TestCase("\u0661\u0667px", false)]
+        [TestCase("17 px", false)]
+        public void IsTextSize_MatchesThePage(string value, bool expected) =>
+            Assert.That(SettingsService.IsTextSize(value), Is.EqualTo(expected));
+
+        // The same table as the page's shared rules tests.
+        [TestCase("pt", true)]
+        [TestCase("ptBR", true)]
+        [TestCase("pt-BR", true)]
+        [TestCase("sr-Latn", true)]
+        [TestCase("en", true)]
+        [TestCase("-en-", false)]
+        [TestCase("sr-La-tn", false)]
+        [TestCase("pt-", false)]
+        [TestCase("xx", false)]
+        public void IsLanguage_MatchesThePage(string value, bool expected) =>
+            Assert.That(SettingsService.IsLanguage(value), Is.EqualTo(expected));
+
+        // The same table as the page's shared rules tests.
+        [TestCase("#fff", true)]
+        [TestCase("#F5DEB3", true)]
+        [TestCase("rgb(1,2,3)", true)]
+        [TestCase("RGBA(1,2,3,0.5)", true)]
+        [TestCase("black", true)]
+        [TestCase("Black", true)]
+        [TestCase("blac\u212a", false)]
+        [TestCase(" #fff", false)]
+        [TestCase("#fff\u000a", false)]
+        [TestCase("bogus", false)]
+        public void IsColour_MatchesThePage(string value, bool expected) =>
+            Assert.That(SettingsService.IsColour(value), Is.EqualTo(expected));
+
+        // The same table as the page's shared rules tests.
+        [TestCase("38.72,-9.14", true)]
+        [TestCase("38.72, -9.14", true)]
+        [TestCase("38.72,\u0009-9.14", true)]
+        [TestCase("91,0", false)]
+        [TestCase("\u0663\u0668,9", false)]
+        [TestCase("38.72,-9.14\u000a", false)]
+        [TestCase("1e1,2", false)]
+        public void IsLatLong_MatchesThePage(string value, bool expected) =>
+            Assert.That(SettingsService.IsLatLong(value), Is.EqualTo(expected));
 
         // The same table as the page's nameKey tests.
         [TestCase("Family", "family", true)]
@@ -448,6 +497,8 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("http://x/\ufeff", false)]
         [TestCase("http://x/\u0085", false)]
         [TestCase("http://[::1]/", true)]
+        [TestCase("http://\u212aodak/hook", false)]
+        [TestCase("HTTP://immich:2283", true)]
         public void IsWebLink_MatchesThePage(string address, bool expected) =>
             Assert.That(SettingsService.IsWebLink(address), Is.EqualTo(expected));
 

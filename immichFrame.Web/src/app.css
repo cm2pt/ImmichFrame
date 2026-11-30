@@ -400,6 +400,11 @@ body.if-sheet-open .if-savebar {
 	outline: 3px solid var(--if-accent-fill);
 	outline-offset: 1px;
 }
+/* The ring appears at once, as on macOS: color transitions (transition-colors) would otherwise
+   fade it in from the page color. */
+.if-admin :focus-visible {
+	transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+}
 /* A filled button (Save) gets its ring in the full accent, set off by a gap, so it shows on the
    white save bar. */
 .if-admin .bg-accent:focus-visible,
