@@ -143,6 +143,7 @@
 			<button
 				type="button"
 				class="border-sep flex min-h-14 w-full items-center gap-3 border-t py-2 text-left first:border-t-0 focus-visible:outline-2 focus-visible:outline-primary"
+				id="photos-account-{i}"
 				onclick={() => (selected = i)}
 			>
 				<Monogram name={monogramOf(accountLabel(account, i, libraries[i]))} avatarOf={i} />

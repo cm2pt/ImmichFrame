@@ -663,6 +663,7 @@
 				type="button"
 				class="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
 				data-setting="Clock & Captions"
+				id="open-captions"
 				onclick={openCaptions}
 			>
 				<span class="min-w-0">

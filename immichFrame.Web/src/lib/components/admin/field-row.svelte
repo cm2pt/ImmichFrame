@@ -11,6 +11,7 @@
 		/** Marks the value as wrong, and names the element that says why. */
 		invalid?: boolean;
 		describedby?: string;
+		maxlength?: number;
 		id?: string;
 		/** Long paths: show the start and the end ("/run/…/immich.key") until the field is edited. */
 		truncate?: 'middle';
@@ -26,6 +27,7 @@
 		onchange,
 		invalid = false,
 		describedby,
+		maxlength,
 		id,
 		truncate
 	}: Props = $props();
@@ -62,6 +64,7 @@
 			onchange={(e) => onchange?.(e.currentTarget.value)}
 			aria-invalid={invalid || undefined}
 			aria-describedby={describedby}
+			{maxlength}
 			class="min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem] {parts
 				? 'text-transparent'
 				: ''}"

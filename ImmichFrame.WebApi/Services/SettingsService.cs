@@ -331,12 +331,56 @@ public class SettingsService : ISettingsProvider
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
             if (account.ImagesFromDays is < 1 or > 36500)
                 throw new SettingsNotValidException($"{name}: the number of days must be between 1 and 36500.");
+            if (account.Rating is < 0 or > 5)
+                throw new SettingsNotValidException($"{name}: the minimum rating must be 0 to 5 stars.");
             if (account.ImagesFromDate is { } from && account.ImagesUntilDate is { } until && from > until)
                 throw new SettingsNotValidException($"{name}: the start date is after the end date.");
         }
 
+        var names = accounts
+            .Select(a => a.Name?.Trim())
+            .Where(n => !string.IsNullOrEmpty(n))
+            .GroupBy(n => n!, StringComparer.CurrentCultureIgnoreCase)
+            .FirstOrDefault(g => g.Count() > 1);
+        if (names != null)
+            throw new SettingsNotValidException($"Two accounts are called {names.Key}: give each its own name.");
+
         var general = raw.GeneralSettingsImpl;
         if (general == null) return;
+        void Range(double value, double min, double max, string what)
+        {
+            if (value < min || value > max)
+                throw new SettingsNotValidException($"{what} must be between {min} and {max}.");
+        }
+        void OneOf(string? value, string what, params string[] allowed)
+        {
+            if (!allowed.Contains(value))
+                throw new SettingsNotValidException($"{what} must be one of: {string.Join(", ", allowed)}.");
+        }
+
+        Range(general.Interval, 1, 86400, "The time on each photo (seconds)");
+        Range(general.TransitionDuration, 0, 60, "The change between photos (seconds)");
+        Range(general.RenewImagesDuration, 0, 3650, "How long images are kept (days)");
+        Range(general.RefreshAlbumPeopleInterval, 1, 8760, "The album refresh (hours)");
+        Range(general.CalendarDaysAhead, 0, 365, "The calendar days ahead");
+        OneOf(general.Layout, "The layout", "single", "splitview");
+        OneOf(general.Style, "The style behind the clock and captions", "none", "solid", "transition", "blur");
+        OneOf(general.SlideshowOrder, "The order", SlideshowOrders.Random, SlideshowOrders.Shuffle,
+            SlideshowOrders.OldestFirst, SlideshowOrders.NewestFirst);
+        if (general.UnitSystem != null) OneOf(general.UnitSystem, "The units", "metric", "imperial");
+        if (!string.IsNullOrWhiteSpace(general.BaseFontSize)
+            && !System.Text.RegularExpressions.Regex.IsMatch(general.BaseFontSize, @"^\d+(\.\d+)?(px|rem|em|%)$"))
+            throw new SettingsNotValidException("The text size must be a CSS size, like 17px.");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(general.Language ?? "", @"^[a-z]{2,3}(-[A-Za-z]{2,4})?$"))
+            throw new SettingsNotValidException("The language must be a language code, like en or pt.");
+        if (!string.IsNullOrWhiteSpace(general.WeatherIconUrl) && !IsWebAddress(general.WeatherIconUrl.Replace("{IconId}", "x")))
+            throw new SettingsNotValidException("The weather icon address must be a web address.");
+        foreach (var calendar in general.Webcalendars ?? [])
+        {
+            var asHttp = System.Text.RegularExpressions.Regex.Replace(calendar ?? "", "^webcals?://", "https://", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!IsWebAddress(asHttp))
+                throw new SettingsNotValidException($"The calendar \"{calendar}\" isn't a link (https:// or webcal://).");
+        }
         if (!string.IsNullOrWhiteSpace(general.Webhook) && !IsWebAddress(general.Webhook))
             throw new SettingsNotValidException("The webhook must be a web address, like https://example.com/hook.");
         if (!string.IsNullOrWhiteSpace(general.WeatherLatLong) && !IsLatLong(general.WeatherLatLong))

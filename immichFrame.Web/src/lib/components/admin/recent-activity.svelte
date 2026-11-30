@@ -171,7 +171,7 @@
 				tabindex="-1"
 			>
 				<div class="flex items-center gap-3">
-					<div class="min-w-0 flex-1">
+					<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
 						{#each row.lines.slice(0, 3) as line (line)}
 							<p class="text-[0.9375rem] leading-snug md:text-[0.875rem]">{line}</p>
 						{/each}

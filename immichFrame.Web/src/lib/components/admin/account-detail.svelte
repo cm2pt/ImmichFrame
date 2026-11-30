@@ -64,7 +64,7 @@
 		size={56}
 		avatarOf={index}
 	/>
-	<p class="text-[1.0625rem] font-semibold">
+	<p class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
 		<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
 		{onremove ? name : account.name?.trim() || immichName || ''}
 	</p>
@@ -172,6 +172,7 @@
 <PageCard footer="Only for this page, e.g. Family or Grandma. The frame never shows it.">
 	<FieldRow
 		title="Name"
+		maxlength={40}
 		placeholder={immichName || 'Optional'}
 		value={account.name}
 		oninput={(v) => (account.name = v.trim() ? v : null)}

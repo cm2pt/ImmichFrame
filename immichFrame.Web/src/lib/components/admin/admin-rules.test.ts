@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { generalProblems, isLatLong, validDays } from './admin-editor.svelte';
+
+describe('generalProblems', () => {
+	it('accepts the usual settings', () => {
+		expect(
+			generalProblems({
+				interval: 45,
+				transitionDuration: 1.5,
+				layout: 'splitview',
+				style: 'blur',
+				slideshowOrder: 'shuffle',
+				unitSystem: 'metric',
+				baseFontSize: '17px',
+				language: 'pt',
+				webcalendars: ['webcal://example.com/a.ics', 'https://example.com/b.ics'],
+				weatherIconUrl: 'https://openweathermap.org/img/wn/{IconId}.png'
+			})
+		).toEqual([]);
+	});
+
+	// REGRESSION: a settings file (or an old config) could save values the frame can't use.
+	it.each([
+		[{ interval: 0 }, 'Time on each photo'],
+		[{ transitionDuration: -3 }, 'Change between photos'],
+		[{ calendarDaysAhead: -2 }, 'Show events for'],
+		[{ layout: 'bogus' }, 'layout'],
+		[{ slideshowOrder: 'nope' }, 'order'],
+		[{ baseFontSize: 'huge' }, 'text size'],
+		[{ webcalendars: ['not a url'] }, 'isn’t a link'],
+		[{ weatherIconUrl: 'javascript:alert(1)' }, 'weather icon']
+	])('flags %o', (general, mentions) => {
+		expect(generalProblems(general).join(' ')).toContain(mentions);
+	});
+});
+
+describe('isLatLong and validDays', () => {
+	it('reads coordinates', () => {
+		expect(isLatLong('38.72, -9.14')).toBe(true);
+		expect(isLatLong('91,0')).toBe(false);
+		expect(isLatLong('somewhere nice')).toBe(false);
+	});
+	it('takes whole days from 1 to 36500', () => {
+		expect([1, 90, 36500].every(validDays)).toBe(true);
+		expect([0, -5, 1.5, 99999].some(validDays)).toBe(false);
+	});
+});

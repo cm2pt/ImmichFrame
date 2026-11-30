@@ -157,6 +157,9 @@ export function describeUnsavedChange(
 		m[2] !== undefined && accountNames.length > 1 ? `${accountNames[Number(m[2])]} › ` : '';
 	// A switch, a number or a named choice reads as its new value ("Videos: on", "Change between
 	// photos: 2 s"); text, colours, lists and secrets just say they changed.
+	// A rename reads as one ("Renamed to Grandmother"), not under the new name it just got.
+	if (field === 'Name' && typeof current === 'string' && current.trim())
+		return `Renamed to ${current.trim()}`;
 	const plain =
 		typeof current === 'boolean' ||
 		typeof current === 'number' ||

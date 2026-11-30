@@ -38,6 +38,19 @@
 	let { editor, saving, saveError, saveWarnings, savedAt, onsave, onreload, onlogout }: Props =
 		$props();
 
+	// After saving, focus stays in the bar: on Dismiss once it says Saved, or on Save if the
+	// save failed and it's still there (the button that was pressed may have gone).
+	async function saveNow() {
+		await onsave();
+		await tick();
+		const bar = document.querySelector('.if-savebar');
+		const target =
+			[...(bar?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
+				/^(Dismiss|Save)$/.test(b.textContent?.trim() ?? '')
+			) ?? null;
+		target?.focus({ preventScroll: true });
+	}
+
 	// Alerts for the two ways to lose edits: Lock with unsaved changes, and Discard of several.
 	let alert: { title: string; message?: string; buttons: AlertButton[] } | null = $state(null);
 	const changesText = () =>
@@ -159,13 +172,31 @@
 	let phoneSearchEngaged = $state(false);
 	let sidebarSearching = $state(false);
 
+	// Going back returns focus to the row you went in by, as iOS returns VoiceOver to it: the
+	// element (with an id) last activated on each screen is remembered.
+	const openedFrom: Record<string, string> = {};
+	$effect(() => {
+		const remember = (e: Event) => {
+			const id = (e.target as HTMLElement | null)?.closest('[id]')?.id;
+			if (id) openedFrom[window.location.hash] = id;
+		};
+		document.addEventListener('click', remember, true);
+		return () => document.removeEventListener('click', remember, true);
+	});
 	// Moving to another screen never leaves keyboard and VoiceOver focus on nothing: if the
-	// control that had it went away with the old screen, the new screen's title takes it.
+	// control that had it went away with the old screen, the row you came from (going back) or
+	// the new screen's title takes it.
 	$effect(() => {
 		void hashOf({ page: hashPage, account: photosAccount, captions: lookCaptions });
 		const frame = requestAnimationFrame(() => {
 			const active = document.activeElement;
 			if (active && active !== document.body && active.isConnected) return;
+			const row = openedFrom[window.location.hash];
+			const back = row ? document.getElementById(row) : null;
+			if (back && back.getClientRects().length) {
+				back.focus({ preventScroll: true });
+				return;
+			}
 			const heading = [...document.querySelectorAll<HTMLElement>('[data-page-title]')].find(
 				(h) => h.getClientRects().length > 0
 			);
@@ -314,7 +345,7 @@
 			const key = e.key.toLowerCase();
 			if (key === 's') {
 				e.preventDefault();
-				if (canSave) onsave();
+				if (canSave) saveNow();
 			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
 				const field = [
 					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
@@ -512,6 +543,7 @@
 							<!-- iOS insets the separator to where the text starts, not under the icon. -->
 							<a
 								href="#{p.id}"
+								id="nav-{p.id}"
 								class="group flex min-h-11 items-center gap-3"
 								onclick={(e) => {
 									e.preventDefault();
@@ -681,7 +713,7 @@
 						<h1
 							data-page-title
 							tabindex="-1"
-							class="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] outline-none md:text-[2rem] md:tracking-[-0.025em]"
+							class="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[2rem] md:tracking-[-0.025em]"
 						>
 							{title}
 						</h1>
@@ -774,7 +806,9 @@
 							{saveError}
 						</p>
 					{:else if editor.dirty}
-						<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem]">
+						<p
+							class="text-label-2 line-clamp-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]"
+						>
 							{editor.problems.length > 0
 								? editor.problems[0]
 								: invalidFormats.size > 0
@@ -826,7 +860,7 @@
 								loading={saving}
 								disabled={!canSave}
 								class="if-hit"
-								onclick={onsave}
+								onclick={saveNow}
 								title="Save (⌘S)"
 							>
 								Save

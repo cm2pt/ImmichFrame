@@ -71,11 +71,38 @@
 		}
 	}
 
+	// While the admin is open, the page canvas and the browser chrome (theme-color) follow its
+	// light or dark background instead of the frame's black.
+	$effect(() => {
+		const root = document.documentElement;
+		root.classList.add('if-admin-root');
+		const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+		const before = meta?.content;
+		const apply = () => {
+			if (meta) meta.content = root.classList.contains('dark') ? '#000000' : '#f5f5f7';
+		};
+		apply();
+		const observer = new MutationObserver(apply);
+		observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+		return () => {
+			observer.disconnect();
+			root.classList.remove('if-admin-root');
+			if (meta && before) meta.content = before;
+		};
+	});
+
+	// Unsaved edits kept while signing in again after the session expired.
+	let draftBeforeSignIn: ServerSettings | null = null;
 	async function loadSettings() {
 		try {
 			const res = await adminApi.getSettings();
 			if (res.status == 200) {
 				editor.load(res.data);
+				// Edits made before the session expired come back as unsaved changes.
+				if (draftBeforeSignIn) {
+					editor.settings = draftBeforeSignIn;
+					draftBeforeSignIn = null;
+				}
 				adminApi.setSavedAccounts(res.data.Accounts ?? []);
 				pageState = 'editor';
 				loginError = '';
@@ -118,15 +145,19 @@
 				adminApi.setSavedAccounts(sent.Accounts ?? []);
 				savedAt = Date.now();
 			} else if (res.status == 401) {
+				draftBeforeSignIn = editor.snapshot();
 				adminPasswordStore.set(null);
 				loginError = 'Session expired. Sign in again.';
 				pageState = 'login';
 			} else {
 				const data = res.data as { detail?: string } | string | null;
+				// The server's own message when it sent one; an error page from a proxy is not shown
+				// as text ("<html>…"), only its status.
+				const text = typeof data === 'string' && !/^\s*</.test(data) ? data : '';
 				saveError =
 					(typeof data === 'object' && data?.detail) ||
-					(typeof data === 'string' && data) ||
-					'Saving failed.';
+					text ||
+					`Couldn’t save (HTTP ${res.status}). Try again.`;
 			}
 		} catch {
 			saveError = 'Saving failed. Is the server reachable?';

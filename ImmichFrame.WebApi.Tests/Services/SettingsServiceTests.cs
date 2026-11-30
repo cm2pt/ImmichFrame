@@ -298,6 +298,62 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
+        // REGRESSION: the server saved interval 0, a negative transition, a made-up layout or order,
+        // a calendar that isn't a link and two accounts with the same name.
+        [TestCase("interval", "time on each photo")]
+        [TestCase("transition", "change between photos")]
+        [TestCase("layout", "layout")]
+        [TestCase("order", "order")]
+        [TestCase("calendar", "isn't a link")]
+        [TestCase("font", "text size")]
+        [TestCase("names", "Two accounts are called")]
+        [TestCase("rating", "minimum rating")]
+        public async Task UpdateAsync_OutOfRangeGeneralValues_AreRejected(string what, string mentions)
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetRawSettings();
+            var g = settings.GeneralSettingsImpl!;
+            switch (what)
+            {
+                case "interval": g.Interval = 0; break;
+                case "transition": g.TransitionDuration = -3; break;
+                case "layout": g.Layout = "bogus"; break;
+                case "order": g.SlideshowOrder = "nope"; break;
+                case "calendar": g.Webcalendars = ["not a url"]; break;
+                case "font": g.BaseFontSize = "huge"; break;
+                case "rating": settings.AccountsImpl.First().Rating = 9; break;
+                case "names":
+                    var first = settings.AccountsImpl.First();
+                    first.Name = "Family";
+                    settings.AccountsImpl = [first, new() { Name = "family", ImmichServerUrl = "http://immich:2283", ApiKey = "k2" }];
+                    break;
+            }
+
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(ex!.Message, Does.Contain(mentions));
+        }
+
+        [Test]
+        public async Task UpdateAsync_WebcalAndUsualValues_AreAccepted()
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetRawSettings();
+            var g = settings.GeneralSettingsImpl!;
+            g.Webcalendars = ["webcal://example.com/family.ics", "https://example.com/school.ics"];
+            g.BaseFontSize = "17px";
+            g.TransitionDuration = 1.5;
+            g.Language = "pt";
+
+            await service.UpdateAsync(settings);
+            Assert.That(service.GetRawSettings().GeneralSettingsImpl!.Webcalendars, Has.Count.EqualTo(2));
+        }
+
         // Docker service names have underscores (http://immich_server:2283): those must save.
         [TestCase("http://immich_server:2283")]
         [TestCase("https://immich.example.com")]

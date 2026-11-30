@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number">
+	import { untrack } from 'svelte';
 	import PopupSelect from './popup-select.svelte';
 
 	interface Option {
@@ -11,9 +12,11 @@
 		value: T | undefined;
 		label: string;
 		onchange: (value: T) => void;
+		/** How to name a value that isn't one of the options (one set elsewhere, like "1.5 s"). */
+		otherLabel?: (value: T) => string;
 	}
 
-	let { options, value, label, onchange }: Props = $props();
+	let { options, value, label, onchange, otherLabel }: Props = $props();
 
 	let buttons: HTMLButtonElement[] = $state([]);
 	let selectedIndex = $derived(options.findIndex((o) => o.value === value));
@@ -26,7 +29,11 @@
 	$effect(() => {
 		const el = buttons[selectedIndex];
 		if (!el) {
-			thumb = { ...thumb, width: 0 };
+			// No option matches (a value set elsewhere): no highlight. Written without reading
+			// `thumb` here, or the effect would depend on what it writes and loop.
+			untrack(() => {
+				if (thumb.width) thumb = { left: 0, width: 0, ready: thumb.ready };
+			});
 			return;
 		}
 		const update = () => (thumb = { left: el.offsetLeft, width: el.offsetWidth, ready: true });
@@ -53,7 +60,13 @@
 	<div class="w-full sm:hidden" role="group" aria-label={label}>
 		<PopupSelect
 			{label}
-			options={options.map((o) => ({ value: String(o.value), label: o.label }))}
+			options={[
+				...options.map((o) => ({ value: String(o.value), label: o.label })),
+				// A value outside the choices shows as itself, not as the first choice.
+				...(selectedIndex < 0 && value !== undefined && value !== null
+					? [{ value: String(value), label: otherLabel?.(value) ?? String(value) }]
+					: [])
+			]}
 			value={value === undefined ? undefined : String(value)}
 			onchange={(v) => {
 				const match = options.find((o) => String(o.value) === v);

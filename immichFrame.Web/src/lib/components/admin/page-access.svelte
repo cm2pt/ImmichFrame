@@ -129,11 +129,13 @@
 	const accountName = (account: ServerAccountSettings, i: number) =>
 		accountLabel(account, i, libraries[i]);
 	// "immich.example.com" or "immich:2283", as people say it.
+	// An address that isn't valid shows as typed (a URL parser would percent-encode it).
 	const hostOf = (url: string | null | undefined) => {
+		if (!url || !isWebAddress(url)) return url ?? '';
 		try {
-			return url ? new URL(withScheme(url)).host : '';
+			return new URL(withScheme(url)).host;
 		} catch {
-			return url ?? '';
+			return url;
 		}
 	};
 
@@ -299,7 +301,6 @@
 				title={accountName(settings.Accounts[openAccount], openAccount)}
 				returnFocusTo={`account-row-${openAccount}`}
 				hideTitle
-				doneDisabled={!isWebAddress(settings.Accounts[openAccount].immichServerUrl)}
 				onclose={closeAccount}
 			>
 				<AccountDetail

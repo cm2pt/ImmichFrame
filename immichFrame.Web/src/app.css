@@ -402,7 +402,8 @@ body.if-sheet-open .if-savebar {
 }
 /* A filled button (Save) gets its ring in the full accent, set off by a gap, so it shows on the
    white save bar. */
-.if-admin .bg-accent:focus-visible {
+.if-admin .bg-accent:focus-visible,
+.if-admin button.bg-fill:focus-visible {
 	outline: 3px solid var(--if-accent-fill);
 	outline-offset: 2px;
 }
@@ -426,4 +427,13 @@ body.if-sheet-open .if-savebar {
 /* Containers that receive focus from code (sheets, menus) to move it along never show a ring. */
 .if-admin [tabindex='-1']:focus-visible {
 	outline: none;
+}
+
+/* The admin page's canvas behind and around the page (iPhone overscroll, the toolbar tint):
+   the frame itself stays on black. */
+html.if-admin-root {
+	background-color: #f5f5f7;
+}
+html.dark.if-admin-root {
+	background-color: #000;
 }

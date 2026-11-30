@@ -1,6 +1,7 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
+import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
  * The settings being edited, plus the last saved copy. Dirty is a structural comparison,
@@ -41,10 +42,23 @@ export class AdminEditor {
 			if (!isWebAddress(a.immichServerUrl)) out.push(`${name}: fix the server address to save.`);
 			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
 				out.push(`${name}: the number of days must be 1 to 36,500.`);
+			if (a.rating != null && (a.rating < 0 || a.rating > 5))
+				out.push(`${name}: the minimum rating must be 0 to 5 stars.`);
 			if (a.imagesFromDate && a.imagesUntilDate && a.imagesFromDate > a.imagesUntilDate)
 				out.push(`${name}: the start date is after the end date.`);
 		});
+		const named = (this.settings.Accounts ?? [])
+			.map((a) => a.name?.trim().toLowerCase())
+			.filter((n): n is string => !!n);
+		const twice = named.find((n, i) => named.indexOf(n) !== i);
+		if (twice) {
+			const shown = (this.settings.Accounts ?? []).find(
+				(a) => a.name?.trim().toLowerCase() === twice
+			);
+			out.push(`Two accounts are called ${shown?.name?.trim()}: give each its own name.`);
+		}
 		const g = this.settings.General ?? {};
+		out.push(...generalProblems(g));
 		if (g.weatherLatLong?.trim() && !isLatLong(g.weatherLatLong))
 			out.push('Fix the weather location (latitude, longitude) to save.');
 		if (g.webhook?.trim() && !isWebAddress(g.webhook)) out.push('Fix the webhook address to save.');
@@ -133,4 +147,40 @@ export function isLatLong(value: string): boolean {
 	if (parts.length !== 2 || parts.some((p) => !/^-?\d+(\.\d+)?$/.test(p))) return false;
 	const [lat, lon] = parts.map(Number);
 	return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+}
+
+/** The settings that must be in a range or one of a set (the server checks the same). A value
+ * the page can't show (a file, an old config) would otherwise save unnoticed. */
+export function generalProblems(g: GeneralSettings): string[] {
+	const out: string[] = [];
+	const range = (v: number | null | undefined, min: number, max: number, what: string) => {
+		if (v != null && (Number.isNaN(v) || v < min || v > max))
+			out.push(`${what} must be between ${min} and ${max}.`);
+	};
+	const oneOf = (v: string | null | undefined, allowed: string[], what: string) => {
+		if (v != null && v !== '' && !allowed.includes(v))
+			out.push(`${what} isn’t one of the choices.`);
+	};
+	range(g.interval, 1, 86400, 'Time on each photo (seconds)');
+	range(g.transitionDuration, 0, 60, 'Change between photos (seconds)');
+	range(g.renewImagesDuration, 0, 3650, 'How long images are kept (days)');
+	range(g.refreshAlbumPeopleInterval, 1, 8760, 'Refresh albums and people (hours)');
+	range(g.calendarDaysAhead, 0, 365, 'Show events for (days)');
+	oneOf(g.layout, ['single', 'splitview'], 'The layout');
+	oneOf(g.style, ['none', 'solid', 'transition', 'blur'], 'Behind the clock and captions');
+	oneOf(g.slideshowOrder, ['random', 'shuffle', 'oldest', 'newest'], 'The order');
+	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units');
+	if (g.baseFontSize && !/^\d+(\.\d+)?(px|rem|em|%)$/.test(g.baseFontSize))
+		out.push('The text size must be a size like 17px.');
+	if (g.language && !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(g.language))
+		out.push('The language must be a language code, like en or pt.');
+	if (g.weatherIconUrl && !isWebAddress(g.weatherIconUrl.replace('{IconId}', 'x')))
+		out.push('The weather icon address must be a web address.');
+	for (const calendar of g.webcalendars ?? []) {
+		if (!/^(https?|webcals?):\/\/[^\s/]+\S*$/i.test(calendar)) {
+			out.push(`The calendar “${calendar}” isn’t a link.`);
+			break;
+		}
+	}
+	return out;
 }
