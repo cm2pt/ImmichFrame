@@ -103,6 +103,13 @@
 		}),
 		{ value: CUSTOM_FORMAT, label: 'Custom…' }
 	]);
+	// What an empty pattern shows (the frame's default), so clearing the field isn't a mystery.
+	let defaultExample = $derived.by(() => {
+		const fallback =
+			field.defaultValue ||
+			((generalDefaults as Record<string, unknown>)[field.key] as string | undefined);
+		return fallback ? formatExample(fallback, target.language, field.localized === true) : null;
+	});
 	let formatPreview = $derived(
 		customDraft === '' ? '' : formatExample(customDraft, target.language, field.localized === true)
 	);
@@ -181,15 +188,16 @@
 			/>
 		{:else}
 			<!-- In a row: the pop-up stays where it was, right-aligned, and the pattern field opens
-			     under it at a fixed width, so the row doesn't jump sideways. -->
-			<div class="flex flex-col items-end {customFormat ? 'max-sm:w-full' : ''}">
+			     under it at a fixed width, so the row doesn't jump sideways; the row's title stays on
+			     the pop-up's line (app.css, .if-pattern). -->
+			<div class="flex flex-col items-end">
 				<PopupSelect
 					label={name || field.label || field.key}
 					options={formatOptions}
 					value={customFormat ? CUSTOM_FORMAT : textValue || field.defaultValue || ''}
 					onchange={selectFormat}
 				/>
-				{#if customFormat}{@render custom('mt-2 w-full text-left sm:w-64')}{/if}
+				{#if customFormat}{@render custom('if-pattern mt-2 w-40 text-left sm:w-64')}{/if}
 			</div>
 		{/if}
 		{#if customFormat && field.label}{@render custom('mt-2')}{/if}
@@ -231,7 +239,9 @@
 					<Text size="small" class="text-label-2 pt-1">
 						{formatPreview
 							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
-							: ''}Patterns follow date-fns (date-fns.org/docs/format).
+							: defaultExample
+								? `Empty uses the default: ${defaultExample}. `
+								: ''}Patterns follow date-fns (date-fns.org/docs/format).
 					</Text>
 				{/if}
 			</div>

@@ -82,11 +82,8 @@
 				];
 				continue;
 			}
-			// A save with nothing you'd see counts towards the newer row instead of being its own.
-			if (last && summary(entry)[0] === noChange) {
-				last.saves += 1;
-				continue;
-			}
+			// A save with nothing you'd see isn't a row of its own, nor counted in "saved N times".
+			if (last && summary(entry)[0] === noChange) continue;
 			out.push({
 				version: entry.version!,
 				savedAtUtc: entry.savedAtUtc!,

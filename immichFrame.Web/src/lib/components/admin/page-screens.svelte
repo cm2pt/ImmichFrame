@@ -281,11 +281,9 @@
 								<!-- The line wraps at the spaces before each "·", and a no-break space ties each "·" to what
 								     follows, so a wrapped line never ends in one; a long address can break anywhere. -->
 								<span class="min-w-0 [overflow-wrap:anywhere]"
-									>{device.label}{#if addressOf(screen)}&#32;·&nbsp;{addressOf(
-											screen
-										)}{/if}&#32;·&nbsp;{live
-										? 'Showing now'
-										: `Last seen ${relativeTime(seen, now)}`}</span
+									>{device.label}{addressOf(screen)
+										? ` ·\u00a0${addressOf(screen)}`
+										: ''}{` ·\u00a0${live ? 'Showing now' : `Last seen ${relativeTime(seen, now)}`}`}</span
 								>
 							</p>
 						{/if}

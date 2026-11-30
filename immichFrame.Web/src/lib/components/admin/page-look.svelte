@@ -189,7 +189,7 @@
 	];
 	// The chosen swatch by name, shown in the row's subtitle (the swatches only show colour).
 	const colorName = (colors: { value: string; name: string }[], current: string) =>
-		colors.find((c) => c.value === current.toLowerCase())?.name ?? 'Custom';
+		colors.find((c) => c.value === current.toLowerCase())?.name ?? `Custom (${current})`;
 	const usesBox = $derived(get('style') === 'solid' || get('style') === 'transition');
 
 	// Languages: the saved value keeps its spelling ("ptBR" from an older file stays "ptBR").

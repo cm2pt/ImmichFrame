@@ -22,6 +22,8 @@
 	let { saved, onrestore, unsaved = 0 }: Props = $props();
 
 	let message = $state('');
+	// A file that couldn't be read: shown in red as an alert, not as the card's footnote.
+	let failed = $state(false);
 	// The note is about the file just loaded: it goes once those changes are saved or discarded.
 	$effect(() => {
 		void saved;
@@ -52,6 +54,7 @@
 
 	async function restore(file: File) {
 		message = '';
+		failed = false;
 		// A newer file replaces any question still open about an older one: its Load must never
 		// bring the older file back.
 		pending = null;
@@ -63,6 +66,7 @@
 			if (removed > 0 || unsaved > 0) pending = { settings, removed, replacing: unsaved };
 			else load(settings);
 		} catch (e) {
+			failed = true;
 			message =
 				e instanceof SettingsFileError
 					? e.message
@@ -75,7 +79,7 @@
 
 <PageCard
 	title="Backup"
-	footer={message ||
+	footer={(!failed && message) ||
 		'Exports the saved settings as one file, or restores one. API keys, the frame secret and the admin password are left out; calendar and webhook links are kept, so keep the file private.'}
 >
 	<!-- A labeled row with its buttons trailing, as in macOS settings. -->
@@ -108,6 +112,14 @@
 			}}
 		/>
 	</div>
+	<!-- Results are spoken (the footnote swap alone isn't), and a file that can't be read is
+	     an alert in red, as other errors on the page are. -->
+	{#if failed}
+		<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+			{message}
+		</p>
+	{/if}
+	<span class="sr-only" aria-live="polite">{failed ? '' : message}</span>
 </PageCard>
 
 {#if pending}

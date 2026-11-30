@@ -541,16 +541,30 @@
 		if (!savedAt) return;
 		justSaved = true;
 		const warned = untrack(() => saveWarnings.length > 0);
-		const timer = setTimeout(() => (justSaved = false), warned ? 12_000 : 2_500);
+		const timer = setTimeout(() => hideSaved(), warned ? 12_000 : 2_500);
 		return () => clearTimeout(timer);
 	});
+	// The confirmation goes after a moment, but not from under keyboard or VoiceOver focus (on
+	// Dismiss after a save): then it waits until focus moves on, so nobody is dropped on the page.
+	function hideSaved(then?: () => void) {
+		const bar = document.querySelector('.if-savebar');
+		if (!bar?.contains(document.activeElement)) {
+			justSaved = false;
+			then?.();
+			return;
+		}
+		const onLeave = (e: Event) => {
+			if (bar.contains((e as FocusEvent).relatedTarget as Node | null)) return;
+			bar.removeEventListener('focusout', onLeave);
+			justSaved = false;
+			then?.();
+		};
+		bar.addEventListener('focusout', onLeave);
+	}
 	$effect(() => {
 		if (!restoredFrom) return;
 		justSaved = true;
-		const timer = setTimeout(() => {
-			justSaved = false;
-			restoredFrom = null;
-		}, 4_000);
+		const timer = setTimeout(() => hideSaved(() => (restoredFrom = null)), 4_000);
 		return () => clearTimeout(timer);
 	});
 
