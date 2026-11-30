@@ -123,8 +123,22 @@
 		};
 	}
 	// One change is quick to redo; several get a confirmation first.
+	// The bar (and the Discard button that had focus) goes away: focus lands on the page title, not
+	// on the page body, once any alert has handed focus back.
+	function discardAndKeepFocus() {
+		const fromBar = !!document.activeElement?.closest('.if-savebar');
+		editor.discard();
+		const title = () =>
+			document.querySelector<HTMLElement>('[data-page-title]')?.focus({ preventScroll: true });
+		if (fromBar) return void title();
+		// From an alert: once it has handed focus back (to a Discard button that's going away).
+		requestAnimationFrame(() => {
+			const el = document.activeElement;
+			if (!el || el === document.body || !el.isConnected || el.closest('.if-savebar')) title();
+		});
+	}
 	function discard() {
-		if (editor.changeCount <= 1) return editor.discard();
+		if (editor.changeCount <= 1) return discardAndKeepFocus();
 		alert = {
 			title: `Discard ${editor.changeCount} changes?`,
 			message: 'The settings go back to how they were last saved.',
@@ -135,7 +149,7 @@
 					role: 'destructive',
 					onclick: () => {
 						alert = null;
-						editor.discard();
+						discardAndKeepFocus();
 					}
 				}
 			]
@@ -188,7 +202,20 @@
 		const page = (pages.find((p) => p.id === id)?.id ?? null) as PageId | null;
 		const account =
 			page === 'photos' && /^account-\d+$/.test(sub) ? Number(sub.slice(8)) - 1 : null;
-		return { page, account, captions: page === 'look' && sub === 'captions' };
+		const place = { page, account, captions: page === 'look' && sub === 'captions' };
+		// An address the page can't show as written (#photos/account-1x, #nowhere) is corrected
+		// in place to what it shows, not left in the address bar (and the history) as it was.
+		if (
+			typeof window !== 'undefined' &&
+			window.location.hash &&
+			window.location.hash !== hashOf(place)
+		)
+			history.replaceState(
+				history.state,
+				'',
+				hashOf(place) || window.location.pathname + window.location.search
+			);
+		return place;
 	};
 	const hashOf = (p: Place) =>
 		p.page === null

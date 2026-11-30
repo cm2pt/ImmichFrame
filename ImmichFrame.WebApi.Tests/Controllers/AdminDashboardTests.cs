@@ -428,7 +428,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         {
             var admin = CreateAdminClient();
             var body = SettingsBody("single");
-            body["General"]!["Webcalendars"] = new JsonArray("webcal://example.com/a.ics", "https://example.com/a.ics");
+            body["General"]!["Webcalendars"] = new JsonArray("webcal://example.com/a.ics", "https://EXAMPLE.com/a.ics");
             var response = await admin.PutAsJsonAsync("/api/Admin/Settings", body);
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("listed twice"));
@@ -450,6 +450,30 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(await twice.Content.ReadAsStringAsync(), Does.Contain("Another screen is already called"));
             // Renaming a screen to its own name is fine.
             Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Living room" })).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
+        // REGRESSION: "Unnamed iPad" as a name made a named screen look like an unnamed one; a
+        // 60-character name was stored although the page caps names at 40.
+        [Test]
+        public async Task Screens_RenameRules()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            await _factory.CreateClient().GetAsync("/api/Config?clientIdentifier=a");
+            Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Unnamed iPad" })).StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = new string('x', 60) })).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            var stored = (string)JsonNode.Parse(await admin.GetStringAsync("/api/Admin/Screens"))!.AsArray()[0]!["name"]!;
+            Assert.That(stored, Has.Length.EqualTo(40));
+        }
+
+        // REGRESSION: cutting at 40 UTF-16 units could leave half an emoji (ending in a joiner).
+        [Test]
+        public void Truncate_KeepsWholeCharacters()
+        {
+            var family = "\U0001F468\u200D\U0001F469\u200D\U0001F467"; // 8 UTF-16 units
+            var name = "ab" + string.Concat(Enumerable.Repeat(family, 6));
+            var cut = ScreenRegistry.Truncate(name, 40)!;
+            Assert.That(cut, Is.EqualTo("ab" + string.Concat(Enumerable.Repeat(family, 4))));
         }
 
         // REGRESSION: an unreachable Immich made the preview answer 500 (a server fault); it's a

@@ -155,14 +155,24 @@
 	}
 
 	function addManual() {
-		const value = manual.trim();
+		let value = manual.trim();
 		if (!value) return;
-		if (manualPattern && !manualPattern.test(value)) {
-			manualError = 'That doesn’t look like a valid ID.';
-			return;
+		if (manualPattern) {
+			// The whole Immich address pasted (…/albums/<id>): the ID is in it. IDs are compared and
+			// stored in lower case, as Immich writes them.
+			const id = value
+				.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)
+				?.at(-1);
+			if (id && !manualPattern.test(value)) value = id;
+			if (!manualPattern.test(value)) {
+				manualError = 'That doesn’t look like an ID or an Immich address with one.';
+				return;
+			}
+			value = value.toLowerCase();
 		}
 		manualError = '';
-		if (!selected.includes(value)) onpick(value);
+		if (!selected.some((s) => s.toLowerCase() === value.toLowerCase())) onpick(value);
+		else manualError = 'That one is already in the list.';
 	}
 
 	// At the end of <body>, so no parent can clip it, and with the admin's styles.

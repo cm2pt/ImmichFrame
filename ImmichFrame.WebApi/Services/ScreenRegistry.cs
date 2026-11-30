@@ -50,7 +50,8 @@ public class ScreenRegistry
 
     public const int MaxIdentifierLength = 100;
     private const int MaxUserAgentLength = 300;
-    private const int MaxNameLength = 100;
+    // The same as the admin page's field (maxlength 40).
+    internal const int MaxNameLength = 40;
 
     private readonly IDbContextFactory<SettingsDbContext>? _dbFactory;
     private readonly TimeProvider _time;
@@ -372,8 +373,23 @@ public class ScreenRegistry
         return cleaned.Length > MaxIdentifierLength ? cleaned[..MaxIdentifierLength] : cleaned;
     }
 
-    private static string? Truncate(string? value, int max) =>
-        value == null || value.Length <= max ? value : value[..max];
+    /// <summary>
+    /// At most <paramref name="max"/> UTF-16 units, cut between whole characters (grapheme
+    /// clusters): never half an emoji such as 👨‍👩‍👧 left ending in a joiner.
+    /// </summary>
+    internal static string? Truncate(string? value, int max)
+    {
+        if (value == null || value.Length <= max) return value;
+        var end = 0;
+        var elements = System.Globalization.StringInfo.GetTextElementEnumerator(value);
+        while (elements.MoveNext())
+        {
+            var next = elements.ElementIndex + ((string)elements.Current).Length;
+            if (next > max) break;
+            end = next;
+        }
+        return value[..end];
+    }
 
     private static ScreenRecord Copy(ScreenRecord r) => new()
     {

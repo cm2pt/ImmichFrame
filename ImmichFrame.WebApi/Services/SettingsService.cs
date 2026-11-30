@@ -396,7 +396,7 @@ public class SettingsService : ISettingsProvider
             var asHttp = System.Text.RegularExpressions.Regex.Replace(calendar ?? "", "^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?://", "https://");
             if (!IsWebAddress(asHttp))
                 throw new SettingsNotValidException($"The calendar “{calendar}” isn’t a link (https:// or webcal://).");
-            if (!calendarsSeen.Add(asHttp))
+            if (!calendarsSeen.Add(CalendarKey(asHttp)))
                 throw new SettingsNotValidException($"The calendar “{calendar}” is listed twice.");
         }
         foreach (var (colour, what) in new[] { (general.PrimaryColor, "The text color"), (general.SecondaryColor, "The box color") })
@@ -509,6 +509,15 @@ public class SettingsService : ISettingsProvider
     // The shared rules below are written with ASCII classes and \z on purpose: .NET's \d and \w
     // match any script's digits and letters, $ matches before a final newline, and a
     // case-insensitive [a-z] matches the Kelvin sign. The page's JavaScript does none of that.
+
+    /// <summary>One calendar however its link is written (admin-editor.svelte.ts calendarKey): webcal://
+    /// is https://, and the scheme and host name ignore case.</summary>
+    internal static string CalendarKey(string url)
+    {
+        var asHttp = System.Text.RegularExpressions.Regex.Replace(url, "^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?://", "https://");
+        return System.Text.RegularExpressions.Regex.Replace(asHttp, "^([A-Za-z]+://)([^/?#]*)",
+            m => m.Groups[1].Value.ToLowerInvariant() + m.Groups[2].Value.ToLowerInvariant());
+    }
 
     /// <summary>A CSS size the frame can use: "17px", "1.2rem", "110%".</summary>
     internal static bool IsTextSize(string value) =>
@@ -787,6 +796,17 @@ public class SettingsService : ISettingsProvider
         {
             var name = CleanName(account.Name);
             account.Name = name.Length == 0 ? null : name;
+        }
+        // A text setting of only spaces is skipped by the checks as "not set", so it's stored as
+        // not set: kept as "  ", the admin page would read it as a value and refuse it on every save.
+        // (Not the admin password: whitespace there is the person's own business.)
+        foreach (var property in typeof(GeneralSettings).GetProperties())
+        {
+            if (property.PropertyType != typeof(string) || !property.CanWrite
+                || property.Name == nameof(GeneralSettings.AdminPassword))
+                continue;
+            if (property.GetValue(settings.GeneralSettingsImpl) is string value && string.IsNullOrWhiteSpace(value))
+                property.SetValue(settings.GeneralSettingsImpl, null);
         }
     }
 

@@ -292,7 +292,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 			break;
 		}
 		// webcal:// and https:// to the same file are one calendar (the server checks the same).
-		const asHttp = calendar.replace(/^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?:\/\//, 'https://');
+		const asHttp = calendarKey(calendar);
 		if (calendarsSeen.includes(asHttp)) {
 			out.push({ text: `The calendar “${calendar}” is listed twice.`, at: look('Calendars') });
 			break;
@@ -316,6 +316,16 @@ export function datesBackwards(
 
 /** A full web address as typed, scheme included (nothing is added before checking). */
 export const isFullWebAddress = (v: string) => isWebLink(v);
+
+/** One calendar however its link is written: webcal:// is https://, and host names ignore case
+ * (SettingsService.CalendarKey does the same). */
+export const calendarKey = (url: string) =>
+	url
+		.replace(/^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?:\/\//, 'https://')
+		.replace(
+			/^([A-Za-z]+:\/\/)([^/?#]*)/,
+			(_, scheme: string, host: string) => scheme.toLowerCase() + host.toLowerCase()
+		);
 
 /** A calendar link: https, http, webcal or webcals, with a host. */
 export const isCalendarLink = (v: string) =>

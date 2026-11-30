@@ -25,6 +25,7 @@ const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' 
 export function relativeTime(then: number, now = Date.now()): string {
 	const seconds = Math.round((then - now) / 1000);
 	const abs = Math.abs(seconds);
+	if (abs < 5) return 'just now';
 	if (abs < 60) return rtf.format(seconds, 'second');
 	if (abs < 3600) return rtf.format(Math.round(seconds / 60), 'minute');
 	if (abs < 86400) return rtf.format(Math.round(seconds / 3600), 'hour');

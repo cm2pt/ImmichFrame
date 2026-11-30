@@ -298,6 +298,29 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
+        // REGRESSION: a colour, text size or icon address of only spaces was stored as-is (the checks
+        // skip it as "not set"), and the admin page then refused it on every save.
+        [Test]
+        public async Task UpdateAsync_WhitespaceOnlyText_IsStoredAsNotSet()
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            var g = settings.GeneralSettingsImpl!;
+            g.PrimaryColor = "  ";
+            g.BaseFontSize = " ";
+            g.WeatherIconUrl = "\t";
+            await service.UpdateAsync(settings);
+            var saved = service.GetRawSettings().GeneralSettingsImpl!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(saved.PrimaryColor, Is.Null);
+                Assert.That(saved.BaseFontSize, Is.Null);
+                Assert.That(saved.WeatherIconUrl, Is.Null);
+            });
+        }
+
         // REGRESSION: the server saved interval 0, a negative transition, a made-up layout or order,
         // a calendar that isn't a link and two accounts with the same name.
         [TestCase("interval", "“Time on each photo”")]

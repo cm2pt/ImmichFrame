@@ -6,7 +6,7 @@
 	import { languageCodes, languageName, sameLanguage } from './language-names';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
-	import { isCalendarLink, isFullWebAddress, isLatLong } from './admin-editor.svelte';
+	import { calendarKey, isCalendarLink, isFullWebAddress, isLatLong } from './admin-editor.svelte';
 	import { isColour, isLanguage, isTextSize } from './admin-rules';
 	import { radioGroup } from './radio-group';
 	import { generalField } from './admin-fields';
@@ -249,7 +249,7 @@
 	}
 	// A calendar is a web link (http, https or webcal); anything else can't be fetched.
 	const calendarLink = (raw: string) => isCalendarLink(raw.trim());
-	const asHttp = (url: string) => url.replace(/^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?:\/\//, 'https://');
+	const asHttp = calendarKey;
 	let calendarProblem = $derived.by(() => {
 		const url = newCalendar.trim();
 		if (!url) return '';

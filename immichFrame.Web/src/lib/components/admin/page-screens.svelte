@@ -56,22 +56,41 @@
 	// After renaming (or not), focus goes back to the row's ⋯ button.
 	async function endRename(id: string) {
 		renaming = null;
+		renameError = '';
 		await tick();
 		document.getElementById(`screen-menu-${id}`)?.focus();
 	}
+	// A name the server refused (another screen's, or "Unnamed …"): said under the field, which
+	// stays open with what was typed, selected, to correct.
+	let renameError = $state('');
 	async function rename(screen: ScreenDto) {
 		const id = screen.clientIdentifier!;
 		actionError = '';
+		renameError = '';
 		try {
 			const res = await adminApi.renameScreen(id, cleanName(renameValue) || null);
-			// A name another screen has: the server says so in words.
-			if (res.status === 409) actionError = res.data.detail ?? 'Another screen has that name.';
-			else if (res.status >= 400) throw new Error();
+			if (res.status === 409) {
+				renameError = res.data.detail ?? 'Another screen has that name.';
+				await tick();
+				document.querySelector<HTMLInputElement>(`#rename-${CSS.escape(id)}`)?.select();
+				return;
+			}
+			if (res.status >= 400) throw new Error();
 		} catch {
 			actionError = `Couldn’t rename ${screenName(screen)}. Try again.`;
 		}
 		await load();
 		await endRename(id);
+	}
+	// At most 40 characters, cut between whole characters (a pasted emoji never ends half-way).
+	function capName(value: string) {
+		if (value.length <= 40) return value;
+		let out = '';
+		for (const { segment } of new Intl.Segmenter().segment(value)) {
+			if (out.length + segment.length > 40) break;
+			out += segment;
+		}
+		return out;
 	}
 	function focusOnMount(node: HTMLInputElement) {
 		requestAnimationFrame(() => node.select());
@@ -242,8 +261,9 @@
 					</span>
 					<div class="min-w-0 flex-1">
 						{#if renaming === screen.clientIdentifier}
+							<!-- The field takes the whole line on a narrow screen, with Save and Cancel under it. -->
 							<form
-								class="flex items-center gap-2"
+								class="flex flex-wrap items-center justify-end gap-2"
 								onsubmit={(e) => {
 									e.preventDefault();
 									rename(screen);
@@ -251,12 +271,21 @@
 							>
 								<!-- Starts selected; Escape cancels, as a text field in a list does. -->
 								<input
+									id="rename-{screen.clientIdentifier}"
 									use:focusOnMount
-									bind:value={renameValue}
+									value={renameValue}
+									oninput={(e) => {
+										renameValue = capName(e.currentTarget.value);
+										if (e.currentTarget.value !== renameValue) e.currentTarget.value = renameValue;
+										renameError = '';
+									}}
 									aria-label="Screen name"
+									aria-invalid={!!renameError}
+									aria-describedby={renameError
+										? `rename-error-${screen.clientIdentifier}`
+										: undefined}
 									placeholder={screenName(screen)}
-									maxlength={40}
-									class="bg-fill h-8 min-w-0 flex-1 rounded-[7px] px-2.5 text-[0.9375rem] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
+									class="bg-fill h-8 min-w-0 flex-[1_1_12rem] rounded-[7px] px-2.5 text-[0.9375rem] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
 									onkeydown={(e) => {
 										if (e.key === 'Escape') {
 											e.preventDefault();
@@ -271,6 +300,15 @@
 									size="small"
 									onclick={() => endRename(screen.clientIdentifier!)}>Cancel</Btn
 								>
+								{#if renameError}
+									<p
+										id="rename-error-{screen.clientIdentifier}"
+										class="basis-full text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+										role="alert"
+									>
+										{renameError}
+									</p>
+								{/if}
 							</form>
 						{:else}
 							<p class="truncate text-[0.9375rem] md:text-[0.875rem]">{screenName(screen)}</p>

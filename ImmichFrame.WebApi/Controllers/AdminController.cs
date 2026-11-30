@@ -270,15 +270,22 @@ namespace ImmichFrame.WebApi.Controllers
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> RenameScreen([FromQuery] string clientIdentifier, [FromBody] ScreenRenameDto rename)
         {
-            // Two screens with one name can't be told apart (in the list, in "Forget …?"): the name
-            // must be its own, compared as account names are.
-            var key = SettingsService.NameKey(rename.Name);
-            if (key.Length > 0 && (await _screenRegistry.GetScreensAsync()).Any(s =>
-                    s.ClientIdentifier != clientIdentifier && SettingsService.NameKey(s.Name) == key))
+            // Compared as it will be stored (cleaned, at most 40 characters). Two screens with one name
+            // can't be told apart (in the list, in "Forget …?"), and "Unnamed …" is how a screen
+            // without a name is listed, so neither is a name of its own.
+            var name = ScreenRegistry.Truncate(SettingsService.CleanName(rename.Name), ScreenRegistry.MaxNameLength) ?? "";
+            var key = SettingsService.NameKey(name);
+            if (key == "unnamed" || key.StartsWith("unnamed "))
             {
-                return Problem(detail: $"Another screen is already called {SettingsService.CleanName(rename.Name)}.", statusCode: StatusCodes.Status409Conflict);
+                return Problem(detail: "“Unnamed …” is how screens without a name are listed. Choose another name.", statusCode: StatusCodes.Status409Conflict);
             }
-            return await _screenRegistry.RenameAsync(clientIdentifier, rename.Name) ? NoContent() : NotFound();
+            var taken = key.Length == 0 ? null : (await _screenRegistry.GetScreensAsync()).FirstOrDefault(s =>
+                s.ClientIdentifier != clientIdentifier && SettingsService.NameKey(s.Name) == key);
+            if (taken != null)
+            {
+                return Problem(detail: $"Another screen is already called {SettingsService.CleanName(taken.Name)}.", statusCode: StatusCodes.Status409Conflict);
+            }
+            return await _screenRegistry.RenameAsync(clientIdentifier, name) ? NoContent() : NotFound();
         }
 
         [HttpDelete("Screens", Name = "ForgetScreen")]
