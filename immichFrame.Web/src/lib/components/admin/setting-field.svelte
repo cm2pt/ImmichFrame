@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { generalDefaults } from './admin-defaults';
 	import PopupSelect from './popup-select.svelte';
 	import { untrack } from 'svelte';
 	import type { AnyFieldDef } from './admin-fields';
@@ -131,7 +132,14 @@
 
 	function updateCustom(value: string) {
 		customDraft = value;
-		if (value === '' || formatExample(value, target.language, field.localized === true) !== null) {
+		// An emptied pattern means the default, as the frame reads it: not a change of its own when
+		// the default is what's saved (the server returns its defaults written out).
+		if (value === '')
+			target[field.key] =
+				field.defaultValue ||
+				((generalDefaults as Record<string, unknown>)[field.key] as string | undefined) ||
+				null;
+		else if (formatExample(value, target.language, field.localized === true) !== null) {
 			target[field.key] = value;
 		}
 	}
@@ -172,40 +180,19 @@
 				onChange={selectFormat}
 			/>
 		{:else}
-			<PopupSelect
-				label={name || field.label || field.key}
-				options={formatOptions}
-				value={customFormat ? CUSTOM_FORMAT : textValue || field.defaultValue || ''}
-				onchange={selectFormat}
-			/>
-		{/if}
-		{#if customFormat}
-			<div class="mt-2">
-				<Field label="Custom pattern" invalid={formatPreview === null}>
-					<Input
-						placeholder={presets[0] ?? ''}
-						value={customDraft}
-						aria-invalid={formatPreview === null}
-						aria-describedby="{uid}-format-help"
-						oninput={(e) => updateCustom(e.currentTarget.value)}
-					/>
-					<!-- Text, not HelperText: HelperText renders in the Field's slot, outside this live region. -->
-					<div id="{uid}-format-help" aria-live="polite">
-						{#if formatPreview === null}
-							<Text color="danger" size="small" class="pt-1">
-								That pattern can’t be read: letters must be date codes (like HH:mm), other text in
-								'quotes'. It isn’t used until it can be read.
-							</Text>
-						{:else}
-							<Text size="small" class="text-label-2 pt-1">
-								{formatPreview ? `Shows as: ${formatPreview}. ` : ''}Patterns follow date-fns
-								(date-fns.org/docs/format).
-							</Text>
-						{/if}
-					</div>
-				</Field>
+			<!-- In a row: the pop-up stays where it was, right-aligned, and the pattern field opens
+			     under it at a fixed width, so the row doesn't jump sideways. -->
+			<div class="flex flex-col items-end {customFormat ? 'max-sm:w-full' : ''}">
+				<PopupSelect
+					label={name || field.label || field.key}
+					options={formatOptions}
+					value={customFormat ? CUSTOM_FORMAT : textValue || field.defaultValue || ''}
+					onchange={selectFormat}
+				/>
+				{#if customFormat}{@render custom('mt-2 w-full text-left sm:w-64')}{/if}
 			</div>
 		{/if}
+		{#if customFormat && field.label}{@render custom('mt-2')}{/if}
 	{:else if field.type === 'list' || field.type === 'guid-list'}
 		<Textarea rows={3} value={listText} oninput={(e) => updateList(e.currentTarget.value)} />
 	{:else}
@@ -222,3 +209,32 @@
 		<HelperText>{field.help}</HelperText>
 	{/if}
 </Field>
+
+{#snippet custom(cls: string)}
+	<div class={cls}>
+		<Field label="Custom pattern" invalid={formatPreview === null}>
+			<Input
+				placeholder={presets[0] ?? ''}
+				value={customDraft}
+				aria-invalid={formatPreview === null}
+				aria-describedby="{uid}-format-help"
+				oninput={(e) => updateCustom(e.currentTarget.value)}
+			/>
+			<!-- Text, not HelperText: HelperText renders in the Field's slot, outside this live region. -->
+			<div id="{uid}-format-help" aria-live="polite">
+				{#if formatPreview === null}
+					<Text color="danger" size="small" class="pt-1">
+						That pattern can’t be read: letters must be date codes (like HH:mm), other text in
+						'quotes'. It isn’t used until it can be read.
+					</Text>
+				{:else}
+					<Text size="small" class="text-label-2 pt-1">
+						{formatPreview
+							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
+							: ''}Patterns follow date-fns (date-fns.org/docs/format).
+					</Text>
+				{/if}
+			</div>
+		</Field>
+	</div>
+{/snippet}

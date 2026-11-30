@@ -235,6 +235,17 @@ export function describeUnsavedChanges(
 			return gone ? `${gone} removed` : 'Account removed';
 		}
 	}
+	// Several accounts removed and nothing else touched: name them ("Family and Grandma removed").
+	if (
+		keys.includes('Accounts.length') &&
+		count < savedCount - 1 &&
+		keys.every((k) => k.startsWith('Accounts.'))
+	) {
+		const gone = savedNames.filter((n) => n && !accountNames.includes(n));
+		if (gone.length === savedCount - count)
+			return `${gone.length === 2 ? gone.join(' and ') : `${gone.length} accounts`} removed`;
+		return `${savedCount - count} accounts removed`;
+	}
 	if (keys.length === 1)
 		return describeUnsavedChange(keys[0], accountNames, currentValue?.(keys[0]));
 	// One control that stores two keys (Movement: zoom and pan) is still one change.

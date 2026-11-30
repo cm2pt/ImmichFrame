@@ -25,7 +25,7 @@
 		key: 'excludedAlbums' | 'excludedPeople' | 'excludedTags';
 		glyph?: GlyphName;
 	}[] = [
-		{ kind: 'album', noun: 'Album', key: 'excludedAlbums' },
+		{ kind: 'album', noun: 'Album', key: 'excludedAlbums', glyph: 'images' },
 		{ kind: 'person', noun: 'Person', key: 'excludedPeople' },
 		{ kind: 'tag', noun: 'Tag', key: 'excludedTags', glyph: 'tag' }
 	];

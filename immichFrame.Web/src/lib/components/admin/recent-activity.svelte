@@ -50,6 +50,8 @@
 	 * Restore… brings back the settings as they were right after it. A run of saves that only
 	 * flipped the same setting back and forth is one row.
 	 */
+	// Rows opened to show all their changes.
+	let expanded: number[] = $state([]);
 	interface Row {
 		version: number;
 		savedAtUtc: string;
@@ -192,12 +194,22 @@
 			>
 				<div class="flex items-center gap-3">
 					<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-						{#each row.lines.slice(0, 3) as line (line)}
+						{#each expanded.includes(row.version) ? row.lines : row.lines.slice(0, 3) as line (line)}
 							<p class="text-[0.9375rem] leading-snug md:text-[0.875rem]">{line}</p>
 						{/each}
-						{#if row.lines.length > 3}<p class="text-label-2 text-[0.8125rem]">
-								and {row.lines.length - 3} more
-							</p>{/if}
+						<!-- The full list, so what a restore brings back can be read before restoring. -->
+						{#if row.lines.length > 3}<button
+								type="button"
+								class="if-hit text-[0.8125rem] text-primary"
+								aria-expanded={expanded.includes(row.version)}
+								onclick={() =>
+									(expanded = expanded.includes(row.version)
+										? expanded.filter((v) => v !== row.version)
+										: [...expanded, row.version])}
+								>{expanded.includes(row.version)
+									? 'Show Less'
+									: `and ${row.lines.length - 3} more`}</button
+							>{/if}
 						<p class="text-label-2 mt-0.5 text-[0.8125rem] md:text-[0.75rem]">
 							{when}{row.saves > 1 ? ` · saved ${row.saves} times` : ''}{latestNote(row, when)}
 						</p>

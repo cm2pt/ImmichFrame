@@ -316,7 +316,9 @@
 	let title = $derived(drill?.title ?? current.title);
 	// The window and tab say where you are, like the title bar of System Settings.
 	$effect(() => {
-		document.title = hashPage === null ? 'ImmichFrame Admin' : `${title} – ImmichFrame Admin`;
+		// On a phone the empty hash is the list of pages; on a computer it shows Photos.
+		const onList = hashPage === null && !matchMedia('(min-width: 48rem)').matches;
+		document.title = onList ? 'ImmichFrame Admin' : `${title} – ImmichFrame Admin`;
 	});
 	let backLabel = $derived(drill?.back ?? 'ImmichFrame');
 	function back() {

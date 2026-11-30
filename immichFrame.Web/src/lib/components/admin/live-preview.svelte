@@ -136,7 +136,13 @@
 	const text = $derived(general.primaryColor || '#f5deb3');
 	const box = $derived(general.secondaryColor || '#000000');
 	const style = $derived(get('style'));
-	const base = $derived(parseFloat(general.baseFontSize || '') || 16);
+	// The frame's root font size in px, from any size it takes ("20px", "1.3rem", "110%").
+	const base = $derived.by(() => {
+		const m = /^([0-9]+(?:\.[0-9]+)?)(px|rem|em|%)$/.exec(general.baseFontSize ?? '');
+		if (!m) return 16;
+		const n = Number(m[1]);
+		return m[2] === 'px' ? n : m[2] === '%' ? (n * 16) / 100 : n * 16;
+	});
 	const fit = $derived(get('imageFill') ? 'object-cover' : 'object-contain');
 	const zoom = $derived(!!get('imageZoom'));
 	const pan = $derived(!!get('imagePan'));

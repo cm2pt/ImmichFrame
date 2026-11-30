@@ -91,7 +91,7 @@
 	});
 	// Seconds, minutes or hours, as a person would say it (a saved 86400 is "24 h", not "1440 min").
 	const duration = (s: number) => {
-		if (s < 60) return `${s} seconds`;
+		if (s < 60) return s === 1 ? '1 second' : `${s} seconds`;
 		if (s < 3600) return s % 60 === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${s % 60} s`;
 		const h = Math.floor(s / 3600);
 		const m = Math.round((s % 3600) / 60);
@@ -133,7 +133,10 @@
 	) =>
 		saved == null || options.some((o) => o.value === String(saved))
 			? options
-			: [...options, { value: String(saved), label: label(saved) }];
+			: // In its place by value, not at the end.
+				[...options, { value: String(saved), label: label(saved) }].sort(
+					(a, b) => Number(a.value) - Number(b.value)
+				);
 	const calendarRanges = [
 		{ value: '1', label: 'Today' },
 		{ value: '2', label: 'Today and Tomorrow' },
@@ -269,8 +272,12 @@
 		typeof window !== 'undefined' && window.isSecureContext && !!navigator.geolocation;
 	let locating = $state(false);
 	let locateError = $state('');
+	// Said by VoiceOver once the coordinates are in (the field itself may be out of view).
+	let locateStatus = $state('');
 	function useMyLocation() {
+		if (locating) return;
 		locateError = '';
+		locateStatus = '';
 		if (!navigator.geolocation) {
 			locateError = 'This browser can’t share its location.';
 			return;
@@ -280,6 +287,7 @@
 			(pos) => {
 				locating = false;
 				general.weatherLatLong = `${pos.coords.latitude.toFixed(3)},${pos.coords.longitude.toFixed(3)}`;
+				locateStatus = `Location set to ${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`;
 			},
 			() => {
 				locating = false;
@@ -408,7 +416,14 @@
 										...placeFormats,
 										{
 											value: get('imageLocationFormat') ?? '',
-											label: get('imageLocationFormat') ?? ''
+											// "Country,City" as words, like the presets: "Country, city".
+											label: (get('imageLocationFormat') ?? '')
+												.split(',')
+												.map((part, i) => {
+													const word = part.trim() === 'State' ? 'region' : part.trim();
+													return i === 0 ? word : word.toLowerCase();
+												})
+												.join(', ')
 										}
 									]}
 							value={get('imageLocationFormat') ?? 'City,State,Country'}
@@ -812,14 +827,18 @@
 			{#if canLocate}
 				<button
 					type="button"
-					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary disabled:opacity-50 md:text-[0.875rem]"
-					disabled={locating}
+					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary aria-disabled:opacity-50 md:text-[0.875rem]"
+					aria-disabled={locating}
+					aria-busy={locating}
 					onclick={useMyLocation}
 				>
+					<!-- Not disabled while it works: a disabled button drops keyboard focus. -->
 					{locating ? 'Finding Your Location…' : 'Use Current Location'}
 				</button>
+				<span class="sr-only" aria-live="polite">{locateStatus}</span>
 			{/if}
 			{#if locateError}<p
+					role="alert"
 					class="border-sep flex min-h-11 items-center border-t py-2 text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 				>
 					{locateError}

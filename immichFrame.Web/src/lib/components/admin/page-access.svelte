@@ -53,7 +53,10 @@
 		label: (n: number) => string
 	) {
 		if (current == null || options.some((o) => o.value === String(current))) return options;
-		return [...options, { value: String(current), label: label(current) }];
+		// In its place by value ("Every 3 Hours" before "Once a Day"), not at the end.
+		return [...options, { value: String(current), label: label(current) }].sort(
+			(a, b) => Number(a.value) - Number(b.value)
+		);
 	}
 
 	interface Props {

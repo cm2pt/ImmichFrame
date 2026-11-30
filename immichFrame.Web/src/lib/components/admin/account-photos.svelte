@@ -208,6 +208,7 @@
 	>
 		<ItemList
 			noun="Album"
+			glyph="images"
 			{accountIndex}
 			selected={(account.albums ?? []) as string[]}
 			items={library.albums}
