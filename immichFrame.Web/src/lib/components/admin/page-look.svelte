@@ -8,6 +8,7 @@
 	import { effective, generalDefaults } from './admin-defaults';
 	import { isLatLong } from './admin-editor.svelte';
 	import { isColour } from './admin-rules';
+	import { radioGroup } from './radio-group';
 	import { generalField } from './admin-fields';
 	import PageCard from './page-card.svelte';
 	import Segmented from './segmented.svelte';
@@ -270,7 +271,12 @@
 	disabled = false
 )}
 	{@const custom = !colors.some((c) => c.value === current.toLowerCase())}
-	<div class="flex items-center gap-3.5 md:gap-2" role="radiogroup" aria-label={label}>
+	<div
+		class="flex items-center gap-3.5 md:gap-2"
+		role="radiogroup"
+		aria-label={label}
+		use:radioGroup
+	>
 		{#each colors as color (color.value)}
 			{@const selected = current.toLowerCase() === color.value}
 			<button
@@ -599,6 +605,7 @@
 			<!-- Like Appearance in System Settings: only the selected thumbnail gets a ring. -->
 			<div
 				class="flex justify-center gap-4 px-1 py-5 sm:justify-start sm:gap-8 sm:px-0"
+				use:radioGroup
 				role="radiogroup"
 				aria-label="Layout"
 			>
@@ -698,7 +705,8 @@
 			>
 				<span class="min-w-0">
 					<span class="block text-[0.9375rem] md:text-[0.875rem]">Clock & Captions</span>
-					<span class="text-label-2 block truncate text-[0.8125rem] md:text-[0.75rem]"
+					<!-- Wraps on a phone, as iOS subtitles do; one line on a Mac. -->
+					<span class="text-label-2 block text-[0.8125rem] md:truncate md:text-[0.75rem]"
 						>{captionSummary}</span
 					>
 				</span>

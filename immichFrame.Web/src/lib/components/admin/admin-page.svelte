@@ -10,6 +10,7 @@
 	import AdminLogin from './admin-login.svelte';
 	import AdminSetup from './admin-setup.svelte';
 	import { invalidFormats } from './format-presets';
+	import { settingLabel } from './admin-history';
 
 	type PageState = 'loading' | 'setup' | 'disabled' | 'file' | 'login' | 'editor' | 'error';
 
@@ -171,7 +172,9 @@
 				const text = typeof data === 'string' && !/^\s*</.test(data) ? data : '';
 				saveError =
 					(typeof data === 'object' && data?.detail) ||
-					(unreadable ? `Couldn’t save: “${unreadable}” has a value the server can’t read.` : '') ||
+					(unreadable
+						? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
+						: '') ||
 					text ||
 					`Couldn’t save (HTTP ${res.status}). Try again.`;
 			}

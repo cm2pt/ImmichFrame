@@ -7,6 +7,22 @@
  */
 let open = 0;
 
+// Safari doesn't focus a button when it's clicked, so "what had focus" is often <body>: the
+// control last pressed is remembered as the one to return to instead.
+let lastPressed: HTMLElement | null = null;
+if (typeof document !== 'undefined') {
+	document.addEventListener(
+		'pointerdown',
+		(e) => {
+			lastPressed =
+				(e.target as HTMLElement | null)?.closest<HTMLElement>(
+					'button, a, [tabindex], [role=radio], [role=switch]'
+				) ?? null;
+		},
+		true
+	);
+}
+
 const focusable =
 	'button:not([disabled]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -15,7 +31,8 @@ export function holdFocus(
 	container: HTMLElement,
 	returnTo?: HTMLElement | string | null
 ): () => void {
-	const active = document.activeElement as HTMLElement | null;
+	const focused = document.activeElement as HTMLElement | null;
+	const active = focused && focused !== document.body ? focused : lastPressed;
 	const shell = document.querySelector<HTMLElement>('.if-shell');
 	open++;
 	shell?.setAttribute('inert', '');

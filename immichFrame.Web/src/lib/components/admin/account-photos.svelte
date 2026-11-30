@@ -2,7 +2,7 @@
 	import PopupSelect from './popup-select.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import { accountDefaults, effective } from './admin-defaults';
-	import { validDays } from './admin-editor.svelte';
+	import { datesBackwards, validDays } from './admin-editor.svelte';
 	import { formatCount, libraryFor } from './admin-library.svelte';
 	import ItemList from './item-list.svelte';
 	import NeverShow from './never-show.svelte';
@@ -55,11 +55,7 @@
 	const dateOnly = (iso: string | null | undefined) => (iso ?? '').substring(0, 10);
 	let badDays = $derived(account.imagesFromDays != null && !validDays(account.imagesFromDays));
 	// Dates that run backwards match nothing; saving is blocked until they're fixed.
-	let backwards = $derived(
-		!!account.imagesFromDate &&
-			!!account.imagesUntilDate &&
-			account.imagesFromDate > account.imagesUntilDate
-	);
+	let backwards = $derived(datesBackwards(account.imagesFromDate, account.imagesUntilDate));
 	// Which empty date is being picked (its field shows only while it is).
 	let editingDate: string | null = $state(null);
 	// A date field that has just replaced its button: focused, with the picker open.
@@ -362,7 +358,11 @@
 					{ value: '2', label: '2 stars and up', short: '★★ and up' },
 					{ value: '3', label: '3 stars and up', short: '★★★ and up' },
 					{ value: '4', label: '4 stars and up', short: '★★★★ and up' },
-					{ value: '5', label: '5 stars', short: '★★★★★' }
+					{ value: '5', label: '5 stars', short: '★★★★★' },
+					// A saved value that isn't one of these (2.5 from a file) shows as itself.
+					...(account.rating != null && ![0, 1, 2, 3, 4, 5].includes(account.rating)
+						? [{ value: String(account.rating), label: `${account.rating} stars` }]
+						: [])
 				]}
 				value={String(account.rating ?? 0)}
 				onchange={(v) => (account.rating = v === '0' ? null : Number(v))}

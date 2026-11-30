@@ -58,7 +58,7 @@ export class AdminEditor {
 					text: `${name}: the minimum rating must be 0 to 5 stars.`,
 					at: photos('Minimum rating')
 				});
-			if (a.imagesFromDate && a.imagesUntilDate && a.imagesFromDate > a.imagesUntilDate)
+			if (datesBackwards(a.imagesFromDate, a.imagesUntilDate))
 				out.push({ text: `${name}: the start date is after the end date.`, at: photos('Taken') });
 		});
 		const named = accounts.map((a) => a.name?.trim().toLowerCase()).filter((n): n is string => !!n);
@@ -77,7 +77,7 @@ export class AdminEditor {
 				text: 'Fix the weather location (latitude, longitude) to save.',
 				at: { page: 'look', title: 'Location' }
 			});
-		if (g.webhook?.trim() && !isWebAddress(g.webhook))
+		if (g.webhook?.trim() && !isFullWebAddress(g.webhook))
 			out.push({
 				text: 'Fix the webhook address to save.',
 				at: { page: 'access', title: 'Webhook' }
@@ -264,7 +264,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		out.push({ text: 'The text size must be a size like 17px.', at: captions('Text size') });
 	if (g.language && !isLanguage(g.language))
 		out.push({ text: 'The language isn’t one the frame can show.', at: captions('Language') });
-	if (g.weatherIconUrl && !isWebAddress(g.weatherIconUrl.replace('{IconId}', 'x')))
+	if (g.weatherIconUrl && !isFullWebAddress(g.weatherIconUrl.replace('{IconId}', 'x')))
 		out.push({ text: 'The weather icon address must be a web address.', at: look('Weather') });
 	for (const calendar of g.webcalendars ?? []) {
 		if (!/^(https?|webcals?):\/\/[^\s/]+\S*$/i.test(calendar)) {
@@ -274,3 +274,18 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 	}
 	return out;
 }
+
+/** The custom range runs backwards (start after end). Compared as dates: the page writes
+ * "…T00:00:00.000Z" and the server returns "…T00:00:00Z", which sort differently as text. */
+export function datesBackwards(
+	from: string | null | undefined,
+	until: string | null | undefined
+): boolean {
+	if (!from || !until) return false;
+	const a = Date.parse(from);
+	const b = Date.parse(until);
+	return !Number.isNaN(a) && !Number.isNaN(b) && a > b;
+}
+
+/** A full web address as typed, scheme included (nothing is added before checking). */
+export const isFullWebAddress = (v: string) => /^https?:\/\/[^\s/?#]+\S*$/i.test(v.trim());

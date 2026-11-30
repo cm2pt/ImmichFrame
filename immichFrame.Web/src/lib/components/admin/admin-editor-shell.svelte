@@ -54,6 +54,9 @@
 	// After saving, focus stays in the bar: on Dismiss once it says Saved, or on Save if the
 	// save failed and it's still there (the button that was pressed may have gone).
 	async function saveNow() {
+		// A new save: the last one's "Saved" or "Restored" no longer describes the bar.
+		justSaved = false;
+		restoredFrom = null;
 		await onsave();
 		await tick();
 		const bar = document.querySelector('.if-savebar');
@@ -331,6 +334,8 @@
 	}
 
 	// Search: switch page, then scroll to the row and highlight it, like System Settings.
+	// While a jump scrolls, the "keep focus clear of the save bar" nudge stays out of its way.
+	let jumping = false;
 	async function jumpTo(hit: SearchHit) {
 		go(hit.page as PageId);
 		lookCaptions = hit.sub === 'captions';
@@ -342,15 +347,37 @@
 			document.querySelector<HTMLElement>(`[data-setting="${CSS.escape(hit.title)}"]`) ??
 			document.querySelector<HTMLElement>(`section[aria-label="${CSS.escape(hit.title)}"]`);
 		if (!target) return;
-		target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-		// Keyboard and VoiceOver users land on the setting too: its first control that is actually
-		// on screen (a segmented control keeps a hidden phone-only <select>), or the row. After a
-		// tap, the row itself, so no focus ring appears around a control nobody pointed at.
-		const control = [
-			...target.querySelectorAll<HTMLElement>(
-				'button:not([disabled]), input:not([disabled]), select:not([disabled]), [role=switch], [role=radio][tabindex="0"], a[href]'
-			)
-		].find((el) => el.getClientRects().length > 0);
+		const visible = (el: Element) => el.getClientRects().length > 0;
+		// The control to land on: a field marked invalid in the same group (what the save bar
+		// points at), else the chosen option, else the first control on screen (a segmented
+		// control keeps a hidden phone-only <select>).
+		const group = target.closest('section') ?? target;
+		const invalid = [...group.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find(visible);
+		const control =
+			invalid ??
+			[
+				...target.querySelectorAll<HTMLElement>(
+					'[role=radio][aria-checked="true"], [role=radio][tabindex="0"]'
+				)
+			].find(visible) ??
+			[
+				...target.querySelectorAll<HTMLElement>(
+					'button:not([disabled]), input:not([disabled]), select:not([disabled]), [role=switch], a[href]'
+				)
+			].find(visible);
+		// Centred in the space above the save bar, so the field (and its error) isn't under it.
+		const row = invalid?.closest<HTMLElement>('[data-setting]') ?? target;
+		const bar = document.querySelector('.if-savebar [class*="rounded-2xl"]');
+		const room = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+		const box = row.getBoundingClientRect();
+		jumping = true;
+		window.scrollTo({
+			top: Math.max(0, window.scrollY + box.top + box.height / 2 - room / 2),
+			behavior: 'smooth'
+		});
+		setTimeout(() => (jumping = false), 900);
+		// Keyboard and VoiceOver users land on it too; after a tap, on the row, so no focus ring
+		// appears around a control nobody pointed at.
 		if (control && !matchMedia('(pointer: coarse)').matches) control.focus({ preventScroll: true });
 		else {
 			target.tabIndex = -1;
@@ -365,10 +392,23 @@
 	let backWidth = $state(44);
 	let viewportWidth = $state(390);
 	// The parent's name while it fits; otherwise "Back", as iOS does (never a cut-off name).
-	let backText = $derived.by(() => {
-		const room = viewportWidth < 360 ? 16 : 24;
-		const limit = scrolled ? room - Math.min(title.length, room - 8) : room - 6;
-		return backLabel.length > limit ? 'Back' : backLabel;
+	// Measured: the name is tried first, and swapped for "Back" if it's wider than its room.
+	let backLabelEl: HTMLElement | undefined = $state();
+	let navTitleEl: HTMLElement | undefined = $state();
+	let backTooLong = $state(false);
+	let backText = $derived(backTooLong ? 'Back' : backLabel);
+	$effect(() => {
+		void backLabel;
+		void scrolled;
+		void title;
+		void viewportWidth;
+		backTooLong = false;
+		requestAnimationFrame(() => {
+			const cut = (el: HTMLElement | undefined) => !!el && el.scrollWidth > el.clientWidth + 1;
+			// The name gives way when it's cut off itself, or when it leaves the shown title too
+			// little room (iOS keeps the title whole and says "Back").
+			if (cut(backLabelEl) || (scrolled && cut(navTitleEl))) backTooLong = true;
+		});
 	});
 	$effect(() => {
 		const onScroll = () => (scrolled = window.scrollY > 44);
@@ -541,7 +581,7 @@
 			const target = e.target as HTMLElement | null;
 			const bar = document.querySelector('.if-savebar [class*="rounded-2xl"]');
 			// Only the page itself: focus in an alert or sheet must not scroll the page behind it.
-			if (!target?.getBoundingClientRect || !bar || bar.contains(target)) return;
+			if (jumping || !target?.getBoundingClientRect || !bar || bar.contains(target)) return;
 			if (!target.closest('.if-shell')) return;
 			const overlap =
 				target.getBoundingClientRect().bottom - (bar.getBoundingClientRect().top - 12);
@@ -667,12 +707,13 @@
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
 					<!-- The parent's name, as iOS does; "Back" once the centred title shows and both
 					     won't fit. -->
-					<span class="truncate">{backText}</span>
+					<span class="truncate" bind:this={backLabelEl}>{backText}</span>
 				</button>
 				<span
 					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
 						? 'opacity-100'
 						: 'opacity-0'}"
+					bind:this={navTitleEl}
 					style="max-width: calc(100% - {2 * backWidth + 24}px)"
 					aria-hidden={!scrolled}>{title}</span
 				>
@@ -882,7 +923,10 @@
 								onclick={() => {
 									const at = editor.problems[0].at!;
 									jumpTo({ ...at, pageTitle: at.page });
-								}}>{editor.problems[0].text}</button
+								}}
+								>{editor.problems[0].text}{editor.problems.length > 1
+									? ` (and ${editor.problems.length - 1} more)`
+									: ''}</button
 							>
 						{:else}
 							<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]">

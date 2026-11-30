@@ -140,6 +140,10 @@ describe('export and restore', () => {
 		expect(() => settingsFromFile({ Accounts: [{ imagesFromDate: 'not a date' }] }, saved)).toThrow(
 			/isn’t a date/
 		);
+		// REGRESSION: "March 3, 2021" passed Date.parse but the server can't read it.
+		expect(() =>
+			settingsFromFile({ Accounts: [{ imagesFromDate: 'March 3, 2021' }] }, saved)
+		).toThrow(/isn’t a date/);
 		expect(() => settingsFromFile({ Accounts: [{ albums: ['not-a-guid'] }] }, saved)).toThrow(
 			/Immich ID/
 		);

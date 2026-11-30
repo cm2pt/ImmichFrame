@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generalProblems, isLatLong, validDays } from './admin-editor.svelte';
+import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
 
 describe('generalProblems', () => {
 	it('accepts the usual settings', () => {
@@ -47,5 +47,14 @@ describe('isLatLong and validDays', () => {
 	it('takes whole days from 1 to 36500', () => {
 		expect([1, 90, 36500].every(validDays)).toBe(true);
 		expect([0, -5, 1.5, 99999].some(validDays)).toBe(false);
+	});
+});
+
+describe('datesBackwards', () => {
+	// REGRESSION: the server's "…T00:00:00Z" sorted after the page's "…T00:00:00.000Z" as text,
+	// so a same-day range was refused after a reload.
+	it('compares as dates, not text', () => {
+		expect(datesBackwards('2024-05-01T00:00:00Z', '2024-05-01T00:00:00.000Z')).toBe(false);
+		expect(datesBackwards('2024-05-02T00:00:00Z', '2024-05-01T00:00:00.000Z')).toBe(true);
 	});
 });

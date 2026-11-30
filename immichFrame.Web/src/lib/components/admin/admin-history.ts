@@ -25,8 +25,8 @@ const labels: Record<string, string> = {
 	ShowPhotoDate: 'Date taken',
 	PhotoDateFormat: 'Date taken format',
 	ShowImageDesc: 'Description',
-	ShowPeopleDesc: 'People on the photo',
-	ShowTagsDesc: 'Tags on the photo',
+	ShowPeopleDesc: 'People',
+	ShowTagsDesc: 'Tags',
 	ShowAlbumName: 'Album name',
 	ShowImageLocation: 'Place',
 	ImageLocationFormat: 'Place format',
@@ -37,8 +37,8 @@ const labels: Record<string, string> = {
 	WeatherIconUrl: 'Weather icons',
 	Webcalendars: 'Calendars',
 	DownloadImages: 'Keep images on disk',
-	RenewImagesDuration: 'Image cache length',
-	RefreshAlbumPeopleInterval: 'Album refresh',
+	RenewImagesDuration: 'Download again after',
+	RefreshAlbumPeopleInterval: 'Refresh albums and people',
 	Webhook: 'Webhook',
 	AuthenticationSecret: 'Frame secret',
 	AdminPassword: 'Admin password',
@@ -62,7 +62,7 @@ const labels: Record<string, string> = {
 	ExcludedPeople: 'Never-show people',
 	ExcludedTags: 'Never-show tags',
 	SlideshowOrder: 'Order',
-	CalendarDaysAhead: 'Calendar days ahead',
+	CalendarDaysAhead: 'Show events for',
 	ShowPeopleAge: 'Ages',
 	People: 'People',
 	Tags: 'Tags',
@@ -70,9 +70,9 @@ const labels: Record<string, string> = {
 };
 
 const values: Record<string, Record<string, string>> = {
-	Layout: { single: 'One photo', splitview: 'Two portraits' },
+	Layout: { single: 'One Photo', splitview: 'Two Portraits' },
 	Style: { blur: 'Frosted', solid: 'Solid', transition: 'Fade', none: 'None' },
-	ImageFill: { true: 'Fill screen', false: 'Fit whole photo' },
+	ImageFill: { true: 'Fill', false: 'Fit' },
 	UnitSystem: { metric: 'Metric', imperial: 'Imperial' },
 	TransitionDuration: { '0.5': 'Quick', '1': 'Gentle', '2': 'Slow' },
 	PrimaryColor: {

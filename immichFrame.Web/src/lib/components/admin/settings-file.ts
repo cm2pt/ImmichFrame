@@ -104,7 +104,8 @@ function clean(
 				throw wrong('has an ID that isn’t an Immich ID');
 			if (
 				(key === 'imagesFromDate' || key === 'imagesUntilDate') &&
-				Number.isNaN(Date.parse(value as string))
+				(!/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value as string) ||
+					Number.isNaN(Date.parse(value as string)))
 			)
 				throw wrong('isn’t a date');
 		}

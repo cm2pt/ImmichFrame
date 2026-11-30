@@ -9,6 +9,7 @@
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
+	import { isFullWebAddress } from './admin-editor.svelte';
 	import {
 		accountLabel,
 		connectionOf,
@@ -113,7 +114,7 @@
 	let passwordSheet = $state(false);
 
 	// Accounts: a list of rows; each opens its details in a sheet.
-	let badWebhook = $derived(!!general.webhook?.trim() && !isWebAddress(general.webhook));
+	let badWebhook = $derived(!!general.webhook?.trim() && !isFullWebAddress(general.webhook));
 	let openAccount: number | null = $state(null);
 	let openedFromElsewhere = false;
 	function closeAccount() {
@@ -568,6 +569,7 @@
 					placeholder="https://…"
 					value={general.webhook ?? ''}
 					oninput={(v) => (general.webhook = v)}
+					onchange={(v) => (general.webhook = v.trim() ? withScheme(v) : v)}
 					invalid={badWebhook}
 					describedby={badWebhook ? 'webhook-error' : undefined}
 				/>
