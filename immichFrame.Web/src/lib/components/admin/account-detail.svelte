@@ -14,6 +14,8 @@
 		success?: boolean;
 		message?: string;
 		version?: string | null;
+		/** The address and key it was checked with: edit either and the result no longer applies. */
+		for?: string;
 	}
 
 	interface Props {
@@ -63,7 +65,8 @@
 		avatarOf={index}
 	/>
 	<p class="text-[1.0625rem] font-semibold">
-		{onremove ? name : account.name?.trim() || immichName || 'New Account'}
+		<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
+		{onremove ? name : account.name?.trim() || immichName || ''}
 	</p>
 	<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem]">
 		{#if status?.testing}
@@ -166,7 +169,7 @@
 
 <!-- What's required first (where it comes from), then the optional name, in both the Add and the
      Edit sheet. -->
-<PageCard footer="Only for this page, e.g. Family or Joana. The frame never shows it.">
+<PageCard footer="Only for this page, e.g. Family or Grandma. The frame never shows it.">
 	<FieldRow
 		title="Name"
 		placeholder={immichName || 'Optional'}

@@ -159,6 +159,20 @@
 	let phoneSearchEngaged = $state(false);
 	let sidebarSearching = $state(false);
 
+	// Moving to another screen never leaves keyboard and VoiceOver focus on nothing: if the
+	// control that had it went away with the old screen, the new screen's title takes it.
+	$effect(() => {
+		void hashOf({ page: hashPage, account: photosAccount, captions: lookCaptions });
+		const frame = requestAnimationFrame(() => {
+			const active = document.activeElement;
+			if (active && active !== document.body && active.isConnected) return;
+			const heading = [...document.querySelectorAll<HTMLElement>('[data-page-title]')].find(
+				(h) => h.getClientRects().length > 0
+			);
+			heading?.focus({ preventScroll: true });
+		});
+		return () => cancelAnimationFrame(frame);
+	});
 	// Any change of place becomes a history entry (marked, so Back knows it can go back).
 	$effect(() => {
 		const want = hashOf({ page: hashPage, account: photosAccount, captions: lookCaptions });
@@ -186,11 +200,10 @@
 		requestAnimationFrame(() => window.scrollTo({ top: y }));
 	}
 
+	// Choosing a section, even the current one, goes to its top level, as System Settings does.
 	function go(id: PageId | null) {
-		if (id !== hashPage) {
-			lookCaptions = false;
-			photosAccount = null;
-		}
+		lookCaptions = false;
+		photosAccount = null;
 		hashPage = id;
 		window.scrollTo({ top: 0 });
 	}
@@ -260,6 +273,13 @@
 	// Phone nav bar: becomes solid once the page's large title has scrolled under it.
 	let scrolled = $state(false);
 	let backWidth = $state(44);
+	let viewportWidth = $state(390);
+	// The parent's name while it fits; otherwise "Back", as iOS does (never a cut-off name).
+	let backText = $derived.by(() => {
+		const room = viewportWidth < 360 ? 16 : 24;
+		const limit = scrolled ? room - Math.min(title.length, room - 8) : room - 6;
+		return backLabel.length > limit ? 'Back' : backLabel;
+	});
 	$effect(() => {
 		const onScroll = () => (scrolled = window.scrollY > 44);
 		onScroll();
@@ -279,7 +299,7 @@
 	}
 
 	let canSave = $derived(
-		editor.dirty && !saving && invalidFormats.size === 0 && editor.badRanges.length === 0
+		editor.dirty && !saving && invalidFormats.size === 0 && editor.problems.length === 0
 	);
 
 	onMount(() => {
@@ -375,10 +395,21 @@
 
 	// The bar stays a moment after saving to confirm it (longer when there are warnings).
 	let justSaved = $state(false);
+	// Set by Restore, so the bar confirms what came back ("Restored the settings from 2:34 AM").
+	let restoredFrom: string | null = $state(null);
 	$effect(() => {
 		if (!savedAt) return;
 		justSaved = true;
 		const timer = setTimeout(() => (justSaved = false), saveWarnings.length ? 12_000 : 2_500);
+		return () => clearTimeout(timer);
+	});
+	$effect(() => {
+		if (!restoredFrom) return;
+		justSaved = true;
+		const timer = setTimeout(() => {
+			justSaved = false;
+			restoredFrom = null;
+		}, 4_000);
 		return () => clearTimeout(timer);
 	});
 
@@ -446,6 +477,8 @@
 	</span>
 {/snippet}
 
+<svelte:window bind:innerWidth={viewportWidth} />
+
 <div class="if-shell min-h-dvh overflow-x-clip">
 	<!-- Phone: the root list, then each page pushed with a back button. On a page this wrapper
 	     holds only the nav bar, so it is what sticks (a sticky child of a box its own height
@@ -456,7 +489,9 @@
 				<!-- iOS collapses the large title while the search field is in use. -->
 				{#if !phoneSearchEngaged}
 					<h1
-						class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em]"
+						data-page-title
+						tabindex="-1"
+						class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em] outline-none"
 						transition:slide={{ duration: 180 }}
 					>
 						ImmichFrame
@@ -536,9 +571,7 @@
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
 					<!-- The parent's name, as iOS does; "Back" once the centred title shows and both
 					     won't fit. -->
-					<span class="truncate"
-						>{scrolled && backLabel.length + title.length > 24 ? 'Back' : backLabel}</span
-					>
+					<span class="truncate">{backText}</span>
 				</button>
 				<span
 					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
@@ -646,7 +679,9 @@
 							</button>
 						{/if}
 						<h1
-							class="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] md:text-[2rem] md:tracking-[-0.025em]"
+							data-page-title
+							tabindex="-1"
+							class="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] outline-none md:text-[2rem] md:tracking-[-0.025em]"
 						>
 							{title}
 						</h1>
@@ -704,7 +739,10 @@
 									refreshKey={savedAt}
 									dirty={editor.dirty}
 									accounts={editor.settings.Accounts ?? []}
-									onrestored={onreload}
+									onrestored={(when) => {
+										onreload();
+										restoredFrom = when;
+									}}
 								/>
 								<SettingsBackup saved={savedSettings} onrestore={restoreFromFile} />
 							{/if}
@@ -737,8 +775,8 @@
 						</p>
 					{:else if editor.dirty}
 						<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem]">
-							{editor.badRanges.length > 0
-								? 'The start date is after the end date. Fix it to save.'
+							{editor.problems.length > 0
+								? editor.problems[0]
 								: invalidFormats.size > 0
 									? 'Fix the invalid date or clock pattern to save'
 									: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
@@ -753,7 +791,11 @@
 										stroke={2}
 									/>
 								</span>
-								{saveWarnings.length ? 'Saved, with a warning' : 'Saved'}
+								{restoredFrom
+									? `Restored the settings from ${restoredFrom}`
+									: saveWarnings.length
+										? 'Saved, with a warning'
+										: 'Saved'}
 							</span>
 							<!-- Two lines at most, so it never covers the page; the whole text is in the tooltip
 							     and read out in full. -->
@@ -777,9 +819,7 @@
 								class="if-hit"
 								onclick={discard}
 							>
-								{editor.changeCount > 3 && !unsavedPhrase
-									? `Discard ${editor.changeCount}`
-									: 'Discard'}
+								Discard
 							</Btn>
 							<Btn
 								size="small"

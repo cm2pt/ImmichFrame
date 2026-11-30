@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Btn from './btn.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import PageCard from './page-card.svelte';
 	import type { ServerAccountSettings, SettingsHistoryEntryDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
@@ -14,7 +14,8 @@
 		refreshKey: number;
 		dirty: boolean;
 		accounts: ServerAccountSettings[];
-		onrestored: () => void;
+		/** After a restore, with when the restored version was saved ("Today, 2:34 AM"). */
+		onrestored: (when: string) => void;
 	}
 
 	let { refreshKey, dirty, accounts, onrestored }: Props = $props();
@@ -89,7 +90,19 @@
 				...(m ? { key: m[1], from: m[2], to: m[3] } : {})
 			});
 		}
-		return out;
+		// A run that changed one setting and changed it back says nothing: it goes, and its saves
+		// count with the version before it, which is what the settings equal now.
+		const shown: typeof out = [];
+		let carried = 0;
+		for (const row of out) {
+			if (row.key !== undefined && row.from === row.to) {
+				carried += row.saves;
+				continue;
+			}
+			shown.push({ ...row, saves: row.saves + carried });
+			carried = 0;
+		}
+		return shown;
 	});
 
 	async function restore(row: Row) {
@@ -98,9 +111,12 @@
 		try {
 			const res = await adminApi.restoreSettingsVersion(row.version);
 			if (res.status !== 200) throw new Error();
-			onrestored();
-			// The restore is itself a new version: list it.
+			onrestored(savedAt(new Date(row.savedAtUtc).getTime()));
+			// The restore is itself a new version: list it, and put focus on it (the button that
+			// had focus is gone).
 			await load();
+			await tick();
+			document.querySelector<HTMLElement>('[data-history-row]')?.focus({ preventScroll: true });
 		} catch {
 			error = 'That didn’t work. Try again.';
 		} finally {
@@ -149,7 +165,11 @@
 	{:else}
 		{#each showAll ? rows : rows.slice(0, 6) as row, index (row.version)}
 			{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
-			<div class="border-sep border-t py-2.5 first:border-t-0">
+			<div
+				class="border-sep border-t py-2.5 outline-none first:border-t-0"
+				data-history-row={index}
+				tabindex="-1"
+			>
 				<div class="flex items-center gap-3">
 					<div class="min-w-0 flex-1">
 						{#each row.lines.slice(0, 3) as line (line)}
@@ -167,6 +187,7 @@
 					{:else if confirming !== row.version}
 						<Btn
 							id={`history-${row.version}`}
+							aria-label={`Restore the settings from ${when} (version ${row.version})`}
 							class="if-hit"
 							size="small"
 							variant="outline"
@@ -193,7 +214,12 @@
 			<button
 				type="button"
 				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] text-primary"
-				onclick={() => (showAll = true)}>Show All {rows.length}</button
+				onclick={async () => {
+					showAll = true;
+					// The button goes away: focus moves to the first row it revealed.
+					await tick();
+					document.querySelector<HTMLElement>('[data-history-row="6"]')?.focus();
+				}}>Show All {rows.length}</button
 			>
 		{/if}
 	{/if}

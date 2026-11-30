@@ -274,6 +274,54 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(service.Current.Accounts.Single().ApiKey, Is.EqualTo("key123"));
         }
 
+        // REGRESSION: the admin page could save "http://not a url", -5 days or unreadable coordinates.
+        [TestCase("not a url", null, null, null, "server address")]
+        [TestCase("http://not a url", null, null, null, "server address")]
+        [TestCase("http://immich:2283", -5, null, null, "number of days")]
+        [TestCase("http://immich:2283", 0, null, null, "number of days")]
+        [TestCase("http://immich:2283", null, "somewhere nice", null, "weather location")]
+        [TestCase("http://immich:2283", null, null, "ftp:/x y", "webhook")]
+        public async Task UpdateAsync_UnusableAdminInput_IsRejected(string url, int? days, string? latLong, string? webhook, string mentions)
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetRawSettings();
+            var account = settings.AccountsImpl.First();
+            account.ImmichServerUrl = url;
+            account.ImagesFromDays = days;
+            settings.GeneralSettingsImpl!.WeatherLatLong = latLong;
+            settings.GeneralSettingsImpl.Webhook = webhook;
+
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(ex!.Message, Does.Contain(mentions));
+        }
+
+        // Docker service names have underscores (http://immich_server:2283): those must save.
+        [TestCase("http://immich_server:2283")]
+        [TestCase("https://immich.example.com")]
+        [TestCase("http://192.168.1.162:2283")]
+        public async Task UpdateAsync_UsualServerAddresses_AreAccepted(string url)
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetRawSettings();
+            settings.AccountsImpl.First().ImmichServerUrl = url;
+
+            await service.UpdateAsync(settings);
+            Assert.That(service.GetRawSettings().AccountsImpl.First().ImmichServerUrl, Is.EqualTo(url));
+        }
+
+        [TestCase("38.72,-9.14", true)]
+        [TestCase("38.72, -9.14", true)]
+        [TestCase("91,0", false)]
+        [TestCase("somewhere", false)]
+        public void IsLatLong_AcceptsOnlyCoordinates(string value, bool expected) =>
+            Assert.That(SettingsService.IsLatLong(value), Is.EqualTo(expected));
+
         [Test]
         public async Task TryClaimSetupAsync_OnlyFirstConcurrentClaimWins()
         {

@@ -6,6 +6,7 @@
 	import * as locales from 'date-fns/locale';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
+	import { isLatLong } from './admin-editor.svelte';
 	import { generalField } from './admin-fields';
 	import PageCard from './page-card.svelte';
 	import Segmented from './segmented.svelte';
@@ -41,6 +42,7 @@
 		return list[0].toUpperCase() + list.slice(1);
 	});
 
+	let badLatLong = $derived(!!general.weatherLatLong?.trim() && !isLatLong(general.weatherLatLong));
 	// Notes about the weather go under its group, as everywhere else.
 	let weatherFooter = $derived(
 		!general.weatherApiKey
@@ -698,7 +700,18 @@
 					placeholder="Latitude, longitude"
 					value={general.weatherLatLong}
 					oninput={(v) => (general.weatherLatLong = v)}
+					invalid={badLatLong}
+					describedby={badLatLong ? 'latlong-error' : undefined}
 				/>
+				{#if badLatLong}
+					<p
+						id="latlong-error"
+						class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+						aria-live="polite"
+					>
+						Use latitude, longitude, like 38.72, -9.14, or Use Current Location.
+					</p>
+				{/if}
 				{#if general.weatherApiKey && general.weatherLatLong}
 					<!-- The place the numbers point at, as its own row while editing them. -->
 					<div

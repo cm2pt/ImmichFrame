@@ -400,6 +400,12 @@ body.if-sheet-open .if-savebar {
 	outline: 3px solid color-mix(in srgb, var(--if-accent-fill) 55%, transparent);
 	outline-offset: 1px;
 }
+/* A filled button (Save) gets its ring in the full accent, set off by a gap, so it shows on the
+   white save bar. */
+.if-admin .bg-accent:focus-visible {
+	outline: 3px solid var(--if-accent-fill);
+	outline-offset: 2px;
+}
 /* Text goes in borderless fields: the ring belongs to the field around them (the search box),
    and in a settings row the caret is enough, as in iOS Settings. */
 .if-admin

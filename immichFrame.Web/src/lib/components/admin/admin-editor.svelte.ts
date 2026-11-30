@@ -1,5 +1,6 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts } from './format-presets';
+import { isWebAddress } from './admin-library.svelte';
 
 /**
  * The settings being edited, plus the last saved copy. Dirty is a structural comparison,
@@ -31,13 +32,24 @@ export class AdminEditor {
 		this.changedKeys.map(settingOf).filter((k, i, all) => all.indexOf(k) === i).length
 	);
 
-	/** Accounts whose custom dates run backwards (start after end): the frame would show
-	 * nothing, so they block saving until fixed. */
-	badRanges = $derived(
-		(this.settings.Accounts ?? []).flatMap((a, i) =>
-			a.imagesFromDate && a.imagesUntilDate && a.imagesFromDate > a.imagesUntilDate ? [i] : []
-		)
-	);
+	/** What can't be saved as it is, in the save bar's words (the first one is shown). The
+	 * server refuses the same things; checking here keeps Save off and says why. */
+	problems = $derived.by(() => {
+		const out: string[] = [];
+		(this.settings.Accounts ?? []).forEach((a, i) => {
+			const name = a.name?.trim() || `Account ${i + 1}`;
+			if (!isWebAddress(a.immichServerUrl)) out.push(`${name}: fix the server address to save.`);
+			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
+				out.push(`${name}: the number of days must be 1 to 36,500.`);
+			if (a.imagesFromDate && a.imagesUntilDate && a.imagesFromDate > a.imagesUntilDate)
+				out.push(`${name}: the start date is after the end date.`);
+		});
+		const g = this.settings.General ?? {};
+		if (g.weatherLatLong?.trim() && !isLatLong(g.weatherLatLong))
+			out.push('Fix the weather location (latitude, longitude) to save.');
+		if (g.webhook?.trim() && !isWebAddress(g.webhook)) out.push('Fix the webhook address to save.');
+		return out;
+	});
 
 	load(settings: ServerSettings) {
 		// Unfinished format drafts belong to the document being replaced (reload, discard, restore).
@@ -110,4 +122,15 @@ export function settingOf(key: string): string {
 	const dot = key.lastIndexOf('.');
 	const field = key.slice(dot + 1);
 	return sameSetting[field] ? key.slice(0, dot + 1) + sameSetting[field] : key;
+}
+
+/** A whole number of days the frame can use (1 day to about 100 years). */
+export const validDays = (n: number) => Number.isInteger(n) && n >= 1 && n <= 36500;
+
+/** "38.72,-9.14" or "38.72, -9.14": two numbers within the ranges a place can have. */
+export function isLatLong(value: string): boolean {
+	const parts = value.split(',').map((p) => p.trim());
+	if (parts.length !== 2 || parts.some((p) => !/^-?\d+(\.\d+)?$/.test(p))) return false;
+	const [lat, lon] = parts.map(Number);
+	return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 }

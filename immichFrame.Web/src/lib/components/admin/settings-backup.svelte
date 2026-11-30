@@ -3,6 +3,8 @@
 	import PageCard from './page-card.svelte';
 	import type { ServerSettings } from '$lib/immichFrameApi';
 	import { accountSecrets, generalSecrets } from './admin-defaults';
+	import { settingsFromFile } from './settings-file';
+	import AlertDialog from './alert-dialog.svelte';
 
 	interface Props {
 		/** The last saved settings (a download never includes unsaved edits). */
@@ -31,33 +33,19 @@
 		URL.revokeObjectURL(a.href);
 	}
 
+	// A file that would remove accounts asks first: it's easy to load the wrong one.
+	let pending: { settings: ServerSettings; removed: number } | null = $state(null);
+	function load(settings: ServerSettings) {
+		onrestore(settings);
+		message = 'Loaded. Review the changes, then Save.';
+	}
+
 	async function restore(file: File) {
 		try {
-			const parsed = JSON.parse(await file.text());
-			if (typeof parsed !== 'object' || parsed === null || (!parsed.General && !parsed.Accounts)) {
-				throw new Error('not a settings file');
-			}
-			const restored: ServerSettings = {
-				General: { ...(parsed.General ?? {}) },
-				Accounts: [...(parsed.Accounts ?? [])]
-			};
-			// Secrets aren't in downloads: keep the current ones (accounts matched by server address).
-			for (const key of generalSecrets) {
-				const g = restored.General as Record<string, unknown>;
-				if (!g[key]) g[key] = (saved.General as Record<string, unknown> | undefined)?.[key];
-			}
-			for (const account of restored.Accounts ?? []) {
-				const match = (saved.Accounts ?? []).find(
-					(a) => a.immichServerUrl === account.immichServerUrl
-				);
-				for (const key of accountSecrets) {
-					const a = account as Record<string, unknown>;
-					if (!a[key] && !account.apiKeyFile && match)
-						a[key] = (match as Record<string, unknown>)[key];
-				}
-			}
-			onrestore(restored);
-			message = 'Loaded. Review the changes, then Save.';
+			const settings = settingsFromFile(JSON.parse(await file.text()), saved);
+			const removed = (saved.Accounts?.length ?? 0) - (settings.Accounts?.length ?? 0);
+			if (removed > 0) pending = { settings, removed };
+			else load(settings);
 		} catch {
 			message = 'That file isn’t an ImmichFrame settings download.';
 		} finally {
@@ -101,3 +89,24 @@
 		/>
 	</div>
 </PageCard>
+
+{#if pending}
+	<AlertDialog
+		title={pending.removed === 1
+			? 'This file removes an account'
+			: `This file removes ${pending.removed} accounts`}
+		message="Their photos leave the frame if you save. Nothing changes until then."
+		buttons={[
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (pending = null) },
+			{
+				label: 'Load',
+				role: 'destructive',
+				onclick: () => {
+					const settings = pending!.settings;
+					pending = null;
+					load(settings);
+				}
+			}
+		]}
+	/>
+{/if}

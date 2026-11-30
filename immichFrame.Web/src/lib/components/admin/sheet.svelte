@@ -17,6 +17,8 @@
 		/** A sheet that creates something: Cancel and this button (e.g. Add) instead of Done,
 		 * in the phone's nav bar and at the bottom right on desktop. */
 		confirm?: { label: string; disabled?: boolean; onconfirm: () => void };
+		/** Done is off while something in the sheet can't be kept as it is. */
+		doneDisabled?: boolean;
 	}
 
 	let {
@@ -26,7 +28,8 @@
 		children,
 		actions,
 		hideTitle = false,
-		confirm
+		confirm,
+		doneDisabled = false
 	}: Props = $props();
 
 	let panel: HTMLElement | undefined = $state();
@@ -119,7 +122,7 @@
 			<button
 				type="button"
 				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
-				disabled={confirm?.disabled}
+				disabled={confirm ? confirm.disabled : doneDisabled}
 				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
 			>
 		</header>
@@ -146,7 +149,8 @@
 			{:else}
 				<button
 					type="button"
-					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					disabled={doneDisabled}
 					onclick={onclose}>Done</button
 				>
 			{/if}

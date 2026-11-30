@@ -2,6 +2,7 @@
 	import PopupSelect from './popup-select.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import { accountDefaults, effective } from './admin-defaults';
+	import { validDays } from './admin-editor.svelte';
 	import { formatCount, libraryFor } from './admin-library.svelte';
 	import ItemList from './item-list.svelte';
 	import NeverShow from './never-show.svelte';
@@ -52,6 +53,7 @@
 	let excludedTagsMap = $derived(marks(account.excludedTags, 'In Never show'));
 
 	const dateOnly = (iso: string | null | undefined) => (iso ?? '').substring(0, 10);
+	let badDays = $derived(account.imagesFromDays != null && !validDays(account.imagesFromDays));
 	// Dates that run backwards match nothing; saving is blocked until they're fixed.
 	let backwards = $derived(
 		!!account.imagesFromDate &&
@@ -294,6 +296,9 @@
 							min="1"
 							placeholder={String(DEFAULT_DAYS)}
 							aria-label="Number of days"
+							max="36500"
+							aria-invalid={badDays || undefined}
+							aria-describedby={badDays ? 'days-error' : undefined}
 							class="bg-fill h-8 w-20 rounded-[7px] px-2.5 text-right text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
 							value={account.imagesFromDays?.toString() ?? ''}
 							oninput={(e) => {
@@ -305,6 +310,15 @@
 					</span>
 				{/snippet}
 			</SettingRow>
+			{#if badDays}
+				<p
+					id="days-error"
+					class="ml-6 pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					role="alert"
+				>
+					Enter a whole number of days, from 1 to 36,500.
+				</p>
+			{/if}
 		{:else}
 			<SettingRow title="From" nested>
 				{#snippet control()}{@render datePick(

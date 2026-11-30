@@ -138,3 +138,16 @@ export function isWebAddress(address: string | null | undefined): boolean {
 		return false;
 	}
 }
+
+/** The address and key an account connects with, to tell whether a check still applies. */
+export const connectionOf = (account: ServerAccountSettings) =>
+	JSON.stringify([account.immichServerUrl ?? '', account.apiKey ?? '', account.apiKeyFile ?? '']);
+
+/** A connection check's result while it still describes the account as it is now: editing the
+ * address or the key makes an earlier "Can't connect…" no longer true. */
+export function current<T extends { testing: boolean; for?: string }>(
+	status: T | undefined,
+	account: ServerAccountSettings
+): T | undefined {
+	return status && (status.testing || status.for === connectionOf(account)) ? status : undefined;
+}

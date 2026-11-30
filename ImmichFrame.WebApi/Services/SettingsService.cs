@@ -263,6 +263,7 @@ public class SettingsService : ISettingsProvider
     public async Task<IServerSettings> UpdateAsync(ServerSettings raw)
     {
         EnsureMutable();
+        CheckAdminInput(raw);
         var validated = NormalizeAndValidate(raw);
 
         await _updateLock.WaitAsync();
@@ -305,6 +306,51 @@ public class SettingsService : ISettingsProvider
         {
             _updateLock.Release();
         }
+    }
+
+    /// <summary>
+    /// What the admin page may not save: values the frame can't use (a server address that isn't
+    /// a web address, a date window of zero or negative days, unreadable weather coordinates, a
+    /// webhook that isn't a web address). Only for saves from the page: config files and older
+    /// versions being restored load as before.
+    /// </summary>
+    internal static void CheckAdminInput(ServerSettings raw)
+    {
+        static bool IsWebAddress(string? value) =>
+            Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && !string.IsNullOrEmpty(uri.Host)
+            && !value!.Any(char.IsWhiteSpace);
+
+        var accounts = raw.AccountsImpl?.ToList() ?? [];
+        for (var i = 0; i < accounts.Count; i++)
+        {
+            var account = accounts[i];
+            var name = string.IsNullOrWhiteSpace(account.Name) ? $"Account {i + 1}" : account.Name.Trim();
+            if (!IsWebAddress(account.ImmichServerUrl))
+                throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
+            if (account.ImagesFromDays is < 1 or > 36500)
+                throw new SettingsNotValidException($"{name}: the number of days must be between 1 and 36500.");
+            if (account.ImagesFromDate is { } from && account.ImagesUntilDate is { } until && from > until)
+                throw new SettingsNotValidException($"{name}: the start date is after the end date.");
+        }
+
+        var general = raw.GeneralSettingsImpl;
+        if (general == null) return;
+        if (!string.IsNullOrWhiteSpace(general.Webhook) && !IsWebAddress(general.Webhook))
+            throw new SettingsNotValidException("The webhook must be a web address, like https://example.com/hook.");
+        if (!string.IsNullOrWhiteSpace(general.WeatherLatLong) && !IsLatLong(general.WeatherLatLong))
+            throw new SettingsNotValidException("The weather location must be latitude, longitude, like 38.72, -9.14.");
+    }
+
+    /// <summary>"38.72,-9.14" or "38.72, -9.14": two numbers, within the ranges a place can have.</summary>
+    internal static bool IsLatLong(string value)
+    {
+        var parts = value.Split(',');
+        return parts.Length == 2
+               && double.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat)
+               && double.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lon)
+               && lat is >= -90 and <= 90 && lon is >= -180 and <= 180;
     }
 
     private static ServerSettings NormalizeAndValidate(ServerSettings raw)

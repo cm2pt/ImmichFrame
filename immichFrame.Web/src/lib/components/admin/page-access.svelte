@@ -11,6 +11,8 @@
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import {
 		accountLabel,
+		connectionOf,
+		current as stillCurrent,
 		isWebAddress,
 		libraryFor,
 		monogramOf,
@@ -111,6 +113,7 @@
 	let passwordSheet = $state(false);
 
 	// Accounts: a list of rows; each opens its details in a sheet.
+	let badWebhook = $derived(!!general.webhook?.trim() && !isWebAddress(general.webhook));
 	let openAccount: number | null = $state(null);
 	let openedFromElsewhere = false;
 	function closeAccount() {
@@ -135,6 +138,10 @@
 	};
 
 	async function check(account: ServerAccountSettings): Promise<AccountStatus> {
+		const checked = connectionOf(account);
+		return { ...(await runCheck(account)), for: checked };
+	}
+	async function runCheck(account: ServerAccountSettings): Promise<AccountStatus> {
 		try {
 			const res = await adminApi.testAccount(JSON.parse(JSON.stringify(account)));
 			return res.status === 200
@@ -239,7 +246,7 @@
 		footer="Where each account’s photos come from. The frame only reads from Immich, and keys stay on the server; which photos show is set under Photos."
 	>
 		{#each settings.Accounts ?? [] as account, index (index)}
-			{@const status = statuses[index]}
+			{@const status = stillCurrent(statuses[index], account)}
 			<button
 				id={`account-row-${index}`}
 				type="button"
@@ -261,14 +268,15 @@
 						{:else if status && !status.testing}
 							<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 						{/if}
+						<!-- The state first: on a narrow screen the address is what gets cut short. -->
 						<span class="truncate"
-							>{hostOf(account.immichServerUrl) || 'No server yet'}{status?.testing
-								? ' · Checking…'
+							>{status?.testing
+								? 'Checking… · '
 								: status?.success
-									? ` · Immich ${status.version}`
+									? `Immich ${status.version} · `
 									: status
-										? ' · Not connected'
-										: ' · Not tested'}</span
+										? 'Not connected · '
+										: 'Not tested · '}{hostOf(account.immichServerUrl) || 'No server yet'}</span
 						>
 					</span>
 				</span>
@@ -291,6 +299,7 @@
 				title={accountName(settings.Accounts[openAccount], openAccount)}
 				returnFocusTo={`account-row-${openAccount}`}
 				hideTitle
+				doneDisabled={!isWebAddress(settings.Accounts[openAccount].immichServerUrl)}
 				onclose={closeAccount}
 			>
 				<AccountDetail
@@ -298,7 +307,7 @@
 					name={accountName(settings.Accounts[openAccount], openAccount)}
 					index={openAccount}
 					immichName={libraries[openAccount]?.userName}
-					status={statuses[openAccount]}
+					status={stillCurrent(statuses[openAccount], settings.Accounts[openAccount])}
 					ontest={() => openAccount !== null && test(openAccount)}
 					onremove={() => {
 						const i = openAccount!;
@@ -321,7 +330,7 @@
 			<AccountDetail
 				account={draft}
 				name="New Account"
-				status={draftStatus}
+				status={stillCurrent(draftStatus, draft)}
 				ontest={async () => {
 					if (!draft) return;
 					draftStatus = { testing: true };
@@ -554,7 +563,18 @@
 					placeholder="https://…"
 					value={general.webhook ?? ''}
 					oninput={(v) => (general.webhook = v)}
+					invalid={badWebhook}
+					describedby={badWebhook ? 'webhook-error' : undefined}
 				/>
+				{#if badWebhook}
+					<p
+						id="webhook-error"
+						class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+						aria-live="polite"
+					>
+						The webhook is a web address, like https://example.com/hook.
+					</p>
+				{/if}
 			</div>
 		{/if}
 	</PageCard>
