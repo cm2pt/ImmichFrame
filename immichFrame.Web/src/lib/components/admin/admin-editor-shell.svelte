@@ -227,6 +227,7 @@
 	async function jumpTo(hit: SearchHit) {
 		go(hit.page as PageId);
 		lookCaptions = hit.sub === 'captions';
+		if (hit.account !== undefined) photosAccount = hit.account;
 		await tick();
 		window.dispatchEvent(new CustomEvent('if-reveal', { detail: hit.title }));
 		await new Promise((r) => setTimeout(r, 260));
@@ -235,11 +236,15 @@
 			document.querySelector<HTMLElement>(`section[aria-label="${CSS.escape(hit.title)}"]`);
 		if (!target) return;
 		target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-		// Keyboard and VoiceOver users land on the setting too: its first control, or the row.
-		const control = target.querySelector<HTMLElement>(
-			'button:not([disabled]), input:not([disabled]), select:not([disabled]), [role=switch], [role=radio][tabindex="0"], a[href]'
-		);
-		if (control) control.focus({ preventScroll: true });
+		// Keyboard and VoiceOver users land on the setting too: its first control that is actually
+		// on screen (a segmented control keeps a hidden phone-only <select>), or the row. After a
+		// tap, the row itself, so no focus ring appears around a control nobody pointed at.
+		const control = [
+			...target.querySelectorAll<HTMLElement>(
+				'button:not([disabled]), input:not([disabled]), select:not([disabled]), [role=switch], [role=radio][tabindex="0"], a[href]'
+			)
+		].find((el) => el.getClientRects().length > 0);
+		if (control && !matchMedia('(pointer: coarse)').matches) control.focus({ preventScroll: true });
 		else {
 			target.tabIndex = -1;
 			target.focus({ preventScroll: true });
@@ -346,6 +351,9 @@
 	});
 
 	let barVisible = $derived(editor.dirty || justSaved || !!saveError);
+	let accountNames = $derived(
+		(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
+	);
 	// One phrase for the unsaved changes when there is one ("Grandpa added"); otherwise the bar
 	// counts them, and so does Discard.
 	// The live value behind a flat key ("General.showClock", "Accounts.0.showVideos").
@@ -374,7 +382,9 @@
 		const onFocus = (e: FocusEvent) => {
 			const target = e.target as HTMLElement | null;
 			const bar = document.querySelector('.if-savebar [class*="rounded-2xl"]');
+			// Only the page itself: focus in an alert or sheet must not scroll the page behind it.
 			if (!target?.getBoundingClientRect || !bar || bar.contains(target)) return;
+			if (!target.closest('.if-shell')) return;
 			const overlap =
 				target.getBoundingClientRect().bottom - (bar.getBoundingClientRect().top - 12);
 			if (overlap > 0) window.scrollBy({ top: overlap });
@@ -423,6 +433,7 @@
 				<SettingsSearch
 					onpick={jumpTo}
 					general={editor.settings.General ?? {}}
+					accounts={accountNames}
 					variant="list"
 					bind:searching={phoneSearching}
 					bind:query={phoneQuery}
@@ -517,6 +528,7 @@
 					<SettingsSearch
 						onpick={jumpTo}
 						general={editor.settings.General ?? {}}
+						accounts={accountNames}
 						bind:searching={sidebarSearching}
 					/>
 					{#if !sidebarSearching}
@@ -643,6 +655,7 @@
 										onstartednew={() => (startNewAccount = false)}
 										openIndex={editAccountIndex}
 										onopened={() => (editAccountIndex = null)}
+										onreturn={() => history.back()}
 										onremoveaccount={removeAccount}
 										{passwordFromEnvironment}
 									/>

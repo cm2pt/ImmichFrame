@@ -17,9 +17,14 @@
 		onlogin(password);
 	}
 
+	let field: HTMLInputElement | undefined = $state();
 	function focusOnMount(node: HTMLInputElement) {
 		node.focus();
 	}
+	// A wrong password comes back selected, ready to retype, as on a Mac.
+	$effect(() => {
+		if (error) field?.select();
+	});
 </script>
 
 <!-- Like signing in to iCloud.com: the app's icon, a title, one field with its own arrow. -->
@@ -38,6 +43,7 @@
 		>
 			<input
 				use:focusOnMount
+				bind:this={field}
 				type="password"
 				autocomplete="current-password"
 				placeholder="Admin password"

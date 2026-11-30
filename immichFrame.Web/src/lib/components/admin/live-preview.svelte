@@ -3,6 +3,7 @@
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
+	import { holdFocus } from './modal-focus';
 	import { formatExample } from './format-presets';
 	import type { AdminPreview } from './admin-preview.svelte';
 
@@ -38,8 +39,12 @@
 		)
 	);
 
+	let overlay: HTMLElement | undefined = $state();
+	let largerButton: HTMLElement | undefined = $state();
 	$effect(() => {
-		if (!expanded) return;
+		if (!expanded || !overlay) return;
+		// Focus stays in the preview, and goes back to "Larger" when it closes.
+		const release = holdFocus(overlay, largerButton);
 		// After the portal has moved the overlay (moving an element drops its focus).
 		const frame = window.setTimeout(() => document.getElementById('preview-close')?.focus(), 50);
 		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (expanded = false);
@@ -47,6 +52,7 @@
 		return () => {
 			clearTimeout(frame);
 			window.removeEventListener('keydown', onKey);
+			release();
 		};
 	});
 
@@ -168,6 +174,7 @@
 	{#snippet actions()}
 		<button
 			type="button"
+			bind:this={largerButton}
 			class="if-hit text-primary"
 			aria-label="Show the preview larger"
 			onclick={() => (expanded = true)}>Larger</button
@@ -192,6 +199,7 @@
 {#if expanded}
 	<div
 		use:portal
+		bind:this={overlay}
 		class="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black"
 		role="dialog"
 		aria-modal="true"

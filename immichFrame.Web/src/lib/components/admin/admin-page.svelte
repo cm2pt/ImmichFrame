@@ -81,7 +81,7 @@
 				loginError = '';
 			} else {
 				adminPasswordStore.set(null);
-				loginError = 'Could not authenticate. Check the admin password.';
+				loginError = 'Incorrect password.';
 				pageState = 'login';
 			}
 		} catch {

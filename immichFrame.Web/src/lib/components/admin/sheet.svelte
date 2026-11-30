@@ -2,6 +2,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { holdFocus } from './modal-focus';
 
 	interface Props {
 		title: string;
@@ -29,6 +30,7 @@
 	}: Props = $props();
 
 	let panel: HTMLElement | undefined = $state();
+	let root: HTMLElement | undefined = $state();
 	// Captured when the sheet opens: props are live, and by the time it closes the opener's
 	// state (and so this id) may already have changed.
 	const returnId = untrack(() => returnFocusTo);
@@ -54,12 +56,13 @@
 		const shell = document.querySelector<HTMLElement>('.if-shell');
 		if (shell) shell.style.transformOrigin = `50% ${window.scrollY + 150}px`;
 		document.body.classList.add('if-sheet-open');
+		const release = root ? holdFocus(root, returnId) : () => {};
 		return () => {
 			clearTimeout(timer);
 			window.removeEventListener('keydown', onKey);
 			document.body.style.overflow = overflow;
 			document.body.classList.remove('if-sheet-open');
-			if (returnId) requestAnimationFrame(() => document.getElementById(returnId)?.focus());
+			release();
 		};
 	});
 </script>
@@ -67,6 +70,7 @@
 <!-- A sheet: centered over a dimmed page on desktop, full screen on a phone. -->
 <div
 	use:portal
+	bind:this={root}
 	class="if-admin fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6"
 	style="background:transparent"
 >

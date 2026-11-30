@@ -72,23 +72,10 @@
 	</p>
 </div>
 
-{#if onremove}
-	<PageCard footer="Only for this page, e.g. Family or Joana. The frame never shows it.">
-		<FieldRow
-			title="Name"
-			placeholder={immichName || 'Optional'}
-			value={account.name}
-			oninput={(v) => (account.name = v.trim() ? v : null)}
-		/>
-	</PageCard>
-{/if}
-
 <PageCard
 	footer={account.immichServerUrl?.trim() && !isWebAddress(account.immichServerUrl)
 		? 'That isn’t a web address. It looks like http://immich:2283.'
-		: status && !status.success && !status.testing
-			? status.message
-			: undefined}
+		: undefined}
 >
 	<FieldRow
 		title="Server address"
@@ -147,19 +134,34 @@
 	>
 		{status?.testing ? 'Testing…' : 'Test Connection'}
 	</button>
+	{#if status && !status.testing}
+		<!-- The answer, right under the button that asked. -->
+		<p
+			class="border-sep flex gap-2 border-t py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem]"
+			aria-live="polite"
+		>
+			<span
+				class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {status.success
+					? 'bg-[#30d158]'
+					: 'bg-[#ff3b30]'}"
+			></span>
+			<span class={status.success ? '' : 'text-[#d70015] dark:text-[#ff6961]'}
+				>{status.success ? `Connected to Immich ${status.version}.` : status.message}</span
+			>
+		</p>
+	{/if}
 </PageCard>
 
-<!-- A new account asks for what's required first; the optional name comes after. -->
-{#if !onremove}
-	<PageCard footer="Only for this page, e.g. Family or Joana. The frame never shows it.">
-		<FieldRow
-			title="Name"
-			placeholder={immichName || 'Optional'}
-			value={account.name}
-			oninput={(v) => (account.name = v.trim() ? v : null)}
-		/>
-	</PageCard>
-{/if}
+<!-- What's required first (where it comes from), then the optional name, in both the Add and the
+     Edit sheet. -->
+<PageCard footer="Only for this page, e.g. Family or Joana. The frame never shows it.">
+	<FieldRow
+		title="Name"
+		placeholder={immichName || 'Optional'}
+		value={account.name}
+		oninput={(v) => (account.name = v.trim() ? v : null)}
+	/>
+</PageCard>
 
 {#if onremove}
 	<PageCard footer="Changes, including removing it, apply when you save.">

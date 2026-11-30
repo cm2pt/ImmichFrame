@@ -59,6 +59,8 @@
 		/** Opens this account's sheet straight away (Photos' Edit Account… comes through here). */
 		openIndex?: number | null;
 		onopened?: () => void;
+		/** That sheet, opened from elsewhere, has closed: go back to where it was opened from. */
+		onreturn?: () => void;
 		onremoveaccount: (index: number) => void;
 		/** IMMICHFRAME_ADMIN_PASSWORD is set on the server, so the password here has no effect. */
 		passwordFromEnvironment?: boolean;
@@ -72,6 +74,7 @@
 		onstartednew,
 		openIndex = null,
 		onopened,
+		onreturn,
 		onremoveaccount,
 		passwordFromEnvironment = false
 	}: Props = $props();
@@ -106,6 +109,14 @@
 
 	// Accounts: a list of rows; each opens its details in a sheet.
 	let openAccount: number | null = $state(null);
+	let openedFromElsewhere = false;
+	function closeAccount() {
+		openAccount = null;
+		if (openedFromElsewhere) {
+			openedFromElsewhere = false;
+			onreturn?.();
+		}
+	}
 	let statuses: AccountStatus[] = $state([]);
 	// Each account's Immich user name labels it (loaded once with its library).
 	let libraries = $derived((settings.Accounts ?? []).map((account) => libraryFor(account)));
@@ -185,6 +196,7 @@
 		}
 		if (openIndex !== null && settings.Accounts?.[openIndex]) {
 			openAccount = openIndex;
+			openedFromElsewhere = true;
 			onopened?.();
 		}
 	});
@@ -261,7 +273,7 @@
 				title={accountName(settings.Accounts[openAccount], openAccount)}
 				returnFocusTo={`account-row-${openAccount}`}
 				hideTitle
-				onclose={() => (openAccount = null)}
+				onclose={closeAccount}
 			>
 				<AccountDetail
 					account={settings.Accounts[openAccount]}

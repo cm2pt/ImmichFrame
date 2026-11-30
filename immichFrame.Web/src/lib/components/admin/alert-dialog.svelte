@@ -12,6 +12,7 @@
 <script lang="ts">
 	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { holdFocus } from './modal-focus';
 
 	interface Props {
 		title: string;
@@ -34,8 +35,10 @@
 		return { destroy: () => node.remove() };
 	}
 
+	let root: HTMLElement | undefined = $state();
 	$effect(() => {
-		const opener = document.activeElement as HTMLElement | null;
+		// The page behind goes inert, Tab stays in the alert, and focus returns when it closes.
+		const release = root ? holdFocus(root, returnFocusTo) : () => {};
 		const timer = setTimeout(() => {
 			const preferred = panel?.querySelector<HTMLElement>('[data-preferred]');
 			(preferred ?? panel?.querySelector<HTMLElement>('button'))?.focus();
@@ -47,20 +50,12 @@
 				e.stopImmediatePropagation();
 				cancel?.onclick();
 			}
-			// Focus stays inside the alert, as with a real modal.
-			if (e.key === 'Tab' && panel) {
-				const all = [...panel.querySelectorAll<HTMLElement>('button')];
-				const i = all.indexOf(document.activeElement as HTMLElement);
-				e.preventDefault();
-				all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length]?.focus();
-			}
 		};
 		window.addEventListener('keydown', onKey, true);
 		return () => {
 			clearTimeout(timer);
 			window.removeEventListener('keydown', onKey, true);
-			const back = returnFocusTo ? document.getElementById(returnFocusTo) : opener;
-			requestAnimationFrame(() => back?.focus());
+			release();
 		};
 	});
 </script>
@@ -70,6 +65,7 @@
 <!-- Transparent: .if-admin carries the page's opaque background, which would hide the page. -->
 <div
 	use:portal
+	bind:this={root}
 	class="if-admin fixed inset-0 z-[60] flex items-center justify-center p-6"
 	style="background:transparent"
 >

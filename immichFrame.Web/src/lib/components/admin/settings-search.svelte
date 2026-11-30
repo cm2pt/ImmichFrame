@@ -9,6 +9,8 @@
 		pageTitle: string;
 		/** A screen inside the page (Clock & Captions inside Slideshow & Look). */
 		sub?: 'captions';
+		/** With several accounts, the account a Photos setting belongs to. */
+		account?: number;
 	}
 
 	/** A setting that only shows once something else is set: why, and where to set that. */
@@ -234,6 +236,8 @@
 		onpick: (hit: SearchHit) => void;
 		/** The settings being edited: a result whose row is hidden says why, and opens what unlocks it. */
 		general: GeneralSettings;
+		/** The accounts' names. With more than one, each Photos setting is found once per account. */
+		accounts?: string[];
 		autofocus?: boolean;
 		/** True while there's a query: the results take the place of the sections list. */
 		searching?: boolean;
@@ -249,6 +253,7 @@
 	let {
 		onpick,
 		general,
+		accounts = [],
 		autofocus = false,
 		searching = $bindable(false),
 		variant = 'sidebar',
@@ -280,7 +285,8 @@
 		if (!words.length) return [];
 		const starts = (text: string, w: string) =>
 			text.startsWith(w) || text.includes(` ${w}`) || text.includes(`-${w}`);
-		return index
+		const several = accounts.length > 1;
+		const settings: Result[] = index
 			.map((entry) => {
 				const title = entry.title.toLowerCase();
 				const all = `${title} ${entry.words ?? ''}`;
@@ -290,35 +296,78 @@
 			})
 			.filter((r): r is { entry: Entry; score: number } => r !== null)
 			.sort((a, b) => a.score - b.score)
-			.map(({ entry }) => {
+			.flatMap(({ entry }) => {
 				const pageTitle = pageTitles[entry.page];
-				const hit: SearchHit = { title: entry.title, page: entry.page, pageTitle, sub: entry.sub };
 				const blocked = entry.gate && !entry.gate.ok(general);
-				return {
-					...hit,
-					reason: blocked ? entry.gate!.reason : undefined,
-					target: blocked
-						? { title: entry.gate!.unlock, page: entry.page, pageTitle, sub: entry.gate!.sub }
-						: hit
-				};
+				// A Photos setting belongs to an account: one result per account when there are several.
+				const perAccount = several && entry.page === 'photos' && entry.title !== 'Up next';
+				const owners: (number | undefined)[] = perAccount ? accounts.map((_, i) => i) : [undefined];
+				return owners.map((account) => {
+					const hit: SearchHit = {
+						title: entry.title,
+						page: entry.page,
+						pageTitle,
+						sub: entry.sub,
+						account
+					};
+					return {
+						...hit,
+						reason: blocked ? entry.gate!.reason : undefined,
+						target: blocked
+							? {
+									title: entry.gate!.unlock,
+									page: entry.page,
+									pageTitle,
+									sub: entry.gate!.sub,
+									account
+								}
+							: hit
+					};
+				});
 			});
+		// An account found by its name, listed under Photos; picking it opens the account.
+		const named: Result[] = several
+			? accounts.flatMap((name, account) =>
+					words.every((w) => starts(name.toLowerCase(), w))
+						? [
+								{
+									title: name,
+									page: 'photos',
+									pageTitle: 'Photos',
+									target: { title: name, page: 'photos', pageTitle: 'Photos', account }
+								}
+							]
+						: []
+				)
+			: [];
+		return [...named, ...settings];
 	});
 	// Shown grouped by where they live, in the sidebar's page order, as System Settings does;
-	// Clock & Captions is its own group, titled with its path.
-	const places = Object.keys(pageTitles).flatMap((page) =>
-		page === 'look'
-			? [
-					{ page, sub: undefined, title: pageTitles[page] },
-					{ page, sub: 'captions', title: `${pageTitles[page]} › Clock & Captions` }
-				]
-			: [{ page, sub: undefined, title: pageTitles[page] }]
+	// Clock & Captions, and each account's Photos settings, are their own groups, titled with
+	// their path ("Photos › Grandma").
+	type Place = { page: string; sub?: 'captions'; account?: number; title: string };
+	let places: Place[] = $derived(
+		Object.keys(pageTitles).flatMap((page): Place[] => {
+			const title = pageTitles[page];
+			if (page === 'look')
+				return [
+					{ page, title },
+					{ page, sub: 'captions', title: `${title} › Clock & Captions` }
+				];
+			if (page === 'photos' && accounts.length > 1)
+				return [
+					{ page, title },
+					...accounts.map((name, account) => ({ page, account, title: `${title} › ${name}` }))
+				];
+			return [{ page, title }];
+		})
 	);
 	let groups = $derived(
 		places
 			.map((p) => ({
-				key: `${p.page}/${p.sub ?? ''}`,
+				key: `${p.page}/${p.sub ?? ''}/${p.account ?? ''}`,
 				title: p.title,
-				hits: hits.filter((h) => h.page === p.page && h.sub === p.sub)
+				hits: hits.filter((h) => h.page === p.page && h.sub === p.sub && h.account === p.account)
 			}))
 			.filter((g) => g.hits.length)
 	);
@@ -340,6 +389,8 @@
 	// result is one click away, and Clear (or Escape) brings the sections back.
 	function pick(hit: Result) {
 		input?.blur();
+		// The results stay, but none looks selected: the page shows where you are now.
+		active = -1;
 		onpick(hit.target);
 	}
 
@@ -350,9 +401,9 @@
 		} else if (e.key === 'ArrowUp') {
 			e.preventDefault();
 			active = Math.max(active - 1, 0);
-		} else if (e.key === 'Enter' && ordered[active]) {
+		} else if (e.key === 'Enter' && ordered[Math.max(active, 0)]) {
 			e.preventDefault();
-			pick(ordered[active]);
+			pick(ordered[Math.max(active, 0)]);
 		} else if (e.key === 'Escape') {
 			query = '';
 		}
@@ -376,7 +427,7 @@
 				role="combobox"
 				aria-expanded={ordered.length > 0}
 				aria-controls="settings-search-results"
-				aria-activedescendant={ordered.length ? `search-hit-${active}` : undefined}
+				aria-activedescendant={ordered.length && active >= 0 ? `search-hit-${active}` : undefined}
 				autocomplete="off"
 				class="w-full min-w-0 bg-transparent outline-none focus-visible:outline-none {variant ===
 				'list'
@@ -424,7 +475,7 @@
 						{group.title}
 					</p>
 					<div class={variant === 'list' ? 'bg-group rounded-group px-4' : ''}>
-						{#each group.hits as hit (hit.page + hit.title)}
+						{#each group.hits as hit (`${hit.page}/${hit.account ?? ''}/${hit.title}`)}
 							{@const i = ordered.indexOf(hit)}
 							<button
 								id="search-hit-{i}"

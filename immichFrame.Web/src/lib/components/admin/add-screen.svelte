@@ -56,7 +56,7 @@
 
 <PageCard title="Add a screen" footer={note}>
 	<!-- Rows like the rest of Settings: which device, its name (for the web ones), then the steps. -->
-	<SettingRow title="Device" wide>
+	<SettingRow title="Device">
 		{#snippet control()}
 			<Segmented
 				label="Device"

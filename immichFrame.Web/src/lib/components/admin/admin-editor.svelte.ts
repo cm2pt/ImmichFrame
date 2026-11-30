@@ -25,8 +25,11 @@ export class AdminEditor {
 		return keys.filter((key) => before[key] !== after[key]);
 	});
 
-	/** How many individual settings differ from the saved copy (for "3 unsaved changes"). */
-	changeCount = $derived(this.changedKeys.length);
+	/** How many settings on screen differ from the saved copy (for "3 unsaved changes"): some
+	 * controls store more than one key (Movement sets zoom and pan), and count once. */
+	changeCount = $derived(
+		this.changedKeys.map(settingOf).filter((k, i, all) => all.indexOf(k) === i).length
+	);
 
 	load(settings: ServerSettings) {
 		// Unfinished format drafts belong to the document being replaced (reload, discard, restore).
@@ -82,4 +85,21 @@ function flatten(settings: ServerSettings): Record<string, string> {
 		}
 	});
 	return out;
+}
+
+// Keys that one control writes together, by the setting they belong to.
+const sameSetting: Record<string, string> = {
+	imageZoom: 'movement',
+	imagePan: 'movement',
+	imagesFromDays: 'taken',
+	imagesFromDate: 'taken',
+	apiKey: 'key',
+	apiKeyFile: 'key'
+};
+
+/** "General.imagePan" → "General.movement": the on-screen setting a stored key belongs to. */
+export function settingOf(key: string): string {
+	const dot = key.lastIndexOf('.');
+	const field = key.slice(dot + 1);
+	return sameSetting[field] ? key.slice(0, dot + 1) + sameSetting[field] : key;
 }

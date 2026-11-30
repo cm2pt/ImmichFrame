@@ -1,3 +1,4 @@
+import { settingOf } from './admin-editor.svelte';
 import { accountDefaults, generalDefaults } from './admin-defaults';
 
 // Turns the server's change summaries ("Layout: single → splitview", "Account 1: ExcludedAlbums
@@ -188,7 +189,15 @@ export function describeUnsavedChanges(
 			return 'Account removed';
 		}
 	}
-	return keys.length === 1
-		? describeUnsavedChange(keys[0], accountNames, currentValue?.(keys[0]))
-		: null;
+	if (keys.length === 1)
+		return describeUnsavedChange(keys[0], accountNames, currentValue?.(keys[0]));
+	// One control that stores two keys (Movement: zoom and pan) is still one change.
+	const settings = keys.map(settingOf).filter((k, i, all) => all.indexOf(k) === i);
+	if (settings.length === 1) {
+		const named = describeUnsavedChange(keys[0], accountNames);
+		const group = settings[0].split('.').at(-1);
+		const label = { movement: 'Movement', taken: 'Taken', key: 'API key' }[group ?? ''];
+		if (label && named) return named.replace(/[^›]*changed$/, ` ${label} changed`).trimStart();
+	}
+	return null;
 }
