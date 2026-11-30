@@ -118,7 +118,8 @@ public static class SearchFilters
         var hasTakenFilter = false;
         if (settings.ImagesUntilDate is DateTime until)
         {
-            takenAt.Lt = until;
+            // "Until 30 June" includes the 30th: a date without a time runs to the next midnight.
+            takenAt.Lt = until.TimeOfDay == TimeSpan.Zero ? until.AddDays(1) : until;
             hasTakenFilter = true;
         }
 
@@ -126,7 +127,8 @@ public static class SearchFilters
             ?? (settings.ImagesFromDays is int days ? DateTime.Today.AddDays(-days) : null);
         if (from is DateTime after)
         {
-            takenAt.Gt = after;
+            // "From 1 June" includes a photo taken at its first moment.
+            takenAt.Gte = after;
             hasTakenFilter = true;
         }
 

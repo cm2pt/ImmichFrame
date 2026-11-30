@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { weatherPlace } from './weather-place.svelte';
 	import { onMount } from 'svelte';
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
@@ -130,7 +131,8 @@
 		].filter((x): x is Caption => !!x)
 	);
 
-	const weather = $derived(!!general.weatherApiKey);
+	// The sample weather: the frame's own place once it's known, and none when the key was refused.
+	const weather = $derived(!!general.weatherApiKey && !weatherPlace.failed);
 	const calendars = $derived((general.webcalendars ?? []).length > 0);
 
 	const text = $derived(general.primaryColor || '#f5deb3');
@@ -307,7 +309,9 @@
 						class="mt-2 font-semibold"
 						style="font-size:1.875em;text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 					>
-						Lisbon, 18.5°
+						{weatherPlace.name ?? 'Your location'}, {get('unitSystem') === 'imperial'
+							? '65.3'
+							: '18.5'}°
 					</p>
 					{#if get('showWeatherDescription')}
 						<p style="font-size:1.25em;text-shadow:2px 2px 4px rgb(0 0 0/.8)">light rain</p>

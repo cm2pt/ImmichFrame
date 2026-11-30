@@ -20,7 +20,8 @@ export function describeDevice(userAgent: string | null | undefined): {
 	return { kind: 'desktop', label: ua ? 'Browser' : 'Unknown device' };
 }
 
-const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
+// Long style: "4 minutes ago", not Intl's abbreviated "4 min. ago".
+const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'long' });
 
 export function relativeTime(then: number, now = Date.now()): string {
 	const seconds = Math.round((then - now) / 1000);

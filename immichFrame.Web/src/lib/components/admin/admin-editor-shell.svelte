@@ -74,9 +74,7 @@
 	function lock() {
 		if (!editor.dirty) return onlogout();
 		// Changes that can't be saved yet: say why, and offer only to leave them or go back.
-		const blocked =
-			editor.problems[0]?.text ??
-			(invalidFormats.size > 0 ? 'Fix the invalid date or clock pattern to save.' : '');
+		const blocked = barProblems[0]?.text ?? '';
 		if (blocked) {
 			alert = {
 				title: 'Your changes can’t be saved yet',
@@ -644,6 +642,23 @@
 		};
 	});
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+	// What keeps Save off: the editor's problems, then any custom pattern that can't be read, each
+	// a link to its row (under Clock & Captions; the switch that shows it when it's hidden).
+	const patternRows: Record<string, [string, string, string]> = {
+		clockFormat: ['time format', 'Time format', 'Clock'],
+		clockDateFormat: ['date format', 'Date format', 'Clock'],
+		photoDateFormat: ['date taken format', 'Date taken', 'Date taken']
+	};
+	let barProblems = $derived([
+		...editor.problems,
+		...[...invalidFormats].map((key) => {
+			const [what, title, parent] = patternRows[key] ?? ['custom', key, key];
+			return {
+				text: `The ${what} pattern can’t be read: fix it to save.`,
+				at: { page: 'look', title, sub: 'captions' as const, then: [parent] }
+			};
+		})
+	]);
 	let statusText = $derived(
 		liveScreens === null
 			? ''
@@ -966,26 +981,24 @@
 							{saveError}
 						</p>
 					{:else if editor.dirty}
-						{#if editor.problems[0]?.at}
+						{#if barProblems[0]?.at}
 							<!-- Why Save is off, as a link to the setting to fix. -->
 							<button
 								type="button"
 								class="min-w-0 flex-1 text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
 								onclick={() => {
-									const at = editor.problems[0].at!;
+									const at = barProblems[0].at!;
 									jumpTo({ ...at, pageTitle: at.page });
 								}}
-								>{editor.problems[0].text}{editor.problems.length > 1
-									? ` (and ${editor.problems.length - 1} more)`
+								>{barProblems[0].text}{barProblems.length > 1
+									? ` (and ${barProblems.length - 1} more)`
 									: ''}</button
 							>
 						{:else}
 							<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]">
-								{editor.problems.length > 0
-									? editor.problems[0].text
-									: invalidFormats.size > 0
-										? 'Fix the invalid date or clock pattern to save'
-										: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
+								{barProblems.length > 0
+									? barProblems[0].text
+									: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
 							</p>
 						{/if}
 					{:else}

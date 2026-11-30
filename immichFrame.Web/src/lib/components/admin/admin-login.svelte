@@ -48,6 +48,8 @@
 				autocomplete="current-password"
 				placeholder="Admin password"
 				aria-label="Admin password"
+				aria-invalid={!!error || undefined}
+				aria-describedby="admin-login-message"
 				bind:value={password}
 				class="h-10 min-w-0 flex-1 bg-transparent text-[1.0625rem] outline-none placeholder:text-[#8e8e93]"
 			/>
@@ -62,6 +64,7 @@
 			</button>
 		</div>
 		<p
+			id="admin-login-message"
 			class="mt-3 min-h-5 text-[0.8125rem] {error || empty
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: ''}"

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { weatherPlace } from './weather-place.svelte';
 	import PopupSelect from './popup-select.svelte';
 	import Toggle from './toggle.svelte';
 	import Glyph from './glyph.svelte';
@@ -77,6 +79,12 @@
 			}
 		}, 600);
 		return () => clearTimeout(timer);
+	});
+
+	// The preview shows the same place (or no weather when the key was refused).
+	$effect(() => {
+		weatherPlace.name = place.name ?? null;
+		weatherPlace.failed = !!place.failed;
 	});
 
 	const get = <K extends keyof GeneralSettings>(key: K) => effective(general, generalDefaults, key);
@@ -268,6 +276,22 @@
 		general.webcalendars = [...(general.webcalendars ?? []), url];
 		newCalendar = '';
 		return true;
+	}
+	// Focus never drops to the page: closing the field (Add, Cancel, Escape) lands on "Add
+	// Calendar…", and removing a calendar on the next one's remove button (or the one before, or
+	// "Add Calendar…" when none is left).
+	async function closeCalendarField() {
+		addingCalendar = false;
+		await tick();
+		document.getElementById('add-calendar')?.focus();
+	}
+	async function removeCalendar(i: number) {
+		general.webcalendars = (general.webcalendars ?? []).filter((_, j) => j !== i);
+		await tick();
+		const left = general.webcalendars.length;
+		const next =
+			left === 0 ? null : document.getElementById(`remove-calendar-${Math.min(i, left - 1)}`);
+		(next ?? document.getElementById('add-calendar'))?.focus();
 	}
 
 	// Browsers only share location with HTTPS pages.
@@ -778,7 +802,20 @@
 				placeholder="Paste key"
 				value={general.weatherApiKey}
 				oninput={(v) => (general.weatherApiKey = v)}
+				invalid={!!place.failed}
+				describedby={place.failed ? 'weather-problem' : undefined}
 			/>
+			<!-- A refused key or an OpenWeatherMap that doesn't answer is about the key's row, not the
+			     location's. -->
+			{#if place.failed}
+				<p
+					id="weather-problem"
+					class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					role="alert"
+				>
+					{place.message}
+				</p>
+			{/if}
 			{#if place.name && !editingLocation}
 				<SettingRow title="Location">
 					{#snippet control()}
@@ -814,13 +851,10 @@
 						class="border-sep flex min-h-11 items-center justify-end gap-3 border-t py-2 text-[0.9375rem] md:text-[0.875rem]"
 						aria-live="polite"
 					>
-						<!-- A failed lookup (key refused, no answer) is a problem in red, wrapped in full. -->
-						<span
-							class="min-w-0 {place.failed
-								? 'text-left text-[#d70015] dark:text-[#ff6961]'
-								: 'text-label-2 truncate'}"
-							role={place.failed ? 'alert' : undefined}
-							>{place.name ?? place.message ?? 'Looking up the place…'}</span
+						<span class="text-label-2 min-w-0 truncate"
+							>{place.failed
+								? 'Place name unavailable'
+								: (place.name ?? place.message ?? 'Looking up the place…')}</span
 						>
 						{#if place.name}
 							<button
@@ -912,9 +946,9 @@
 						<button
 							type="button"
 							class="text-label-3 -my-2 -mr-3 rounded-full p-3 hover:text-[#d70015] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary dark:hover:text-[#ff6961]"
+							id="remove-calendar-{i}"
 							aria-label="Remove {calendarLabel(url)}"
-							onclick={() =>
-								(general.webcalendars = (general.webcalendars ?? []).filter((_, j) => j !== i))}
+							onclick={() => removeCalendar(i)}
 						>
 							<Glyph name="circleMinus" size={18} />
 						</button>
@@ -925,7 +959,7 @@
 						class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0"
 						onsubmit={(e) => {
 							e.preventDefault();
-							if (addCalendar()) addingCalendar = false;
+							if (addCalendar()) closeCalendarField();
 						}}
 					>
 						<input
@@ -933,13 +967,15 @@
 							bind:value={newCalendar}
 							placeholder="https://… .ics"
 							aria-label="Calendar link"
+							aria-invalid={!!calendarProblem}
+							aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
 							class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
-							onkeydown={(e) => e.key === 'Escape' && (addingCalendar = false)}
+							onkeydown={(e) => e.key === 'Escape' && closeCalendarField()}
 						/>
 						<button
 							type="button"
 							class="if-hit text-label-2 text-[0.875rem]"
-							onclick={() => (addingCalendar = false)}>Cancel</button
+							onclick={closeCalendarField}>Cancel</button
 						>
 						<button
 							type="submit"
@@ -948,12 +984,17 @@
 						>
 					</form>
 					{#if calendarProblem}
-						<p class="pb-2 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" aria-live="polite">
+						<p
+							id="calendar-problem"
+							class="pb-2 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+							aria-live="polite"
+						>
 							{calendarProblem}
 						</p>
 					{/if}
 				{:else}
 					<button
+						id="add-calendar"
 						type="button"
 						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
 						onclick={() => (addingCalendar = true)}>Add Calendar…</button

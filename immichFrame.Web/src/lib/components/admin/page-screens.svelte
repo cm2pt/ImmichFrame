@@ -311,7 +311,11 @@
 								{/if}
 							</form>
 						{:else}
-							<p class="truncate text-[0.9375rem] md:text-[0.875rem]">{screenName(screen)}</p>
+							<!-- Wraps rather than cutting off: the number that tells two unnamed tablets apart
+							     is at the end. -->
+							<p class="text-[0.9375rem] [overflow-wrap:anywhere] md:text-[0.875rem]">
+								{screenName(screen)}
+							</p>
 							<p class="text-label-2 flex items-start gap-1.5 text-[0.8125rem] md:text-[0.75rem]">
 								<span
 									class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {live

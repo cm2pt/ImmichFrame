@@ -167,9 +167,12 @@ export function matchSavedAccounts(
 		claimed.add(j);
 	};
 	accounts.forEach((account, i) => {
-		const name = account.name?.trim();
+		// Names compare as everywhere else (NFKC, invisible characters dropped, case ignored).
+		const name = nameKey(account.name);
 		if (!name) return;
-		const named = saved.flatMap((a, j) => (sameServer(i, j) && a.name?.trim() === name ? [j] : []));
+		const named = saved.flatMap((a, j) =>
+			sameServer(i, j) && nameKey(a.name) === name ? [j] : []
+		);
 		if (named.length === 1) claim(i, named[0]);
 	});
 	accounts.forEach((_, i) => {

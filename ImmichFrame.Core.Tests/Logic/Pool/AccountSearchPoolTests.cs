@@ -97,7 +97,7 @@ public class AccountSearchPoolTests
 
         await _pool.GetAssets(1);
 
-        VerifyRandom(dto => dto.Filter!.TakenAt!.Gt.HasValue && dto.Filter.TakenAt.Gt.Value.Date == expected.Date);
+        VerifyRandom(dto => dto.Filter!.TakenAt!.Gte.HasValue && dto.Filter.TakenAt.Gte.Value.Date == expected.Date);
     }
 
     [Test]
@@ -109,18 +109,31 @@ public class AccountSearchPoolTests
 
         await _pool.GetAssets(1);
 
-        VerifyRandom(dto => dto.Filter!.TakenAt!.Gt.HasValue && dto.Filter.TakenAt.Gt.Value.Date == fromDate.Date);
+        VerifyRandom(dto => dto.Filter!.TakenAt!.Gte.HasValue && dto.Filter.TakenAt.Gte.Value.Date == fromDate.Date);
     }
 
+    // REGRESSION: "Until 1 January" sent "taken before 1 January 00:00", leaving out every photo
+    // of the day the admin picked. A date without a time now runs to the next midnight.
     [Test]
-    public async Task GetAssets_ImagesUntilDate_SetsTakenBefore()
+    public async Task GetAssets_ImagesUntilDate_IncludesThatDay()
     {
         var until = new DateTime(2024, 1, 1);
         _settings.SetupGet(s => s.ImagesUntilDate).Returns(until);
 
         await _pool.GetAssets(1);
 
-        VerifyRandom(dto => dto.Filter!.TakenAt!.Lt.HasValue && dto.Filter.TakenAt.Lt.Value.Date == until.Date);
+        VerifyRandom(dto => dto.Filter!.TakenAt!.Lt.HasValue && dto.Filter.TakenAt.Lt.Value.Date == until.AddDays(1).Date);
+    }
+
+    [Test]
+    public async Task GetAssets_ImagesUntilDateWithATime_IsUsedAsGiven()
+    {
+        var until = new DateTime(2024, 1, 1, 18, 30, 0);
+        _settings.SetupGet(s => s.ImagesUntilDate).Returns(until);
+
+        await _pool.GetAssets(1);
+
+        VerifyRandom(dto => dto.Filter!.TakenAt!.Lt.HasValue && dto.Filter.TakenAt.Lt.Value.DateTime == until);
     }
 
     [Test]

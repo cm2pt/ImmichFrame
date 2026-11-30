@@ -63,7 +63,7 @@
 	}
 	const arrow = /^(.*): (.*) → (.*)$/;
 	let rows: Row[] = $derived.by(() => {
-		const out: (Row & { key?: string; from?: string; to?: string })[] = [];
+		const out: (Row & { key?: string; from?: string; to?: string; changed?: string })[] = [];
 		for (const entry of entries ?? []) {
 			const changes = entry.changes ?? [];
 			const m = changes.length === 1 ? arrow.exec(changes[0]) : null;
@@ -82,6 +82,14 @@
 				];
 				continue;
 			}
+			// Saves that each changed the same list ("Calendars changed", "Family: Albums changed") are
+			// one row, as repeated changes of one setting are.
+			const listChange =
+				changes.length === 1 && / changed$/.test(changes[0]) ? changes[0] : undefined;
+			if (listChange && last?.changed === listChange) {
+				last.saves += 1;
+				continue;
+			}
 			// A save with nothing you'd see isn't a row of its own, nor counted in "saved N times".
 			if (last && summary(entry)[0] === noChange) continue;
 			out.push({
@@ -89,7 +97,8 @@
 				savedAtUtc: entry.savedAtUtc!,
 				lines: summary(entry),
 				saves: 1,
-				...(m ? { key: m[1], from: m[2], to: m[3] } : {})
+				...(m ? { key: m[1], from: m[2], to: m[3] } : {}),
+				...(listChange ? { changed: listChange } : {})
 			});
 		}
 		// A run that changed one setting and changed it back says nothing: it goes, and its saves
@@ -100,7 +109,9 @@
 		let latestUtc: string | undefined;
 		for (const row of out) {
 			const empty = shown.length === 0 && row.lines.length === 1 && row.lines[0] === noChange;
-			if ((row.key !== undefined && row.from === row.to) || (empty && out.length > 1)) {
+			// A newest save that changed nothing isn't counted, nor named as the last save.
+			if (empty && out.length > 1) continue;
+			if (row.key !== undefined && row.from === row.to) {
 				carried += row.saves;
 				latestUtc ??= row.savedAtUtc;
 				continue;
