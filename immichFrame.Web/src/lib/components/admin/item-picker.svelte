@@ -74,9 +74,11 @@
 	let place = $state({ left: 0, top: 0, up: false, maxList: 288 });
 	function measure() {
 		const r = anchor.getBoundingClientRect();
-		const bottomReserve = 96;
-		const below = window.innerHeight - r.bottom - bottomReserve;
-		const above = r.top - 16;
+		// Inside a sheet the popover stays within it (clear of its Done); on the page, clear of
+		// the bottom of the window.
+		const sheet = anchor.closest('[role="dialog"]')?.getBoundingClientRect();
+		const below = (sheet ? sheet.bottom - 64 : window.innerHeight - 96) - r.bottom;
+		const above = r.top - (sheet ? sheet.top + 8 : 16);
 		const up = below < 320 && above > below;
 		const room = (up ? above : below) - 70;
 		place = {

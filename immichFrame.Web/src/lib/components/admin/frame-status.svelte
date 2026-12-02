@@ -126,13 +126,21 @@
 			class="relative flex h-12 w-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-[8px] {photo &&
 			status.tone !== 'bad'
 				? 'bg-black shadow-[0_0_0_0.5px_rgb(0_0_0/0.12)]'
-				: 'bg-[#0a84ff]/12 text-[#0a84ff]'}"
+				: status.tone === 'bad'
+					? 'bg-[#ff3b30]/12 text-[#ff3b30]'
+					: status.tone === 'warn'
+						? 'bg-[#ff9f0a]/14 text-[#ff9f0a]'
+						: 'bg-[#0a84ff]/12 text-[#0a84ff]'}"
 			aria-hidden="true"
 		>
 			{#if photo && status.tone !== 'bad'}
 				<img src={photo} alt="" class="h-full w-full object-cover" />
 			{:else}
-				<Glyph name="tv" size={24} stroke={1.8} />
+				<Glyph
+					name={status.tone === 'bad' || status.tone === 'warn' ? 'triangleAlert' : 'tv'}
+					size={24}
+					stroke={1.8}
+				/>
 			{/if}
 		</span>
 		<div class="min-w-0 flex-1">

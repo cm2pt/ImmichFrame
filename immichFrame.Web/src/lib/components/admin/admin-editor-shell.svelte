@@ -147,7 +147,12 @@
 		if (ownWarnings.length)
 			showToast({ text: ownWarnings.join(' '), tone: 'warn', undo: !undoing });
 		else if (weighty || undoing)
-			showToast({ text: undoing ? `Undid “${what}”` : what, undo: !undoing });
+			showToast({ text: undoing ? undidText(what) : what, undo: !undoing });
+	}
+	// "Progress bar: off" undone reads "Progress bar turned back on"; anything else "Undid …".
+	function undidText(what: string) {
+		const m = /^(.+): (on|off)$/.exec(what);
+		return m ? `${m[1]} turned back ${m[2] === 'on' ? 'off' : 'on'}` : `Undid ${what}`;
 	}
 	async function undo() {
 		const last = undoStack.pop();
@@ -997,7 +1002,7 @@
 						<h1
 							data-page-title
 							tabindex="-1"
-							class="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[2rem] md:tracking-[-0.025em]"
+							class="text-[2.125rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[2rem] md:tracking-[-0.025em]"
 						>
 							{title}
 						</h1>

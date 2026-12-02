@@ -64,7 +64,7 @@
 		{:else}
 			<!-- The state as a row, with the action at its end. -->
 			<div class="flex min-h-11 items-center justify-between gap-3 py-2">
-				<span class="text-[0.9375rem] md:text-[0.875rem]">Frame secret</span>
+				<span class="text-[0.9375rem] md:text-[0.875rem]">Secret</span>
 				<span class="flex items-center gap-3">
 					<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Off</span>
 					<button
@@ -118,7 +118,7 @@
 	{/if}
 
 	<PageCard
-		title="Admin password"
+		title={passwordFromEnvironment ? undefined : 'Admin password'}
 		footer={passwordFromEnvironment
 			? 'It’s set where ImmichFrame runs (IMMICHFRAME_ADMIN_PASSWORD); change it there and restart.'
 			: passwordReady
@@ -127,7 +127,7 @@
 	>
 		{#if passwordFromEnvironment}
 			<div class="flex min-h-11 items-center justify-between py-2">
-				<span class="text-[0.9375rem] md:text-[0.875rem]">Password</span>
+				<span class="text-[0.9375rem] md:text-[0.875rem]">Admin password</span>
 				<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Set on the server</span>
 			</div>
 		{:else}

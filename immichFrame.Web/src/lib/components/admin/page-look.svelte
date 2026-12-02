@@ -713,7 +713,10 @@
 			{/if}
 		</PageCard>
 	{:else if weather}
-		<PageCard title="Weather" footer={weatherFooter}>
+		<PageCard
+			title={general.weatherApiKey || settingUpWeather ? 'Weather' : undefined}
+			footer={weatherFooter}
+		>
 			<!-- Until there's a key, one row: the rest only means something once the frame can ask
 			     OpenWeatherMap. -->
 			{#if !general.weatherApiKey && !settingUpWeather}
@@ -730,7 +733,18 @@
 					</span>
 				</div>
 			{:else}
-				<div class="contents" data-weather-setup>
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class="contents"
+					data-weather-setup
+					onkeydown={(e) => {
+						// Escape on an empty key closes the setup again, back to "Off · Set Up…".
+						if (e.key === 'Escape' && !general.weatherApiKey && settingUpWeather) {
+							settingUpWeather = false;
+							tick().then(() => document.getElementById('weather-set-up')?.focus());
+						}
+					}}
+				>
 					<FieldRow
 						title="API key"
 						type="password"

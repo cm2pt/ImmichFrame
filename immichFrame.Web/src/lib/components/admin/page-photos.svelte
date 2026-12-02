@@ -51,6 +51,15 @@
 	}: Props = $props();
 
 	let accounts = $derived(settings.Accounts ?? []);
+	// "immich.example.com" or "immich:2283", as people say it.
+	const hostOf = (url: string | null | undefined) => {
+		if (!url || !isWebAddress(url)) return url ?? '';
+		try {
+			return new URL(withScheme(url)).host;
+		} catch {
+			return url;
+		}
+	};
 
 	// Each account's connection: checked once when the page opens, and again from its sheet.
 	let statuses: AccountStatus[] = $state([]);
@@ -332,28 +341,36 @@
 	{@const i = single ? 0 : selected!}
 	<!-- Drilled in, the shell titles the page with the account's name and puts "‹ Photos" above
 	     it; a single account sits under the Photos title. -->
-	<div class="flex items-center gap-3 {single ? '' : '-mt-3'}">
+	<!-- One identity, centred, as Internet Accounts shows an account: the picture, then where it
+	     lives and what it adds (the connection problem, when there is one, is in the group below). -->
+	<div class="flex flex-col items-center gap-1.5 text-center {single ? '' : '-mt-2'}">
 		<Monogram
 			name={monogramOf(accountLabel(accounts[i], i, libraries[i]))}
-			size={36}
+			size={64}
 			avatarOf={i}
 		/>
-		<div class="min-w-0">
-			{#if single}
-				<p class="text-[0.9375rem] font-medium">{accountLabel(accounts[i], i, libraries[i])}</p>
-			{/if}
-			<p
-				class="text-label-2 transition-opacity {single
-					? 'text-[0.8125rem]'
-					: 'text-[0.9375rem]'} {recounting && matching[i] != null ? 'opacity-40' : ''}"
-				aria-live="polite"
-				aria-busy={recounting}
-			>
-				{matching[i] != null
-					? inRotation(matching[i]!, memoriesOn(accounts[i]))
-					: summary(accounts[i], i)}
-			</p>
-		</div>
+		{#if single}
+			<p class="text-[1.0625rem] font-semibold">{accountLabel(accounts[i], i, libraries[i])}</p>
+		{/if}
+		<p
+			class="text-label-2 text-[0.875rem] transition-opacity md:text-[0.8125rem] {recounting &&
+			matching[i] != null
+				? 'opacity-40'
+				: ''}"
+			aria-live="polite"
+			aria-busy={recounting}
+		>
+			{[
+				hostOf(accounts[i].immichServerUrl),
+				matching[i] != null
+					? inRotation(matching[i]!, memoriesOn(accounts[i])).replace(/\.$/, '')
+					: unreachable(i)
+						? ''
+						: summary(accounts[i], i)
+			]
+				.filter(Boolean)
+				.join(' · ')}
+		</p>
 	</div>
 	{@const status = stillCurrent(statuses[i], accounts[i])}
 	<!-- The account's server, key and name, edited in place: they save as you leave each field,

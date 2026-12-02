@@ -249,7 +249,7 @@
 	>
 {/snippet}
 
-{#snippet scene(kind: 'hills' | 'beach')}
+{#snippet scene(kind: 'hills' | 'lake')}
 	<svg
 		class="absolute inset-0 h-full w-full"
 		viewBox="0 0 160 90"
@@ -270,17 +270,23 @@
 			<path d="M0 72 Q40 58 80 70 T160 66 V90 H0Z" fill="#3d3553" />
 			<path d="M0 82 Q50 72 100 82 T160 80 V90 H0Z" fill="#26223a" />
 		{:else}
+			<!-- A lake at dusk: dark enough that light caption text reads on it, as on most photos. -->
 			<defs>
-				<linearGradient id="if-sky-beach" x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stop-color="#7ec8e3" />
-					<stop offset="1" stop-color="#d9f0f7" />
+				<linearGradient id="if-sky-lake" x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0" stop-color="#1b2a49" />
+					<stop offset="0.6" stop-color="#4a6fa5" />
+					<stop offset="1" stop-color="#9db4c0" />
 				</linearGradient>
 			</defs>
-			<rect width="160" height="90" fill="url(#if-sky-beach)" />
-			<rect y="48" width="160" height="16" fill="#2a8fb8" />
-			<rect y="58" width="160" height="6" fill="#58b4d1" opacity="0.7" />
-			<path d="M0 62 Q60 58 160 64 V90 H0Z" fill="#ecd9b0" />
-			<circle cx="30" cy="20" r="7" fill="#fff6d5" />
+			<rect width="160" height="90" fill="url(#if-sky-lake)" />
+			<circle cx="34" cy="18" r="3" fill="#f1f5f9" opacity="0.85" />
+			<path
+				d="M0 52 L18 40 L30 50 L46 36 L64 52 L82 42 L100 52 L120 38 L140 52 L160 44 V58 H0Z"
+				fill="#14213d"
+			/>
+			<rect y="56" width="160" height="34" fill="#1d3557" />
+			<rect y="60" width="160" height="2" fill="#9db4c0" opacity="0.35" />
+			<rect y="68" width="160" height="1.5" fill="#9db4c0" opacity="0.2" />
 		{/if}
 	</svg>
 {/snippet}
@@ -320,7 +326,7 @@
 					{@render scene('hills')}
 				</div>
 				{#if split}<div class="relative h-full flex-1 overflow-hidden">
-						{@render scene('beach')}
+						{@render scene('lake')}
 					</div>{/if}
 			</div>
 		{/if}

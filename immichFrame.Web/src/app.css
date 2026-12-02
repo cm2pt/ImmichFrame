@@ -514,6 +514,9 @@ html.dark.if-admin-root {
 	.if-admin .if-savebar-toast p {
 		font-size: 0.8125rem;
 	}
+	.if-admin h1[data-page-title] {
+		font-size: 1.5rem;
+	}
 }
 @media (min-width: 768px) {
 	.dark .if-admin,

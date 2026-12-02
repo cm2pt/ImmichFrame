@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
@@ -67,6 +67,24 @@
 	let useFile = $state(!!initial.file && !initial.key);
 	const hasSavedKey = !!initial.key;
 	let editingKey = $state(!initial.key);
+	let newKey = $state('');
+	async function startReplace() {
+		newKey = '';
+		editingKey = true;
+		await tick();
+		document.querySelector<HTMLInputElement>(`[id="${uid}-newkey"] input`)?.focus();
+	}
+	function commitReplace() {
+		if (!editingKey || !hasSavedKey) return;
+		const key = newKey.trim();
+		if (key) account.apiKey = key;
+		newKey = '';
+		editingKey = false;
+	}
+	function cancelReplace() {
+		newKey = '';
+		editingKey = false;
+	}
 	let confirmRemove = $state(false);
 
 	const uid = $props.id();
@@ -125,9 +143,44 @@
 				<button
 					type="button"
 					class="text-[0.9375rem] text-primary md:text-[0.875rem]"
-					onclick={() => (editingKey = true)}>Replace…</button
+					onclick={startReplace}>Replace…</button
 				>
 			</span>
+		</div>
+	{:else if hasSavedKey}
+		<!-- Replacing a saved key: an empty field for the new one (the old key is never shown or
+		     edited). It changes once a new key is typed and the field is left or Return pressed;
+		     Escape, Cancel or leaving it empty keeps the saved key. -->
+		<!-- Keys bubble up from the field inside: the group only listens. -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			role="group"
+			aria-label="Replace the API key"
+			onkeydown={(e) => {
+				if (e.key === 'Escape') {
+					e.stopPropagation();
+					cancelReplace();
+				} else if (e.key === 'Enter') commitReplace();
+			}}
+			onfocusout={(e) => {
+				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitReplace();
+			}}
+		>
+			<FieldRow
+				title="New API key"
+				id="{uid}-newkey"
+				type="password"
+				autocomplete="off"
+				placeholder="Paste the new key"
+				value={newKey}
+				oninput={(v) => (newKey = v)}
+			/>
+			<button
+				type="button"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={cancelReplace}>Keep the Saved Key</button
+			>
 		</div>
 	{:else}
 		<FieldRow
@@ -138,15 +191,6 @@
 			oninput={(v) => (account.apiKey = v)}
 		/>
 	{/if}
-	<!-- The key file is for setups that keep secrets in files (Docker secrets): an option at the
-	     end, not a switch between the address and the key. -->
-	<button
-		type="button"
-		class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
-		onclick={() => setUseFile(!useFile)}
-	>
-		{useFile ? 'Use an API Key Instead' : 'Use a Key File Instead'}
-	</button>
 	{#if inline && problem}
 		<!-- Why it can't connect, in secondary text with a red dot, and the way to try again. -->
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
@@ -165,6 +209,15 @@
 		</div>
 	{/if}
 </PageCard>
+<!-- The key file is for setups that keep secrets in files (Docker secrets): a quiet option under
+     the group, not a row that reads like the main action. -->
+<button
+	type="button"
+	class="-mt-4 self-start px-4 text-left text-[0.8125rem] text-primary md:-mt-5"
+	onclick={() => setUseFile(!useFile)}
+>
+	{useFile ? 'Use an API key instead' : 'Use a key file instead'}
+</button>
 {#if !inline}
 	<PageCard
 		footer={useFile
