@@ -361,6 +361,9 @@
 	// a reload) replaces the entry instead of adding one: an added entry would make the next
 	// Back step down into the child again, for ever.
 	let replaceNext = false;
+	// For the Mac toolbar's back and forward arrows: how far back and forward our own history goes.
+	let histDepth = $state(0);
+	let forwardSteps = $state(0);
 	$effect(() => {
 		const want = hashOf({
 			page: hashPage,
@@ -373,7 +376,11 @@
 		if (replaceNext) {
 			replaceNext = false;
 			history.replaceState(history.state, '', url);
-		} else history.pushState({ immichFrameAdmin: true }, '', url);
+		} else {
+			history.pushState({ immichFrameAdmin: true }, '', url);
+			histDepth++;
+			forwardSteps = 0;
+		}
 	});
 	// Going back returns to where you were on that screen, as iOS does: each place remembers
 	// its scroll position (the browser's own restoring can't, since the page re-renders).
@@ -985,6 +992,39 @@
 				? 'hidden md:block'
 				: 'pt-4'}"
 		>
+			<!-- A Mac: the pane's title in a toolbar with back and forward, as System Settings has it
+			     (the large title stays for phones and touch iPads). -->
+			<div
+				class="if-mac-only sticky top-0 z-20 -mx-10 -mt-10 mb-6 h-[52px] items-center gap-1 border-b px-5 transition-[background-color,border-color] {scrolled
+					? 'border-sep bg-[rgb(245_245_247/0.85)] backdrop-blur-[20px] dark:bg-[rgb(30_30_30/0.85)]'
+					: 'border-transparent'}"
+			>
+				<button
+					type="button"
+					class="flex h-7 w-7 items-center justify-center rounded-md text-[#6e6e73] hover:bg-black/5 disabled:opacity-30 dark:text-[#a1a1a6] dark:hover:bg-white/10"
+					aria-label={drill ? `Back to ${drill.back}` : 'Back'}
+					disabled={!drill && histDepth <= 0}
+					onclick={() => {
+						if (history.state?.immichFrameAdmin) {
+							forwardSteps++;
+							histDepth--;
+							history.back();
+						} else back();
+					}}><Glyph name="chevronLeft" size={18} stroke={2.2} /></button
+				>
+				<button
+					type="button"
+					class="flex h-7 w-7 items-center justify-center rounded-md text-[#6e6e73] hover:bg-black/5 disabled:opacity-30 dark:text-[#a1a1a6] dark:hover:bg-white/10"
+					aria-label="Forward"
+					disabled={forwardSteps <= 0}
+					onclick={() => {
+						forwardSteps--;
+						histDepth++;
+						history.forward();
+					}}><Glyph name="chevronRight" size={18} stroke={2.2} /></button
+				>
+				<span class="ml-2 truncate text-[0.9375rem] font-semibold" aria-hidden="true">{title}</span>
+			</div>
 			<div class="mx-auto max-w-[44rem]">
 				{#key page}
 					<div in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
@@ -992,7 +1032,7 @@
 							<!-- Desktop only: the phone's nav bar already carries the back button. -->
 							<button
 								type="button"
-								class="-ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] text-primary focus-visible:outline-2 focus-visible:outline-primary md:inline-flex"
+								class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] text-primary focus-visible:outline-2 focus-visible:outline-primary md:inline-flex"
 								onclick={back}
 							>
 								<Glyph name="chevronLeft" size={18} stroke={2.2} />

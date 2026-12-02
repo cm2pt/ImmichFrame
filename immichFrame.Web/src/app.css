@@ -514,9 +514,24 @@ html.dark.if-admin-root {
 	.if-admin .if-savebar-toast p {
 		font-size: 0.8125rem;
 	}
-	.if-admin h1[data-page-title] {
-		font-size: 1.5rem;
+	.if-admin .if-shell .if-mac-only {
+		display: flex;
 	}
+	.if-admin .if-not-mac {
+		display: none !important;
+	}
+	/* The toolbar shows the title; the heading stays for VoiceOver and focus, out of sight. */
+	.if-admin h1[data-page-title] {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+.if-admin .if-mac-only {
+	display: none;
 }
 @media (min-width: 768px) {
 	.dark .if-admin,
