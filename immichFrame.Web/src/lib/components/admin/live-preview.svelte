@@ -249,6 +249,42 @@
 	>
 {/snippet}
 
+{#snippet scene(kind: 'hills' | 'beach')}
+	<svg
+		class="absolute inset-0 h-full w-full"
+		viewBox="0 0 160 90"
+		preserveAspectRatio="xMidYMid slice"
+		aria-hidden="true"
+	>
+		{#if kind === 'hills'}
+			<defs>
+				<linearGradient id="if-sky-hills" x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0" stop-color="#2b3a67" />
+					<stop offset="0.55" stop-color="#e07a5f" />
+					<stop offset="1" stop-color="#f2cc8f" />
+				</linearGradient>
+			</defs>
+			<rect width="160" height="90" fill="url(#if-sky-hills)" />
+			<circle cx="112" cy="52" r="11" fill="#fbe3a1" opacity="0.95" />
+			<path d="M0 62 Q30 44 62 58 T120 54 T160 58 V90 H0Z" fill="#5b4b6b" />
+			<path d="M0 72 Q40 58 80 70 T160 66 V90 H0Z" fill="#3d3553" />
+			<path d="M0 82 Q50 72 100 82 T160 80 V90 H0Z" fill="#26223a" />
+		{:else}
+			<defs>
+				<linearGradient id="if-sky-beach" x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0" stop-color="#7ec8e3" />
+					<stop offset="1" stop-color="#d9f0f7" />
+				</linearGradient>
+			</defs>
+			<rect width="160" height="90" fill="url(#if-sky-beach)" />
+			<rect y="48" width="160" height="16" fill="#2a8fb8" />
+			<rect y="58" width="160" height="6" fill="#58b4d1" opacity="0.7" />
+			<path d="M0 62 Q60 58 160 64 V90 H0Z" fill="#ecd9b0" />
+			<circle cx="30" cy="20" r="7" fill="#fff6d5" />
+		{/if}
+	</svg>
+{/snippet}
+
 {#snippet stage(stageScale: number)}
 	<div
 		class="absolute top-0 left-0 origin-top-left"
@@ -277,11 +313,15 @@
 				</div>
 			{/each}
 		{:else}
+			<!-- No photos to sample (yet): drawn scenes stand in, so the preview still looks like a
+			     frame: a sunset over hills, and a beach for the second portrait. -->
 			<div class="absolute inset-0 flex gap-[6px]">
-				<div class="h-full flex-1 bg-gradient-to-br from-slate-500 to-slate-700 {motion}"></div>
-				{#if split}<div
-						class="h-full flex-1 bg-gradient-to-br from-slate-400 to-slate-600"
-					></div>{/if}
+				<div class="relative h-full flex-1 overflow-hidden {motion}">
+					{@render scene('hills')}
+				</div>
+				{#if split}<div class="relative h-full flex-1 overflow-hidden">
+						{@render scene('beach')}
+					</div>{/if}
 			</div>
 		{/if}
 

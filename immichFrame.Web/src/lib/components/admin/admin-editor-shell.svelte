@@ -515,7 +515,11 @@
 	let backTooLong = $derived.by(() => {
 		const label = textWidth(backLabel, 400) + 34; // chevron, gap and padding
 		const room = viewportWidth - 16;
-		return label > room * 0.45 || 2 * label + textWidth(title, 600) + 24 > room;
+		// Sibling pages agree: a top-level page is measured against the longest top-level title.
+		const shown = drill
+			? title
+			: pages.map((p) => p.title).reduce((a, b) => (textWidth(b, 600) > textWidth(a, 600) ? b : a));
+		return label > room * 0.45 || 2 * label + textWidth(shown, 600) + 24 > room;
 	});
 	let backText = $derived(backTooLong ? 'Back' : backLabel);
 	$effect(() => {
@@ -966,15 +970,9 @@
 				? 'hidden md:block'
 				: 'pt-4'}"
 		>
-			<!-- Slideshow & Look gets a second column on a wide window: the preview stays in view while
-			     its settings scroll, as the Lock Screen and watch-face editors keep the face in view. -->
-			<div class="mx-auto max-w-[44rem] xl:max-w-[68rem]">
+			<div class="mx-auto max-w-[44rem]">
 				{#key page}
-					<!-- One left edge on every page; Look adds its preview column to the right. -->
-					<div
-						class={page === 'look' ? '' : 'xl:max-w-[44rem]'}
-						in:fly={{ y: 6, duration: 220, easing: cubicOut }}
-					>
+					<div in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
 						{#if drill}
 							<!-- Desktop only: the phone's nav bar already carries the back button. -->
 							<button
@@ -993,11 +991,8 @@
 						>
 							{title}
 						</h1>
-						{#if drill?.intro || !drill}
-							<p class="text-label-2 mt-1 mb-7 text-[0.9375rem]">{drill?.intro ?? current.intro}</p>
-						{:else}
-							<div class="mb-7"></div>
-						{/if}
+						<!-- No subtitle under the title, as in System Settings and iOS Settings. -->
+						<div class="mb-7"></div>
 
 						<div class="flex flex-col gap-7">
 							{#if page === 'photos'}
@@ -1031,17 +1026,11 @@
 										{preview}
 									/>{/if}
 							{:else if page === 'look'}
-								<div
-									class="flex flex-col gap-7 min-[1440px]:grid min-[1440px]:grid-cols-[minmax(0,1fr)_24rem] min-[1440px]:items-start min-[1440px]:gap-10"
-								>
-									<div
-										class="max-w-[44rem] min-[1440px]:sticky min-[1440px]:top-10 min-[1440px]:col-start-2 min-[1440px]:row-start-1 min-[1440px]:max-w-none"
-									>
+								<div class="flex flex-col gap-7">
+									<div>
 										<LivePreview general={editor.settings.General ?? {}} {preview} />
 									</div>
-									<div
-										class="flex min-w-0 max-w-[44rem] flex-col gap-7 min-[1440px]:col-start-1 min-[1440px]:row-start-1 min-[1440px]:max-w-none"
-									>
+									<div class="flex min-w-0 flex-col gap-7">
 										{#key editor.version}
 											<PageLook
 												general={editor.settings.General ?? (editor.settings.General = {})}

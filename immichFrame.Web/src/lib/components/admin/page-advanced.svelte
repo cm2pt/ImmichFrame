@@ -47,10 +47,7 @@
 </script>
 
 <div class="flex flex-col gap-7">
-	<PageCard
-		title="Cache and refresh"
-		footer="Keeping photos on disk helps when Immich is far away or slow."
-	>
+	<PageCard title="Cache and refresh" footer="Useful when Immich is far away or slow.">
 		<SettingRow
 			title="Keep images on disk"
 			description="Downloads each photo once and serves it from a local cache"

@@ -2,6 +2,7 @@
 	import Btn from './btn.svelte';
 	import { onMount, tick } from 'svelte';
 	import PageCard from './page-card.svelte';
+	import Glyph from './glyph.svelte';
 	import type { ServerAccountSettings, SettingsHistoryEntryDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import { savedAt } from './admin-format';
@@ -50,8 +51,6 @@
 	 * Restore… brings back the settings as they were right after it. A run of saves that only
 	 * flipped the same setting back and forth is one row.
 	 */
-	// Rows opened to show all their changes.
-	let expanded: number[] = $state([]);
 	interface Row {
 		version: number;
 		savedAtUtc: string;
@@ -78,7 +77,7 @@
 				last.lines = [
 					last.from === last.to
 						? `${humanizeChange(`${m[1]}: x → ${last.to}`, names).replace(/: x → (.*)$/, ': changed, then set back to $1')}`
-						: humanizeChange(line, names)
+						: sentence(humanizeChange(line, names))
 				];
 				continue;
 			}
@@ -170,16 +169,32 @@
 	function summary(entry: SettingsHistoryEntryDto) {
 		const lines = joinTaken(
 			(entry.changes ?? []).map((c) => humanizeChange(c, names)).filter((l) => !noOp(l))
-		).map((l) =>
-			/^Weather location: /.test(l)
-				? 'Weather location changed'
-				: l === 'Weather key removed'
-					? 'Weather turned off'
-					: l === 'Weather key added'
-						? 'Weather set up'
-						: l
-		);
+		)
+			.map(sentence)
+			.map((l) =>
+				/^Weather location: /.test(l)
+					? 'Weather location changed'
+					: l === 'Weather key removed'
+						? 'Weather turned off'
+						: l === 'Weather key added'
+							? 'Weather set up'
+							: l
+			);
 		return lines.length ? lines : [noChange];
+	}
+
+	// History in sentences, as Apple writes it: "Renamed Grandma to Granny", "Turned off video
+	// sound" (with the account in brackets when it's one account's setting).
+	function sentence(line: string): string {
+		const named = /^(?:.*?: )?Name: (.*) → (.*)$/.exec(line);
+		if (named && named[1] !== 'not set') return `Renamed ${named[1]} to ${named[2]}`;
+		const onOff = /^(?:(.*?): )?([^:]+): (on|off) → (on|off)$/.exec(line);
+		if (onOff) {
+			const [, who, label, , to] = onOff;
+			const what = label.charAt(0).toLowerCase() + label.slice(1);
+			return `Turned ${to} ${what}${who ? ` (${who})` : ''}`;
+		}
+		return line;
 	}
 
 	// "2024‑01‑01" (non-breaking hyphens) → "1 Jan 2024"; "not set" stays as it is.
@@ -312,21 +327,32 @@
 							onclick={() => (confirming = open ? null : row.version)}
 						>
 							<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-								{#each expanded.includes(row.version) ? row.lines : row.lines.slice(0, 3) as line, l (line)}
-									<span
-										class="block leading-snug {l === 0
-											? 'text-[0.9375rem] md:text-[0.875rem]'
-											: 'text-label-2 text-[0.875rem] md:text-[0.8125rem]'}">{line}</span
-									>
-								{/each}
-								{#if row.lines.length > 3 && !expanded.includes(row.version)}
+								<span class="block text-[0.9375rem] leading-snug md:text-[0.875rem]"
+									>{row.lines[0]}</span
+								>
+								{#if row.lines.length > 1 || row.saves > 1}
 									<span class="text-label-2 block text-[0.8125rem]"
-										>and {row.lines.length - 3} more</span
+										>{[
+											row.lines.length > 1
+												? `and ${row.lines.length - 1} more change${row.lines.length === 2 ? '' : 's'}`
+												: '',
+											row.saves > 1 ? `saved ${row.saves} times` : ''
+										]
+											.filter(Boolean)
+											.join(' · ')}</span
 									>
 								{/if}
 							</span>
-							<span class="text-label-2 shrink-0 text-right text-[0.8125rem] tabular-nums">
-								{index === 0 ? 'Now' : timeOf(shownAt)}{row.saves > 1 ? ` · ${row.saves}×` : ''}
+							<span
+								class="text-label-2 flex shrink-0 items-center gap-1 text-[0.8125rem] tabular-nums"
+							>
+								{index === 0 ? 'Now' : timeOf(shownAt)}
+								{#if index !== 0}<Glyph
+										name="chevronRight"
+										size={14}
+										stroke={2}
+										class="text-label-3"
+									/>{/if}
 							</span>
 						</button>
 					</div>

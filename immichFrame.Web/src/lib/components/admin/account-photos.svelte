@@ -8,6 +8,8 @@
 	import ItemList from './item-list.svelte';
 	import NeverShow from './never-show.svelte';
 	import PageCard from './page-card.svelte';
+	import Glyph from './glyph.svelte';
+	import Sheet from './sheet.svelte';
 	import Segmented from './segmented.svelte';
 	import SettingRow from './setting-row.svelte';
 	import Toggle from './toggle.svelte';
@@ -164,6 +166,26 @@
 			account.imagesFromDays = DEFAULT_DAYS;
 		}
 	}
+
+	// Which list is open in its sheet (albums, people, tags, never show).
+	let picking: 'albums' | 'people' | 'tags' | 'never' | null = $state(null);
+	const countOf = (n: number) => (n ? formatCount(n) : 'None');
+	let pickRows = $derived([
+		{
+			key: 'albums' as const,
+			title: 'Albums',
+			value: get('showAssetsInAlbums') ? 'All' : countOf((account.albums ?? []).length)
+		},
+		{ key: 'people' as const, title: 'People', value: countOf((account.people ?? []).length) },
+		{ key: 'tags' as const, title: 'Tags', value: countOf((account.tags ?? []).length) }
+	]);
+	let neverValue = $derived(
+		countOf(
+			(account.excludedAlbums ?? []).length +
+				(account.excludedPeople ?? []).length +
+				(account.excludedTags ?? []).length
+		)
+	);
 </script>
 
 <PageCard title="Include" footer={includeFooter}>
@@ -221,71 +243,109 @@
 			{/snippet}
 		</SettingRow>
 	{/if}
+	<!-- Albums, people and tags as one row each, Apple-style: the value, and a sheet to change it. -->
+	{#each pickRows as row (row.key)}
+		<button
+			type="button"
+			id="pick-{row.key}-{accountIndex}"
+			data-setting={row.title}
+			class="border-sep flex min-h-11 w-full items-center gap-3 border-t py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+			onclick={() => (picking = row.key)}
+		>
+			<span class="flex-1 text-[0.9375rem] md:text-[0.875rem]">{row.title}</span>
+			<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">{row.value}</span>
+			<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
+		</button>
+	{/each}
 </PageCard>
 
-<PageCard
-	title="Albums"
-	footer={get('showAssetsInAlbums')
-		? '“In any album” is on, so every album already shows.'
-		: 'Every photo in these albums, favorite or not.'}
->
-	<!-- With "In any album" on, picking albums adds nothing: shown dimmed and inert. -->
-	<div
-		inert={get('showAssetsInAlbums')}
-		class="transition-opacity {get('showAssetsInAlbums') ? 'opacity-40' : ''}"
+<PageCard footer="Albums, people or tags to leave out. Memories ignore this.">
+	<button
+		type="button"
+		id="pick-never-{accountIndex}"
+		data-setting="Never show"
+		class="flex min-h-11 w-full items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+		onclick={() => (picking = 'never')}
 	>
-		<ItemList
-			noun="Album"
-			glyph="images"
-			{accountIndex}
-			selected={(account.albums ?? []) as string[]}
-			items={library.albums}
-			{loading}
-			usedElsewhere={excludedMap}
-			manualPattern={guid}
-			onchange={(ids) => (account.albums = ids)}
-		/>
-	</div>
+		<span class="flex-1 text-[0.9375rem] md:text-[0.875rem]">Never Show</span>
+		<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">{neverValue}</span>
+		<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
+	</button>
 </PageCard>
 
-<PageCard title="People" footer="Any photo with one of them in it.">
-	<ItemList
-		noun="Person"
-		{accountIndex}
-		selected={(account.people ?? []) as string[]}
-		items={library.people}
-		{loading}
-		usedElsewhere={excludedPeopleMap}
-		manualPattern={guid}
-		onchange={(ids) => (account.people = ids)}
-	/>
-</PageCard>
-
-<PageCard title="Tags" footer="Photos with any of these tags.">
-	<ItemList
-		noun="Tag"
-		glyph="tag"
-		selected={account.tags ?? []}
-		items={library.tags}
-		{loading}
-		usedElsewhere={excludedTagsMap}
-		manualPlaceholder="Tag, e.g. Family/Holidays"
-		onchange={(ids) => (account.tags = ids)}
-	/>
-</PageCard>
-
-<PageCard
-	title="Never show"
-	footer="Photos in these albums, with these people or with these tags never show. Memories ignore this."
->
-	<NeverShow
-		{account}
-		{library}
-		{loading}
-		{accountIndex}
-		shown={{ albums: includedMap, people: includedPeopleMap, tags: includedTagsMap }}
-	/>
-</PageCard>
+{#if picking}
+	<Sheet
+		title={picking === 'never'
+			? 'Never Show'
+			: (pickRows.find((r) => r.key === picking)?.title ?? '')}
+		returnFocusTo="pick-{picking}-{accountIndex}"
+		onclose={() => (picking = null)}
+	>
+		{#if picking === 'albums'}
+			<PageCard
+				footer={get('showAssetsInAlbums')
+					? '“In any album” is on, so every album already shows.'
+					: 'Every photo in these albums, favorite or not.'}
+			>
+				<!-- With "In any album" on, picking albums adds nothing: shown dimmed and inert. -->
+				<div
+					inert={get('showAssetsInAlbums')}
+					class="transition-opacity {get('showAssetsInAlbums') ? 'opacity-40' : ''}"
+				>
+					<ItemList
+						noun="Album"
+						glyph="images"
+						{accountIndex}
+						selected={(account.albums ?? []) as string[]}
+						items={library.albums}
+						{loading}
+						usedElsewhere={excludedMap}
+						manualPattern={guid}
+						onchange={(ids) => (account.albums = ids)}
+					/>
+				</div>
+			</PageCard>
+		{:else if picking === 'people'}
+			<PageCard footer="Any photo with one of them in it.">
+				<ItemList
+					noun="Person"
+					{accountIndex}
+					selected={(account.people ?? []) as string[]}
+					items={library.people}
+					{loading}
+					usedElsewhere={excludedPeopleMap}
+					manualPattern={guid}
+					onchange={(ids) => (account.people = ids)}
+				/>
+			</PageCard>
+		{:else if picking === 'tags'}
+			<PageCard footer="Photos with any of these tags.">
+				<ItemList
+					noun="Tag"
+					glyph="tag"
+					selected={account.tags ?? []}
+					items={library.tags}
+					{loading}
+					usedElsewhere={excludedTagsMap}
+					manualPlaceholder="Tag, e.g. Family/Holidays"
+					onchange={(ids) => (account.tags = ids)}
+				/>
+			</PageCard>
+		{:else}
+			<PageCard
+				footer="Photos in these albums, with these people or with these tags never show. Memories ignore this."
+			>
+				<NeverShow
+					{account}
+					{library}
+					{loading}
+					{accountIndex}
+					shown={{ albums: includedMap, people: includedPeopleMap, tags: includedTagsMap }}
+				/>
+			</PageCard>
+		{/if}
+	</Sheet>
+{/if}
 
 <PageCard
 	title="Narrow down"

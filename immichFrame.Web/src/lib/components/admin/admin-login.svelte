@@ -74,13 +74,7 @@
 		</p>
 	</form>
 
-	<!-- The way back in, for whoever runs the server, behind a disclosure: not engineer's words
-	     on the first thing a family member sees. -->
-	<details class="text-label-2 mt-6 text-[0.8125rem]">
-		<summary class="if-hit cursor-pointer text-primary">Forgot the password?</summary>
-		<p class="mt-2">
-			Whoever runs the server can set a new one: change IMMICHFRAME_ADMIN_PASSWORD and restart
-			ImmichFrame.
-		</p>
-	</details>
+	<p class="text-label-2 mt-6 text-[0.8125rem]">
+		Forgot it? Whoever runs ImmichFrame can reset it.
+	</p>
 </div>

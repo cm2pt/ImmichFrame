@@ -52,14 +52,30 @@
 		{#if general.authenticationSecret}
 			<ValueRow title="Secret" value={general.authenticationSecret} secret />
 		{/if}
-		<button
-			id="secret-new"
-			type="button"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
-			onclick={() => (secretAction = 'new')}
-		>
-			{general.authenticationSecret ? 'Create New Secret…' : 'Create Secret…'}
-		</button>
+		{#if general.authenticationSecret}
+			<button
+				id="secret-new"
+				type="button"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
+				onclick={() => (secretAction = 'new')}
+			>
+				Create New Secret…
+			</button>
+		{:else}
+			<!-- The state as a row, with the action at its end. -->
+			<div class="flex min-h-11 items-center justify-between gap-3 py-2">
+				<span class="text-[0.9375rem] md:text-[0.875rem]">Frame secret</span>
+				<span class="flex items-center gap-3">
+					<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Off</span>
+					<button
+						id="secret-new"
+						type="button"
+						class="if-hit text-[0.9375rem] text-primary md:text-[0.875rem]"
+						onclick={() => (secretAction = 'new')}>Create…</button
+					>
+				</span>
+			</div>
+		{/if}
 		{#if general.authenticationSecret}
 			<button
 				type="button"
@@ -104,7 +120,7 @@
 	<PageCard
 		title="Admin password"
 		footer={passwordFromEnvironment
-			? undefined
+			? 'It’s set where ImmichFrame runs (IMMICHFRAME_ADMIN_PASSWORD); change it there and restart.'
 			: passwordReady
 				? 'Password changed. Use it the next time you open this page.'
 				: 'For this page only. Screens never need it.'}
@@ -114,12 +130,6 @@
 				<span class="text-[0.9375rem] md:text-[0.875rem]">Password</span>
 				<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Set on the server</span>
 			</div>
-			<details class="border-sep border-t py-2.5 text-[0.8125rem]">
-				<summary class="if-hit cursor-pointer text-primary">How to Change It</summary>
-				<p class="text-label-2 mt-2">
-					Change IMMICHFRAME_ADMIN_PASSWORD where ImmichFrame runs, then restart it.
-				</p>
-			</details>
 		{:else}
 			<button
 				id="change-password"

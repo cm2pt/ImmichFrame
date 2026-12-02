@@ -1088,7 +1088,7 @@
 		</PageCard>
 
 		<PageCard title="Photos">
-			<SettingRow title="Photo size" description="Fit never crops; fill uses the whole screen">
+			<SettingRow title="Photo size" description="Fill crops to the screen">
 				{#snippet control()}
 					<Segmented
 						label="Photo size"
