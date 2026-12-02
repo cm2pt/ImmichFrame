@@ -837,7 +837,6 @@
 								</PageCard>
 							{/if}
 							<PageCard
-								title="Coordinates"
 								footer={badLatLong
 									? latLongProblem
 									: 'Latitude, longitude: for a place the search can’t find.'}

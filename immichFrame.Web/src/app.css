@@ -440,12 +440,12 @@ body.if-sheet-open .if-savebar {
 		outline: none;
 	}
 }
-/* On a Mac, a text field in a row shows where the keyboard is: the row gets a ring (iOS shows
-   only the caret, so phones don't). */
+/* On a Mac, a text field in a row shows where the keyboard is with a ring around the field
+   (iOS shows only the caret, so phones don't). */
 @media (pointer: fine) {
-	.if-admin [data-setting]:has(> span > input:focus-visible),
-	.if-admin [data-setting]:has(> span input:focus-visible) {
-		border-radius: 6px;
+	/* The field itself, inset from its row's label, not the whole row edge to edge. */
+	.if-admin .if-field:focus-visible {
+		border-radius: 5px;
 		box-shadow: 0 0 0 3px var(--if-accent-fill);
 	}
 }
@@ -468,5 +468,59 @@ html.dark.if-admin-root {
 @media (pointer: coarse) {
 	.if-admin .if-slider {
 		height: 44px;
+	}
+}
+
+/* A Mac gets macOS sizes, as System Settings has them: 13 px text, ~36 px rows, small switches,
+   a dark-grey window (not iOS's black) with lighter groups. Phones and touch iPads keep iOS's
+   44 pt rows and full-size switches. */
+@media (min-width: 1024px) and (pointer: fine) {
+	.if-admin .if-shell .md\:text-\[0\.875rem\] {
+		font-size: 0.8125rem;
+	}
+	.if-admin .if-shell .md\:text-\[0\.8125rem\] {
+		font-size: 0.75rem;
+	}
+	.if-admin .if-shell .md\:text-\[0\.75rem\] {
+		font-size: 0.6875rem;
+	}
+	.if-admin .bg-group .min-h-11,
+	.if-admin .bg-group .min-h-14 {
+		min-height: 2.25rem;
+	}
+	.if-admin .bg-group .py-2\.5 {
+		padding-top: 0.375rem;
+		padding-bottom: 0.375rem;
+	}
+	.if-admin .bg-group .py-2 {
+		padding-top: 0.3125rem;
+		padding-bottom: 0.3125rem;
+	}
+	.if-admin [role='switch'] {
+		width: 34px;
+		height: 20px;
+	}
+	.if-admin [role='switch'] > span {
+		width: 16px;
+		height: 16px;
+	}
+	.if-admin [role='switch'][aria-checked='true'] > span {
+		translate: 14px 0;
+	}
+	.if-admin .if-savebar-toast {
+		padding-top: 0.25rem;
+		padding-bottom: 0.25rem;
+	}
+	.if-admin .if-savebar-toast p {
+		font-size: 0.8125rem;
+	}
+}
+@media (min-width: 768px) {
+	.dark .if-admin,
+	html.dark.if-admin-root {
+		background: #1e1e1e;
+	}
+	.dark .if-admin .bg-group {
+		background: #2a2a2a;
 	}
 }

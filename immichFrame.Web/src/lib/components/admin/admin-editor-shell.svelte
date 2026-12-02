@@ -118,7 +118,12 @@
 		const what = nextNote ?? unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'change');
 		const noted = nextNote !== null;
 		nextNote = null;
-		const accountsChanged = editor.changedKeys.some((k) => k.startsWith('Accounts.'));
+		// The accounts whose connection this save changed: only their warnings belong in its toast
+		// (the status card already says when another account can't connect).
+		const reconnected = editor.changedKeys
+			.map((k) => /^Accounts\.(\d+)\.(immichServerUrl|apiKey|apiKeyFile)$/.exec(k)?.[1])
+			.filter((i): i is string => i !== undefined)
+			.map((i) => accountNames[Number(i)]);
 		// Settings apply quietly, as in System Settings (⌘Z still steps back); the toast and its
 		// Undo are for what's costly to redo: an account added or removed, a secret or password,
 		// several settings at once, a restore.
@@ -136,10 +141,13 @@
 		if (!undoing) undoStack.push({ saved: before, what });
 		// Connection warnings come with every save while an account can't be reached: the status
 		// card shows that, so a save only mentions them when it changed the accounts.
-		if (saveWarnings.length && accountsChanged)
-			showToast({ text: saveWarnings.join(' '), tone: 'warn', undo: !undoing });
+		const ownWarnings = saveWarnings.filter((w) =>
+			reconnected.some((n) => n && w.startsWith(`${n}:`))
+		);
+		if (ownWarnings.length)
+			showToast({ text: ownWarnings.join(' '), tone: 'warn', undo: !undoing });
 		else if (weighty || undoing)
-			showToast({ text: undoing ? `Undone: ${what}` : what, undo: !undoing });
+			showToast({ text: undoing ? `Undid “${what}”` : what, undo: !undoing });
 	}
 	async function undo() {
 		const last = undoStack.pop();
@@ -625,6 +633,8 @@
 	});
 
 	function removeAccount(index: number) {
+		// Back at the top of Photos, where the status card and the list are.
+		window.scrollTo({ top: 0 });
 		editor.settings.Accounts = (editor.settings.Accounts ?? []).filter((_, i) => i !== index);
 		editor.version++;
 	}
@@ -1027,9 +1037,13 @@
 									/>{/if}
 							{:else if page === 'look'}
 								<div class="flex flex-col gap-7">
-									<div>
-										<LivePreview general={editor.settings.General ?? {}} {preview} />
-									</div>
+									<!-- The full preview on Slideshow & Look; smaller on its sub-pages, so their
+									     settings start on the first screen; none on Weather while it's off. -->
+									{#if !(lookWeather && !editor.settings.General?.weatherApiKey)}
+										<div class={lookCaptions || lookWeather ? 'mx-auto w-full max-w-[26rem]' : ''}>
+											<LivePreview general={editor.settings.General ?? {}} {preview} />
+										</div>
+									{/if}
 									<div class="flex min-w-0 flex-col gap-7">
 										{#key editor.version}
 											<PageLook

@@ -3,9 +3,8 @@
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
-	import Monogram from './monogram.svelte';
-	import { isWebAddress, monogramOf, withScheme } from './admin-library.svelte';
-	import { cleanName, nameKey } from './admin-rules';
+	import { isWebAddress, withScheme } from './admin-library.svelte';
+	import { nameKey } from './admin-rules';
 	import PageCard from './page-card.svelte';
 
 	export interface AccountStatus {
@@ -41,7 +40,6 @@
 	let {
 		account,
 		name,
-		index = null,
 		immichName,
 		status,
 		ontest,
@@ -89,33 +87,6 @@
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
-{#if !inline}<div class="flex flex-col items-center gap-2 pt-1 text-center">
-		<Monogram
-			name={cleanName(account.name) || immichName || (onremove ? monogramOf(name) : '')}
-			size={56}
-			avatarOf={index}
-		/>
-		{#if onremove || cleanName(account.name) || immichName}
-			<!-- The sheet's title (its nav bar hides it, as a contact card does), so it's a heading. -->
-			<h2 class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
-				<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
-				{onremove ? name : cleanName(account.name) || immichName || ''}
-			</h2>
-		{/if}
-		{#if status}
-			<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem]">
-				{#if status?.testing}
-					Checking…
-				{:else if status?.success}
-					<span class="h-1.5 w-1.5 rounded-full bg-[#30d158]"></span> Connected&nbsp;·&ensp;Immich {status.version}
-				{:else if status}
-					<span class="h-1.5 w-1.5 rounded-full bg-[#ff3b30]"></span> Not connected
-				{/if}
-			</p>
-		{/if}
-	</div>
-{/if}
-
 <PageCard>
 	<FieldRow
 		title="Server address"

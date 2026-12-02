@@ -65,7 +65,7 @@
 			aria-invalid={invalid || undefined}
 			aria-describedby={describedby}
 			{maxlength}
-			class="min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem] {parts
+			class="if-field min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {parts
 				? 'text-transparent'
 				: ''}"
 		/>

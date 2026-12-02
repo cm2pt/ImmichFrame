@@ -27,7 +27,7 @@
      underneath opens the system's own menu (and its picker wheel on iPhone). It is clipped to
      the button: unclipped, its width (that of the longest option) widened the page on phones. -->
 <label
-	class="relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:bg-fill md:pr-2 md:pl-3 text-[0.875rem] focus-within:outline-2 focus-within:outline-primary md:text-[0.8125rem] {disabled
+	class="relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:bg-fill md:pr-2 md:pl-3 text-[0.875rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary md:text-[0.8125rem] {disabled
 		? 'pointer-events-none opacity-40'
 		: ''}"
 >

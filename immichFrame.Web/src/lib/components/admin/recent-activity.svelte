@@ -147,14 +147,20 @@
 			.replace(/^(Today|Yesterday), /, (_, day: string) => `${day.toLowerCase()} at `)
 			.replace(/, /, ' at ');
 	// Each row can stand for several saves (repeated toggles of one setting), so count saves.
-	function restoreMessage(index: number, when: string) {
-		const undone = rows.slice(0, index).reduce((n, r) => n + r.saves, 0);
-		// What changes back that people would want warned about: who can see the photos.
-		const lines = rows.slice(0, index).flatMap((r) => r.lines);
+	// What a restore does, as an outcome: that row's change stays, the later ones are undone
+	// (named, the first two), plus who-can-see-the-photos warnings.
+	function restoreMessage(index: number) {
+		const later = rows.slice(0, index);
+		const lines = later.flatMap((r) => r.lines);
+		const named = lines.slice(0, 2).map((l) => `“${l}”`);
+		const more = lines.length - named.length;
+		const undoneText = !lines.length
+			? ''
+			: `${named.join(lines.length === 2 && !more ? ' and ' : ', ')}${more ? ` and ${more} more change${more === 1 ? '' : 's'}` : ''} ${lines.length === 1 ? 'is' : 'are'} undone.`;
 		const secret = lines.some((l) => /Frame secret/.test(l));
 		const access = lines.some((l) => /API key|Key file|Server address/.test(l));
 		return (
-			`Go back to the settings from ${inSentence(when)}? This undoes ${undone === 1 ? 'the save' : `${undone} saves`} since then.` +
+			`“${rows[index]?.lines[0] ?? ''}” stays. ${undoneText}` +
 			(secret
 				? ' The frame secret changes back too, so screens set up since then need it again.'
 				: '') +
@@ -380,8 +386,8 @@
 	{#if row}
 		{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
 		<AlertDialog
-			title={`Restore the settings from ${inSentence(when)}?`}
-			message={restoreMessage(index, when).replace(/^Go back to the settings from [^?]*\? /, '')}
+			title={`Go back to ${inSentence(when)}?`}
+			message={restoreMessage(index)}
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirming = null) },
 				{ label: 'Restore', onclick: () => restore(row) }

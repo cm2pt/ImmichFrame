@@ -80,9 +80,10 @@
 	footer={(!failed && message) ||
 		'Keys and passwords are left out. Calendar links stay in, so keep the file private.'}
 >
-	<!-- A labeled row with its buttons trailing, as in macOS settings. -->
+	<!-- On a Mac a labelled row with its buttons trailing, as in macOS settings; on a phone two
+	     blue rows, as iOS lists actions. -->
 	<div
-		class="flex min-h-11 flex-wrap items-center justify-between gap-3 py-2"
+		class="hidden min-h-11 items-center justify-between gap-3 py-2 md:flex"
 		data-setting="Backup"
 	>
 		<span class="text-[0.9375rem] md:text-[0.875rem]">Settings file</span>
@@ -95,9 +96,23 @@
 				onclick={() => input?.click()}>Restore from File…</Btn
 			>
 			<Btn size="small" variant="outline" color="secondary" class="if-hit" onclick={download}
-				>Export</Btn
+				>Export…</Btn
 			>
 		</span>
+	</div>
+	<div class="md:hidden">
+		<button
+			type="button"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] text-primary"
+			onclick={download}>Export Settings…</button
+		>
+		<button
+			type="button"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[1.0625rem] text-primary"
+			onclick={() => input?.click()}>Restore from File…</button
+		>
+	</div>
+	<div class="contents">
 		<input
 			bind:this={input}
 			type="file"
