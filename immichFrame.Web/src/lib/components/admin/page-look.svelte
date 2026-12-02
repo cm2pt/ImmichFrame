@@ -23,20 +23,33 @@
 		general: GeneralSettings;
 		/** Clock & Captions is its own screen; the shell titles it and gives it a back button. */
 		captions?: boolean;
+		/** Showing the Weather & Calendars screen. */
+		weather?: boolean;
 	}
 
-	let { general, captions = $bindable(false) }: Props = $props();
+	let { general, captions = $bindable(false), weather = $bindable(false) }: Props = $props();
 
 	function openCaptions() {
 		captions = true;
 		window.scrollTo({ top: 0 });
 	}
+	function openWeather() {
+		weather = true;
+		window.scrollTo({ top: 0 });
+	}
+	// "Lisboa · 2 calendars", "Off": what Weather & Calendars holds, on its row.
+	let weatherSummary = $derived.by(() => {
+		const cals = (general.webcalendars ?? []).length;
+		const parts = [
+			general.weatherApiKey ? (place.name ?? 'Weather on') : 'Weather off',
+			cals ? `${cals} calendar${cals === 1 ? '' : 's'}` : ''
+		].filter(Boolean);
+		return parts.join(' · ');
+	});
 	// The row that opens it says what's on, like "Clock, date taken and place".
 	let captionSummary = $derived.by(() => {
 		const on = [
 			get('showClock') && 'clock',
-			get('showClock') && !!general.weatherApiKey && 'weather',
-			get('showClock') && (general.webcalendars ?? []).length > 0 && 'calendars',
 			get('showPhotoDate') && 'date taken',
 			get('showImageLocation') && 'place',
 			get('showPeopleDesc') && 'people',
@@ -495,7 +508,7 @@
 				{/snippet}
 			</SettingRow>
 			{#if get('showPhotoDate')}
-				<SettingRow title="Format" nested>
+				<SettingRow title="Date taken format" nested>
 					{#snippet control()}<SettingField
 							field={generalField('photoDateFormat', '')}
 							name="Date taken format"
@@ -513,7 +526,7 @@
 				{/snippet}
 			</SettingRow>
 			{#if get('showImageLocation')}
-				<SettingRow title="Format" nested>
+				<SettingRow title="Place format" nested>
 					{#snippet control()}<PopupSelect
 							label="Place format"
 							options={placeFormats.some((p) => p.value === get('imageLocationFormat'))
@@ -595,6 +608,107 @@
 			</SettingRow>
 		</PageCard>
 
+		<PageCard title="Text and colors">
+			<SettingRow title="Behind the clock and captions">
+				{#snippet control()}
+					<Segmented
+						label="Behind the clock and captions"
+						value={get('style') ?? 'none'}
+						options={[
+							{ value: 'blur', label: 'Frosted' },
+							{ value: 'solid', label: 'Solid' },
+							{ value: 'transition', label: 'Fade' },
+							{ value: 'none', label: 'None' }
+						]}
+						onchange={(v) => (general.style = String(v))}
+					/>
+				{/snippet}
+			</SettingRow>
+
+			<SettingRow
+				title="Text color"
+				description="{colorName(
+					textColors,
+					general.primaryColor || '#f5deb3'
+				)} · The clock and the captions"
+			>
+				{#snippet control()}
+					{@render swatches(
+						'Text color',
+						textColors,
+						general.primaryColor || defaultTextColor,
+						(v) => (general.primaryColor = isDefault(v, defaultTextColor) ? null : v)
+					)}
+				{/snippet}
+			</SettingRow>
+			{#if general.primaryColor && !isColour(general.primaryColor)}
+				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+					“{general.primaryColor}” isn’t a color. Pick a swatch or a custom color.
+				</p>
+			{/if}
+			{#if usesBox}
+				<SettingRow
+					title="Box color"
+					description="{colorName(
+						boxColors,
+						general.secondaryColor || '#000000'
+					)} · The box behind the clock and captions"
+				>
+					{#snippet control()}
+						{@render swatches(
+							'Box color',
+							boxColors,
+							general.secondaryColor || defaultBoxColor,
+							(v) => (general.secondaryColor = isDefault(v, defaultBoxColor) ? null : v),
+							!usesBox
+						)}
+					{/snippet}
+				</SettingRow>
+				{#if general.secondaryColor && !isColour(general.secondaryColor)}
+					<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+						“{general.secondaryColor}” isn’t a color. Pick a swatch or a custom color.
+					</p>
+				{/if}
+			{/if}
+			<SettingRow title="Text size">
+				{#snippet control()}
+					<Segmented
+						label="Text size"
+						value={general.baseFontSize || '17px'}
+						options={fontSizes}
+						otherLabel={(v) => String(v)}
+						onchange={(v) => (general.baseFontSize = v === '17px' ? null : v)}
+					/>
+					<!-- A size set elsewhere (e.g. 3rem) is shown, since no segment is selected for it. -->
+					{#if general.baseFontSize && !fontSizes.some((f) => f.value === general.baseFontSize)}
+						<span class="text-label-2 hidden text-sm tabular-nums sm:inline"
+							>{general.baseFontSize}</span
+						>
+					{/if}
+				{/snippet}
+			</SettingRow>
+			{#if general.baseFontSize && !isTextSize(general.baseFontSize)}
+				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+					“{general.baseFontSize}” isn’t a size the frame can use. Pick one of the sizes.
+				</p>
+			{/if}
+			<SettingRow title="Language" description="For dates, the clock and the weather">
+				{#snippet control()}
+					<PopupSelect
+						label="Language"
+						options={languageOptions}
+						value={get('language') ?? 'en'}
+						onchange={(v) => (general.language = v)}
+					/>
+				{/snippet}
+			</SettingRow>
+			{#if general.language && !isLanguage(general.language)}
+				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+					“{general.language}” isn’t a language the frame has. Pick one from the list.
+				</p>
+			{/if}
+		</PageCard>
+	{:else if weather}
 		<PageCard title="Weather" footer={weatherFooter}>
 			<!-- Until there's a key, one row: the rest only means something once the frame can ask
 			     OpenWeatherMap. -->
@@ -867,107 +981,6 @@
 				</SettingRow>
 			{/if}
 		</PageCard>
-
-		<PageCard title="Text and colors">
-			<SettingRow title="Behind the clock and captions">
-				{#snippet control()}
-					<Segmented
-						label="Behind the clock and captions"
-						value={get('style') ?? 'none'}
-						options={[
-							{ value: 'blur', label: 'Frosted' },
-							{ value: 'solid', label: 'Solid' },
-							{ value: 'transition', label: 'Fade' },
-							{ value: 'none', label: 'None' }
-						]}
-						onchange={(v) => (general.style = String(v))}
-					/>
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow
-				title="Text color"
-				description="{colorName(
-					textColors,
-					general.primaryColor || '#f5deb3'
-				)} · The clock and the captions"
-			>
-				{#snippet control()}
-					{@render swatches(
-						'Text color',
-						textColors,
-						general.primaryColor || defaultTextColor,
-						(v) => (general.primaryColor = isDefault(v, defaultTextColor) ? null : v)
-					)}
-				{/snippet}
-			</SettingRow>
-			{#if general.primaryColor && !isColour(general.primaryColor)}
-				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
-					“{general.primaryColor}” isn’t a color. Pick a swatch or a custom color.
-				</p>
-			{/if}
-			{#if usesBox}
-				<SettingRow
-					title="Box color"
-					description="{colorName(
-						boxColors,
-						general.secondaryColor || '#000000'
-					)} · The box behind the clock and captions"
-				>
-					{#snippet control()}
-						{@render swatches(
-							'Box color',
-							boxColors,
-							general.secondaryColor || defaultBoxColor,
-							(v) => (general.secondaryColor = isDefault(v, defaultBoxColor) ? null : v),
-							!usesBox
-						)}
-					{/snippet}
-				</SettingRow>
-				{#if general.secondaryColor && !isColour(general.secondaryColor)}
-					<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
-						“{general.secondaryColor}” isn’t a color. Pick a swatch or a custom color.
-					</p>
-				{/if}
-			{/if}
-			<SettingRow title="Text size">
-				{#snippet control()}
-					<Segmented
-						label="Text size"
-						value={general.baseFontSize || '17px'}
-						options={fontSizes}
-						otherLabel={(v) => String(v)}
-						onchange={(v) => (general.baseFontSize = v === '17px' ? null : v)}
-					/>
-					<!-- A size set elsewhere (e.g. 3rem) is shown, since no segment is selected for it. -->
-					{#if general.baseFontSize && !fontSizes.some((f) => f.value === general.baseFontSize)}
-						<span class="text-label-2 hidden text-sm tabular-nums sm:inline"
-							>{general.baseFontSize}</span
-						>
-					{/if}
-				{/snippet}
-			</SettingRow>
-			{#if general.baseFontSize && !isTextSize(general.baseFontSize)}
-				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
-					“{general.baseFontSize}” isn’t a size the frame can use. Pick one of the sizes.
-				</p>
-			{/if}
-			<SettingRow title="Language" description="For dates, the clock and the weather">
-				{#snippet control()}
-					<PopupSelect
-						label="Language"
-						options={languageOptions}
-						value={get('language') ?? 'en'}
-						onchange={(v) => (general.language = v)}
-					/>
-				{/snippet}
-			</SettingRow>
-			{#if general.language && !isLanguage(general.language)}
-				<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
-					“{general.language}” isn’t a language the frame has. Pick one from the list.
-				</p>
-			{/if}
-		</PageCard>
 	{:else}
 		<PageCard title="Slideshow">
 			<SettingRow title="Order" description={order.description}>
@@ -1034,7 +1047,7 @@
 		>
 			<!-- Like Appearance in System Settings: only the selected thumbnail gets a ring. -->
 			<div
-				class="flex justify-center gap-4 px-1 py-5 sm:justify-start sm:gap-8 sm:px-0"
+				class="flex justify-center gap-4 px-1 py-5 sm:gap-10 sm:px-0"
 				use:radioGroup
 				role="radiogroup"
 				aria-label="Layout"
@@ -1122,10 +1135,7 @@
 			</SettingRow>
 		</PageCard>
 
-		<PageCard
-			title="On the photo"
-			footer="The clock, the weather and captions in the corners of every slide."
-		>
+		<PageCard title="On the photo" footer="What shows in the corners of every slide.">
 			<button
 				type="button"
 				class="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
@@ -1138,6 +1148,21 @@
 					<!-- Wraps on a phone, as iOS subtitles do; one line on a Mac. -->
 					<span class="text-label-2 block text-[0.8125rem] md:truncate md:text-[0.75rem]"
 						>{captionSummary}</span
+					>
+				</span>
+				<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
+			</button>
+			<button
+				type="button"
+				class="border-sep flex min-h-11 w-full items-center justify-between gap-3 border-t py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+				data-setting="Weather & Calendars"
+				id="open-weather"
+				onclick={openWeather}
+			>
+				<span class="min-w-0">
+					<span class="block text-[0.9375rem] md:text-[0.875rem]">Weather & Calendars</span>
+					<span class="text-label-2 block text-[0.8125rem] md:truncate md:text-[0.75rem]"
+						>{weatherSummary}</span
 					>
 				</span>
 				<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>

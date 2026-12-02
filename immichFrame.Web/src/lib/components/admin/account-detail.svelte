@@ -7,8 +7,6 @@
 	import { isWebAddress, monogramOf, withScheme } from './admin-library.svelte';
 	import { cleanName, nameKey } from './admin-rules';
 	import PageCard from './page-card.svelte';
-	import SettingRow from './setting-row.svelte';
-	import Toggle from './toggle.svelte';
 
 	export interface AccountStatus {
 		testing: boolean;
@@ -133,11 +131,6 @@
 			A server address looks like http://immich:2283, with http:// or https:// at the start.
 		</p>
 	{/if}
-	<SettingRow title="Use key file" description="Read the key from a file on the server instead">
-		{#snippet control()}
-			<Toggle aria-label="Use key file" checked={useFile} onCheckedChange={setUseFile} />
-		{/snippet}
-	</SettingRow>
 	{#if useFile}
 		<FieldRow
 			title="Key file"
@@ -167,6 +160,15 @@
 			oninput={(v) => (account.apiKey = v)}
 		/>
 	{/if}
+	<!-- The key file is for setups that keep secrets in files (Docker secrets): an option at the
+	     end, not a switch between the address and the key. -->
+	<button
+		type="button"
+		class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+		onclick={() => setUseFile(!useFile)}
+	>
+		{useFile ? 'Use an API Key Instead' : 'Use a Key File Instead'}
+	</button>
 </PageCard>
 
 <PageCard

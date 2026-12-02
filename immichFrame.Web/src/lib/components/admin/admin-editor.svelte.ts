@@ -89,12 +89,12 @@ export class AdminEditor {
 		if (g.weatherLatLong?.trim() && !isLatLong(g.weatherLatLong))
 			out.push({
 				text: 'Fix the weather location (latitude, longitude) to save.',
-				at: { page: 'look', title: 'Location', sub: 'captions' }
+				at: { page: 'look', title: 'Location', sub: 'weather' }
 			});
 		if (g.webhook?.trim() && !isFullWebAddress(g.webhook))
 			out.push({
 				text: 'Fix the webhook address to save.',
-				at: { page: 'security', title: 'Webhook', sub: 'advanced' }
+				at: { page: 'advanced', title: 'Webhook' }
 			});
 		return out;
 	});
@@ -195,7 +195,7 @@ export interface Problem {
 	at?: {
 		page: string;
 		title: string;
-		sub?: 'captions' | 'advanced';
+		sub?: 'captions' | 'weather';
 		account?: number;
 		then?: string[];
 	};
@@ -212,7 +212,13 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		sub: 'captions' as const,
 		then
 	});
-	const access = (title: string) => ({ page: 'security', title, sub: 'advanced' as const });
+	const weather = (title: string, ...then: string[]) => ({
+		page: 'look',
+		title,
+		sub: 'weather' as const,
+		then
+	});
+	const advanced = (title: string) => ({ page: 'advanced', title });
 	const n = (v: number) => v.toLocaleString('en');
 	// Named as the page names the row: "“Show events for” must be a whole number of days…".
 	const range = (
@@ -250,7 +256,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		false
 	);
 	range(g.renewImagesDuration, 0, 3650, 'Download again after', 'days', {
-		...access('Download again after'),
+		...advanced('Download again after'),
 		then: ['Keep images on disk']
 	});
 	range(
@@ -259,10 +265,10 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		8760,
 		'Refresh albums and people',
 		'hours',
-		access('Refresh albums and people')
+		advanced('Refresh albums and people')
 	);
 	range(g.calendarDaysAhead, 0, 365, 'Show events for', 'days', {
-		...captions('Show events for'),
+		...weather('Show events for'),
 		then: ['Calendars']
 	});
 	oneOf(g.layout, ['single', 'splitview'], 'The layout', look('Layout'));
@@ -273,7 +279,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		captions('Behind the clock and captions')
 	);
 	oneOf(g.slideshowOrder, ['random', 'shuffle', 'oldest', 'newest'], 'The order', look('Order'));
-	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', captions('Units', 'API key'));
+	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', weather('Units', 'API key'));
 	for (const [colour, what, title] of [
 		[g.primaryColor, 'The text color', 'Text color'],
 		[g.secondaryColor, 'The box color', 'Box color']
@@ -307,13 +313,13 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 	const calendarsSeen: string[] = [];
 	for (const calendar of g.webcalendars ?? []) {
 		if (!isCalendarLink(calendar)) {
-			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: captions('Calendars') });
+			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: weather('Calendars') });
 			break;
 		}
 		// webcal:// and https:// to the same file are one calendar (the server checks the same).
 		const asHttp = calendarKey(calendar);
 		if (calendarsSeen.includes(asHttp)) {
-			out.push({ text: `The calendar “${calendar}” is listed twice.`, at: captions('Calendars') });
+			out.push({ text: `The calendar “${calendar}” is listed twice.`, at: weather('Calendars') });
 			break;
 		}
 		calendarsSeen.push(asHttp);

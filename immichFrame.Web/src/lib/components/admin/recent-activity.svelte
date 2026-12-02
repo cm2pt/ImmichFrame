@@ -170,7 +170,7 @@
 	function summary(entry: SettingsHistoryEntryDto) {
 		const lines = joinTaken(
 			(entry.changes ?? []).map((c) => humanizeChange(c, names)).filter((l) => !noOp(l))
-		);
+		).map((l) => (/^Weather location: /.test(l) ? 'Weather location changed' : l));
 		return lines.length ? lines : [noChange];
 	}
 
@@ -285,60 +285,57 @@
 				{#each day.items as { row, index } (row.version)}
 					{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
 					{@const shownAt = row.latestUtc ?? row.savedAtUtc}
+					{@const open = confirming === row.version}
 					<div
-						class="border-sep border-t py-2.5 outline-none first:border-t-0"
+						class="border-sep border-t outline-none first:border-t-0"
 						data-history-row={index}
 						tabindex="-1"
 					>
-						<div class="flex items-center gap-3">
-							<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-								<p class="text-[0.9375rem] font-medium md:text-[0.875rem]">
-									{timeOf(shownAt)}{row.saves > 1 ? ` · ${row.saves} saves` : ''}
-								</p>
-								{#each expanded.includes(row.version) ? row.lines : row.lines.slice(0, 3) as line (line)}
-									<p class="text-label-2 text-[0.875rem] leading-snug md:text-[0.8125rem]">
-										{line}
-									</p>
+						<!-- The whole row is the button (iOS: a row you tap); the newest is where you are. -->
+						<button
+							type="button"
+							id={`history-${row.version}`}
+							class="flex w-full items-start gap-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
+							disabled={index === 0 || busy !== null}
+							aria-expanded={index === 0 ? undefined : open}
+							aria-label={index === 0
+								? undefined
+								: `${row.lines[0]}, ${when}. Restore the settings from then`}
+							onclick={() => (confirming = open ? null : row.version)}
+						>
+							<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+								{#each expanded.includes(row.version) ? row.lines : row.lines.slice(0, 3) as line, l (line)}
+									<span
+										class="block leading-snug {l === 0
+											? 'text-[0.9375rem] md:text-[0.875rem]'
+											: 'text-label-2 text-[0.875rem] md:text-[0.8125rem]'}">{line}</span
+									>
 								{/each}
-								<!-- The full list, so what a restore brings back can be read before restoring. -->
-								{#if row.lines.length > 3}<button
-										type="button"
-										class="if-hit text-[0.8125rem] text-primary"
-										aria-expanded={expanded.includes(row.version)}
-										onclick={() =>
-											(expanded = expanded.includes(row.version)
-												? expanded.filter((v) => v !== row.version)
-												: [...expanded, row.version])}
-										>{expanded.includes(row.version)
-											? 'Show Less'
-											: `and ${row.lines.length - 3} more`}</button
-									>{/if}
+								{#if row.lines.length > 3 && !expanded.includes(row.version)}
+									<span class="text-label-2 block text-[0.8125rem]"
+										>and {row.lines.length - 3} more</span
+									>
+								{/if}
+							</span>
+							<span class="text-label-2 shrink-0 text-right text-[0.8125rem] tabular-nums">
+								{index === 0 ? 'Now' : timeOf(shownAt)}{row.saves > 1 ? ` · ${row.saves}×` : ''}
+							</span>
+						</button>
+						{#if open}
+							<div class="pb-3">
+								{#if row.lines.length > 3}
+									<ul class="text-label-2 mb-2 list-disc pl-5 text-[0.8125rem]">
+										{#each row.lines.slice(3) as line (line)}<li>{line}</li>{/each}
+									</ul>
+								{/if}
+								<InlineConfirm
+									message={restoreMessage(index, when)}
+									confirmLabel="Restore"
+									returnFocusTo={`history-${row.version}`}
+									onconfirm={() => restore(row)}
+									oncancel={() => (confirming = null)}
+								/>
 							</div>
-							{#if index === 0}
-								<span class="text-label-2 text-[0.8125rem]">Current</span>
-							{:else if confirming !== row.version}
-								<Btn
-									id={`history-${row.version}`}
-									aria-label={`Restore the settings from ${when} (version ${row.version})`}
-									class="if-hit"
-									size="small"
-									variant="outline"
-									color="secondary"
-									loading={busy === row.version}
-									onclick={() => (confirming = row.version)}
-								>
-									Restore…
-								</Btn>
-							{/if}
-						</div>
-						{#if confirming === row.version}
-							<InlineConfirm
-								message={restoreMessage(index, when)}
-								confirmLabel="Restore"
-								returnFocusTo={`history-${row.version}`}
-								onconfirm={() => restore(row)}
-								oncancel={() => (confirming = null)}
-							/>
 						{/if}
 					</div>
 				{/each}

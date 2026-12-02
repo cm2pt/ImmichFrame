@@ -266,7 +266,25 @@
 	}
 </script>
 
-{#if !single && (selected === null || !accounts[selected])}
+{#if accounts.length === 0}
+	<!-- First run: one thing to do, as Apple TV setup asks one question at a time. -->
+	<div class="bg-group rounded-group flex flex-col items-center px-6 py-10 text-center">
+		<span
+			class="flex h-16 w-16 items-center justify-center rounded-[16px] bg-[#0a84ff] text-white shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)]"
+			aria-hidden="true"><Glyph name="images" size={34} stroke={1.8} /></span
+		>
+		<p class="mt-4 text-[1.25rem] font-semibold">Show Your Immich Photos</p>
+		<p class="text-label-2 mt-1 max-w-[24rem] text-[0.9375rem] leading-snug">
+			Connect an Immich account, then choose which of its photos the frame shows.
+		</p>
+		<button
+			type="button"
+			id="photos-add-account"
+			class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			onclick={startNewAccount}>Add Account</button
+		>
+	</div>
+{:else if !single && (selected === null || !accounts[selected])}
 	<PageCard
 		title="Accounts"
 		footer={total != null ? inRotation(total, accounts.some(memoriesOn)) : undefined}
@@ -337,40 +355,9 @@
 			</p>
 		</div>
 	</div>
-	{#if unreachable(i)}
-		<!-- What's wrong, and the way out, before the settings that can't load. -->
-		<div class="bg-group rounded-group px-4" role="status">
-			<div class="flex gap-3 py-3">
-				<span class="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-[#ff3b30]"></span>
-				<p
-					class="min-w-0 flex-1 text-[0.9375rem] leading-snug [overflow-wrap:anywhere] md:text-[0.875rem]"
-				>
-					<span class="font-medium">Can’t reach Immich.</span>
-					<span class="text-label-2">{libraries[i]?.message}</span>
-				</p>
-			</div>
-			<div class="border-sep flex border-t">
-				<button
-					type="button"
-					class="min-h-11 flex-1 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
-					id="edit-server-key"
-					onclick={() => (openAccount = i)}>Edit Server and Key…</button
-				>
-				<button
-					type="button"
-					class="min-h-11 shrink-0 text-[0.9375rem] text-primary md:text-[0.875rem]"
-					onclick={() => {
-						libraryFor(accounts[i], true);
-						retries++;
-					}}>Try Again</button
-				>
-			</div>
-		</div>
-	{/if}
-	{#key `${version}-${i}`}
-		<AccountPhotos account={accounts[i]} accountIndex={i} />
-	{/key}
 	{@const status = stillCurrent(statuses[i], accounts[i])}
+	<!-- The connection, once: its row opens the server and key; while Immich can't be reached the
+	     reason and Try Again sit under it, before the settings that can't load. -->
 	<PageCard title="Connection">
 		<button
 			type="button"
@@ -383,16 +370,39 @@
 			<span
 				class="text-label-2 flex min-w-0 items-center gap-1.5 truncate text-[0.9375rem] md:text-[0.875rem]"
 			>
-				{#if status?.success}
+				{#if status?.success && !unreachable(i)}
 					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#30d158]"></span>
-				{:else if status && !status.testing}
+				{:else if unreachable(i) || (status && !status.testing)}
 					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 				{/if}
 				<span class="truncate">{hostOf(accounts[i].immichServerUrl) || 'Not set'}</span>
 			</span>
 			<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
 		</button>
+		{#if unreachable(i)}
+			<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
+				<p
+					class="min-w-0 flex-1 text-[0.875rem] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
+				>
+					<span class="font-medium">Can’t connect.</span>
+					<span class="text-label-2">{libraries[i]?.message}</span>
+				</p>
+				<button
+					type="button"
+					id="edit-server-key"
+					class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
+					onclick={() => {
+						libraryFor(accounts[i], true);
+						retries++;
+						test(i);
+					}}>Try Again</button
+				>
+			</div>
+		{/if}
 	</PageCard>
+	{#key `${version}-${i}`}
+		<AccountPhotos account={accounts[i]} accountIndex={i} />
+	{/key}
 	{#if single}
 		<PageCard>
 			<button

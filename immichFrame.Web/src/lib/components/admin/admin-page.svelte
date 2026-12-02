@@ -190,10 +190,10 @@
 					(unreadable
 						? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
 						: '') ||
-					`Couldn’t save (HTTP ${res.status}). Try again.`;
+					'Couldn’t save. Check the connection to ImmichFrame.';
 			}
 		} catch {
-			saveError = 'Saving failed. Is the server reachable?';
+			saveError = 'Couldn’t save. Check the connection to ImmichFrame.';
 		} finally {
 			saving = false;
 		}

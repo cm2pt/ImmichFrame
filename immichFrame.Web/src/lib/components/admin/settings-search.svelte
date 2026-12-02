@@ -8,7 +8,7 @@
 		page: string;
 		pageTitle: string;
 		/** A screen inside the page (Clock & Captions inside Slideshow & Look). */
-		sub?: 'captions' | 'advanced';
+		sub?: 'captions' | 'weather';
 		/** With several accounts, the account a Photos setting belongs to. */
 		account?: number;
 		/** Rows to land on instead while this one is hidden (the switch that shows it). */
@@ -20,12 +20,12 @@
 		ok: (g: GeneralSettings) => boolean;
 		reason: string;
 		unlock: string;
-		sub?: 'captions' | 'advanced';
+		sub?: 'captions' | 'weather';
 	}
 	interface Entry {
 		title: string;
 		page: string;
-		sub?: 'captions' | 'advanced';
+		sub?: 'captions' | 'weather';
 		words?: string;
 		gate?: Gate;
 	}
@@ -42,7 +42,7 @@
 		ok: (g) => !!g.weatherApiKey,
 		reason: 'Needs a weather API key',
 		unlock: 'API key',
-		sub: 'captions'
+		sub: 'weather'
 	};
 
 	// Language names, in English and in the language itself ("German", "Deutsch"; "Portuguese
@@ -189,7 +189,7 @@
 			sub: 'captions',
 			words: 'openweathermap temperature forecast api key token'
 		},
-		{ title: 'Calendars', page: 'look', sub: 'captions', words: 'ics events appointments webcal' },
+		{ title: 'Calendars', page: 'look', sub: 'weather', words: 'ics events appointments webcal' },
 		{ title: 'Add a screen', page: 'screens', words: 'device apple tv ipad qr code new' },
 		{
 			title: 'Accounts',
@@ -199,10 +199,11 @@
 		},
 		{ title: 'Frame secret', page: 'security', words: 'authentication password screens' },
 		{ title: 'Admin password', page: 'security', words: 'login sign in' },
-		{ title: 'Keep images on disk', page: 'security', sub: 'advanced', words: 'cache download' },
-		{ title: 'Refresh albums and people', page: 'security', sub: 'advanced', words: 'interval' },
-		{ title: 'Webhook', page: 'security', sub: 'advanced', words: 'home assistant automation' },
+		{ title: 'Keep images on disk', page: 'advanced', words: 'cache download' },
+		{ title: 'Refresh albums and people', page: 'advanced', words: 'interval' },
+		{ title: 'Webhook', page: 'advanced', words: 'home assistant automation' },
 		{ title: 'Clock & Captions', page: 'look', words: 'overlay text corners info captions' },
+		{ title: 'Weather & Calendars', page: 'look', words: 'forecast temperature events' },
 		{
 			title: 'Location',
 			page: 'look',
@@ -212,14 +213,14 @@
 		{
 			title: 'Units',
 			page: 'look',
-			sub: 'captions',
+			sub: 'weather',
 			words: 'celsius fahrenheit metric imperial temperature',
 			gate: needsWeatherKey
 		},
 		{
 			title: 'Weather description',
 			page: 'look',
-			sub: 'captions',
+			sub: 'weather',
 			words: 'rain sunny forecast',
 			gate: needsWeatherKey
 		},
@@ -243,7 +244,8 @@
 		look: 'Slideshow & Look',
 		screens: 'Screens',
 		security: 'Privacy & Security',
-		history: 'History & Backup'
+		history: 'History & Backup',
+		advanced: 'Advanced'
 	};
 </script>
 
@@ -364,19 +366,15 @@
 	// Shown grouped by where they live, in the sidebar's page order, as System Settings does;
 	// Clock & Captions, and each account's Photos settings, are their own groups, titled with
 	// their path ("Photos › Grandma").
-	type Place = { page: string; sub?: 'captions' | 'advanced'; account?: number; title: string };
+	type Place = { page: string; sub?: 'captions' | 'weather'; account?: number; title: string };
 	let places: Place[] = $derived(
 		Object.keys(pageTitles).flatMap((page): Place[] => {
 			const title = pageTitles[page];
 			if (page === 'look')
 				return [
 					{ page, title },
-					{ page, sub: 'captions', title: `${title} › Clock & Captions` }
-				];
-			if (page === 'security')
-				return [
-					{ page, title },
-					{ page, sub: 'advanced', title: `${title} › Advanced` }
+					{ page, sub: 'captions', title: `${title} › Clock & Captions` },
+					{ page, sub: 'weather', title: `${title} › Weather & Calendars` }
 				];
 			if (page === 'photos' && accounts.length > 1)
 				return [

@@ -289,7 +289,7 @@
 
 <PageCard
 	title="Narrow down"
-	footer="These apply to everything above. Memories follow only Videos: dates, rating and archived photos don’t change them."
+	footer="These apply to everything above. Memories only follow Videos."
 >
 	<SettingRow title="Taken">
 		{#snippet control()}

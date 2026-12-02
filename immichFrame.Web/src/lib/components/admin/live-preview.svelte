@@ -107,27 +107,35 @@
 			first?.takenAt ? new Date(first.takenAt) : new Date(2025, 7, 12)
 		) ?? ''
 	);
-	// Captions come from the sample photo itself. Where it has none (or there's no sample), a
-	// dimmed label stands in, so the preview never shows invented text as if it were real.
-	const place = $derived(
+	// Captions come from the sample photo itself. Where it has none, or there's no photo yet, a
+	// believable sample line stands in, so each switch adds or removes a line you can read; on a
+	// real photo the stand-in is dimmed, so it never passes for the photo's own text.
+	const sampleCity = { City: 'Lisbon', State: 'Lisbon', Country: 'Portugal' } as Record<
+		string,
+		string
+	>;
+	const placeOf = (pick: (part: string) => string | null | undefined) =>
 		(get('imageLocationFormat') ?? 'City,State,Country')
 			.split(',')
-			.map((part) => (part === 'City' ? first?.city : part === 'Country' ? first?.country : null))
-			.filter(Boolean)
-			.join(', ')
+			.map(pick)
+			.filter((v, i, all) => !!v && all.indexOf(v) === i)
+			.join(', ');
+	const place = $derived(
+		placeOf((part) => (part === 'City' ? first?.city : part === 'Country' ? first?.country : null))
 	);
+	const samplePlace = $derived(placeOf((part) => sampleCity[part]));
 	type Caption = { text: string; sample: boolean };
-	const real = (text: string | null | undefined, label: string): Caption =>
-		text ? { text, sample: false } : { text: label, sample: true };
+	const real = (text: string | null | undefined, stand: string): Caption =>
+		text ? { text, sample: false } : { text: stand, sample: !!first };
 	const captions: Caption[] = $derived(
 		[
-			get('showPhotoDate') && { text: taken, sample: !first?.takenAt },
-			get('showImageDesc') && real(first?.description, 'Description'),
+			get('showPhotoDate') && { text: taken, sample: !!first && !first.takenAt },
+			get('showImageDesc') && real(first?.description, 'Christmas Eve at Grandma’s'),
 			// Album names need a lookup per photo, which the sample doesn't do.
-			get('showAlbumName') && { text: 'Album name', sample: true },
-			get('showPeopleDesc') && real((first?.people ?? []).join(', '), 'People'),
-			get('showTagsDesc') && real((first?.tags ?? []).join(', '), 'Tags'),
-			get('showImageLocation') && real(place, 'Place')
+			get('showAlbumName') && { text: 'Christmas 2024', sample: !!first },
+			get('showPeopleDesc') && real((first?.people ?? []).join(', '), 'Grandma, Leo'),
+			get('showTagsDesc') && real((first?.tags ?? []).join(', '), 'Family'),
+			get('showImageLocation') && real(place, samplePlace)
 		].filter((x): x is Caption => !!x)
 	);
 
@@ -331,7 +339,7 @@
 			>
 				{#each captions as line, i (i)}
 					<p
-						class="truncate px-2 py-0.5 {line.sample ? 'italic opacity-55' : ''}"
+						class="truncate px-2 py-0.5 {line.sample ? 'opacity-55' : ''}"
 						style="font-size:max(1em, var(--legible))"
 					>
 						{line.text}

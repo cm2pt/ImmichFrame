@@ -15,6 +15,7 @@
 	import { AdminPreview } from './admin-preview.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
+	import PageAdvanced from './page-advanced.svelte';
 	import FrameStatus, { brokenAccounts } from './frame-status.svelte';
 	import PageLook from './page-look.svelte';
 	import PagePhotos from './page-photos.svelte';
@@ -174,7 +175,7 @@
 			?.focus({ preventScroll: true });
 	}
 
-	type PageId = 'photos' | 'look' | 'screens' | 'security' | 'history';
+	type PageId = 'photos' | 'look' | 'screens' | 'security' | 'history' | 'advanced';
 	const pages: { id: PageId; title: string; glyph: GlyphName; intro: string; tile: string }[] = [
 		{
 			id: 'photos',
@@ -210,6 +211,13 @@
 			glyph: 'refreshCw',
 			tile: '#30d158',
 			intro: 'Every saved change, ready to undo, and a copy of the settings to keep.'
+		},
+		{
+			id: 'advanced',
+			title: 'Advanced',
+			glyph: 'gear',
+			tile: '#8e8e93',
+			intro: 'Caching, refreshing and home automation.'
 		}
 	];
 
@@ -220,13 +228,14 @@
 		page: PageId | null;
 		account: number | null;
 		captions: boolean;
-		advanced: boolean;
+		weather: boolean;
 	}
 	const readPlace = (): Place => {
 		const [raw, sub = ''] =
 			typeof window === 'undefined' ? [''] : window.location.hash.slice(1).split('/');
-		// Links from before History & Backup and Privacy & Security had their own pages.
-		const id = raw === 'access' ? 'security' : raw;
+		// Links from before History & Backup, Privacy & Security and Advanced had their own pages.
+		const id =
+			raw === 'access' ? 'security' : raw === 'security' && sub === 'advanced' ? 'advanced' : raw;
 		const page = (pages.find((p) => p.id === id)?.id ?? null) as PageId | null;
 		const account =
 			page === 'photos' && /^account-\d+$/.test(sub) ? Number(sub.slice(8)) - 1 : null;
@@ -234,7 +243,7 @@
 			page,
 			account,
 			captions: page === 'look' && sub === 'captions',
-			advanced: page === 'security' && sub === 'advanced'
+			weather: page === 'look' && sub === 'weather'
 		};
 		// An address the page can't show as written (#photos/account-1x, #nowhere) is corrected
 		// in place to what it shows, not left in the address bar (and the history) as it was.
@@ -255,7 +264,7 @@
 			? ''
 			: `#${p.page}${p.page === 'photos' && p.account !== null ? `/account-${p.account + 1}` : ''}${
 					p.page === 'look' && p.captions ? '/captions' : ''
-				}${p.page === 'security' && p.advanced ? '/advanced' : ''}`;
+				}${p.page === 'look' && p.weather ? '/weather' : ''}`;
 	const start = readPlace();
 	let hashPage: PageId | null = $state(start.page);
 	let page: PageId = $derived(hashPage ?? 'photos');
@@ -265,7 +274,7 @@
 	// title. Slideshow & Look drills into Clock & Captions the same way.
 	let photosAccount: number | null = $state(start.account);
 	let lookCaptions = $state(start.captions);
-	let securityAdvanced = $state(start.advanced);
+	let lookWeather = $state(start.weather);
 	// While search has a query, its results replace the sections list.
 	let phoneSearching = $state(false);
 	let phoneQuery = $state('');
@@ -291,7 +300,7 @@
 			page: hashPage,
 			account: photosAccount,
 			captions: lookCaptions,
-			advanced: securityAdvanced
+			weather: lookWeather
 		});
 		const frame = requestAnimationFrame(() => {
 			const active = document.activeElement;
@@ -333,7 +342,7 @@
 			page: hashPage,
 			account: photosAccount,
 			captions: lookCaptions,
-			advanced: securityAdvanced
+			weather: lookWeather
 		});
 		if (want === window.location.hash) return;
 		const url = want || window.location.pathname;
@@ -356,7 +365,7 @@
 		hashPage = p.page;
 		photosAccount = p.account;
 		lookCaptions = p.captions;
-		securityAdvanced = p.advanced;
+		lookWeather = p.weather;
 		const y = scrollMemory[window.location.hash] ?? 0;
 		await tick();
 		// Twice: once now, and once after anything the screen lays out on its first frame.
@@ -367,7 +376,7 @@
 	// Choosing a section, even the current one, goes to its top level, as System Settings does.
 	function go(id: PageId | null) {
 		lookCaptions = false;
-		securityAdvanced = false;
+		lookWeather = false;
 		photosAccount = null;
 		hashPage = id;
 		window.scrollTo({ top: 0 });
@@ -384,7 +393,12 @@
 				back: 'Slideshow & Look',
 				intro: 'What shows over each photo, and how it looks.'
 			};
-		if (page === 'security' && securityAdvanced) return { title: 'Advanced', back: current.title };
+		if (page === 'look' && lookWeather)
+			return {
+				title: 'Weather & Calendars',
+				back: 'Slideshow & Look',
+				intro: 'Shown with the clock, in the corners of every slide.'
+			};
 		return null;
 	});
 	let title = $derived(drill?.title ?? current.title);
@@ -403,8 +417,10 @@
 			replaceNext = true;
 			if (drill) {
 				if (page === 'photos') photosAccount = null;
-				else if (page === 'security') securityAdvanced = false;
-				else lookCaptions = false;
+				else {
+					lookCaptions = false;
+					lookWeather = false;
+				}
 			} else go(null);
 			window.scrollTo({ top: 0 });
 		}
@@ -416,7 +432,7 @@
 	async function jumpTo(hit: SearchHit) {
 		go(hit.page as PageId);
 		lookCaptions = hit.sub === 'captions';
-		securityAdvanced = hit.sub === 'advanced';
+		lookWeather = hit.sub === 'weather';
 		if (hit.account !== undefined) photosAccount = hit.account;
 		await tick();
 		window.dispatchEvent(new CustomEvent('if-reveal', { detail: hit.title }));
@@ -490,7 +506,9 @@
 			const cut = (el: HTMLElement | undefined) => !!el && el.scrollWidth > el.clientWidth + 1;
 			// The name gives way when it's cut off itself, or when it leaves the shown title too
 			// little room (iOS keeps the title whole and says "Back").
-			if (cut(backLabelEl) || (scrolled && cut(navTitleEl))) backTooLong = true;
+			// Measured with the centred title in place even before it fades in, so the label is the
+			// same at the top of the page and once scrolled.
+			if (cut(backLabelEl) || cut(navTitleEl)) backTooLong = true;
 		});
 	});
 	$effect(() => {
@@ -944,9 +962,13 @@
 		>
 			<!-- Slideshow & Look gets a second column on a wide window: the preview stays in view while
 			     its settings scroll, as the Lock Screen and watch-face editors keep the face in view. -->
-			<div class="mx-auto max-w-[44rem] {page === 'look' ? 'xl:max-w-[68rem]' : ''}">
+			<div class="mx-auto max-w-[44rem] xl:max-w-[68rem]">
 				{#key page}
-					<div in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
+					<!-- One left edge on every page; Look adds its preview column to the right. -->
+					<div
+						class={page === 'look' ? '' : 'xl:max-w-[44rem]'}
+						in:fly={{ y: 6, duration: 220, easing: cubicOut }}
+					>
 						{#if drill}
 							<!-- Desktop only: the phone's nav bar already carries the back button. -->
 							<button
@@ -973,8 +995,9 @@
 
 						<div class="flex flex-col gap-7">
 							{#if page === 'photos'}
-								{#if photosAccount === null}
+								{#if photosAccount === null && (editor.settings.Accounts ?? []).length > 0}
 									<FrameStatus
+										accountsBelow
 										{broken}
 										accounts={editor.settings.Accounts ?? []}
 										{liveScreens}
@@ -998,7 +1021,9 @@
 										onopened={() => (editAccountIndex = null)}
 									/>
 								{/key}
-								{#if photosAccount === null}<UpNext {preview} />{/if}
+								{#if photosAccount === null && (editor.settings.Accounts ?? []).length > 0}<UpNext
+										{preview}
+									/>{/if}
 							{:else if page === 'look'}
 								<div
 									class="flex flex-col gap-7 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start xl:gap-10"
@@ -1011,6 +1036,7 @@
 											<PageLook
 												general={editor.settings.General ?? (editor.settings.General = {})}
 												bind:captions={lookCaptions}
+												bind:weather={lookWeather}
 											/>
 										{/key}
 									</div>
@@ -1023,11 +1049,11 @@
 								/>
 							{:else if page === 'security'}
 								{#key editor.version}
-									<PageSecurity
-										settings={editor.settings}
-										{passwordFromEnvironment}
-										bind:advanced={securityAdvanced}
-									/>
+									<PageSecurity settings={editor.settings} {passwordFromEnvironment} />
+								{/key}
+							{:else if page === 'advanced'}
+								{#key editor.version}
+									<PageAdvanced settings={editor.settings} />
 								{/key}
 							{:else}
 								<RecentActivity
@@ -1148,6 +1174,14 @@
 								toast = null;
 								autosave(true);
 							}}>Try Again</button
+						>
+						<button
+							type="button"
+							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-medium text-primary hover:bg-primary/10"
+							onclick={() => {
+								toast = null;
+								revert();
+							}}>Revert</button
 						>
 					{:else if toast.undo && undoStack.length}
 						<button

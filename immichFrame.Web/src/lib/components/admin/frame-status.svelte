@@ -35,20 +35,35 @@
 		onfix: (index: number) => void;
 		onaddaccount: () => void;
 		onaddscreen: () => void;
+		/** On Photos the accounts are right below: no button pointing at them. */
+		accountsBelow?: boolean;
 	}
 
-	let { accounts, broken, liveScreens, preview, onfix, onaddaccount, onaddscreen }: Props =
-		$props();
+	let {
+		accounts,
+		broken,
+		liveScreens,
+		preview,
+		onfix,
+		onaddaccount,
+		onaddscreen,
+		accountsBelow = false
+	}: Props = $props();
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 	// One line that answers "is the frame working?", and the one thing to do about it.
 	let status = $derived.by(
 		(): { tone: 'bad' | 'warn' | 'good' | 'idle'; text: string; action?: string } => {
+			const check = accountsBelow
+				? undefined
+				: broken.length === 1
+					? 'Check Account'
+					: 'Check Accounts';
 			if (accounts.length === 0)
 				return {
 					tone: 'warn',
-					text: 'Add an Immich account to start showing photos.',
+					text: 'Add an Immich account to show photos.',
 					action: 'Add Account'
 				};
 			if (broken.length === accounts.length)
@@ -56,15 +71,15 @@
 					tone: 'bad',
 					text:
 						accounts.length === 1
-							? 'Not showing photos: the account can’t reach Immich.'
-							: `Not showing photos: ${plural(broken.length, 'account')} can’t reach Immich.`,
-					action: broken.length === 1 ? 'Check Account' : 'Check Accounts'
+							? 'The account can’t connect, so no photos show.'
+							: `${plural(broken.length, 'account')} can’t connect, so no photos show.`,
+					action: check
 				};
 			if (broken.length)
 				return {
 					tone: 'warn',
-					text: `${plural(broken.length, 'account')} can’t reach Immich, so ${broken.length === 1 ? 'its' : 'their'} photos are left out.`,
-					action: broken.length === 1 ? 'Check Account' : 'Check Accounts'
+					text: `${plural(broken.length, 'account')} can’t connect. The others still show photos.`,
+					action: check
 				};
 			if (liveScreens === null) return { tone: 'idle', text: 'Showing photos from Immich.' };
 			if (liveScreens === 0)
@@ -94,13 +109,16 @@
 	<div class="flex items-center gap-3.5 py-3.5">
 		<!-- What the screens show, small: a photo once there's one, the frame's mark until then. -->
 		<span
-			class="relative flex h-12 w-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-black shadow-[0_0_0_0.5px_rgb(0_0_0/0.15)]"
+			class="relative flex h-12 w-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-[8px] {photo &&
+			status.tone !== 'bad'
+				? 'bg-black shadow-[0_0_0_0.5px_rgb(0_0_0/0.12)]'
+				: 'bg-[#0a84ff]/12 text-[#0a84ff]'}"
 			aria-hidden="true"
 		>
 			{#if photo && status.tone !== 'bad'}
 				<img src={photo} alt="" class="h-full w-full object-cover" />
 			{:else}
-				<img src="/logo.svg" alt="" class="h-6 w-6 opacity-80" />
+				<Glyph name="tv" size={24} stroke={1.8} />
 			{/if}
 		</span>
 		<div class="min-w-0 flex-1">
@@ -110,9 +128,7 @@
 				role="status"
 			>
 				<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
-				<span class={status.tone === 'bad' ? 'text-[#d70015] dark:text-[#ff6961]' : ''}
-					>{status.text}</span
-				>
+				<span>{status.text}</span>
 			</p>
 		</div>
 		{#if status.action}

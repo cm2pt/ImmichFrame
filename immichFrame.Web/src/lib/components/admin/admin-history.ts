@@ -218,8 +218,7 @@ export function describeUnsavedChange(
 		return `${account}Renamed to ${cleanName(current)}`;
 	// A value cleared (a key, a webhook): "removed", as Recent changes says once it's saved.
 	// (undefined means no value was given to describe, not a cleared one.)
-	if (current === null || current === '')
-		return `${account}${label} removed`;
+	if (current === null || current === '') return `${account}${label} removed`;
 	const plain =
 		typeof current === 'boolean' ||
 		typeof current === 'number' ||

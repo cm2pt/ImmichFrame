@@ -36,7 +36,7 @@
 	let nameExample = $derived(device === 'ios' ? 'Kitchen iPad' : 'Hallway Display');
 	let note = $derived(
 		isLocal
-			? 'This page is open on localhost, so the address only works on this computer. Open the admin page using this server’s IP address and port to get an address and code other devices can use.'
+			? 'This address only works on this computer. Open this page at the server’s network address to set up other devices.'
 			: !secret
 				? 'There’s no frame secret, so anyone who can reach this address can see the photos.'
 				: usesApp

@@ -18,6 +18,9 @@
 
 	let { options, value, label, onchange, otherLabel }: Props = $props();
 
+	// Four or more choices are a pop-up everywhere, as System Settings shows them; two or three
+	// short, equal modes stay a segmented control on a Mac.
+	let asMenu = $derived(options.length > 3);
 	let buttons: HTMLButtonElement[] = $state([]);
 	let selectedIndex = $derived(options.findIndex((o) => o.value === value));
 	// One tab stop for the group (the selected option, or the first); arrows move and select,
@@ -57,7 +60,7 @@
 <!-- A row of mutually exclusive choices on desktop; on phones a pop-up button, as iOS Settings
      shows choices. -->
 {#if true}
-	<div class="w-full sm:hidden" role="group" aria-label={label}>
+	<div class={asMenu ? 'w-full sm:w-auto' : 'w-full sm:hidden'} role="group" aria-label={label}>
 		<PopupSelect
 			{label}
 			options={[
@@ -78,7 +81,9 @@
 <div
 	role="radiogroup"
 	aria-label={label}
-	class="hidden sm:inline-flex bg-fill relative max-w-full rounded-[9px] p-[2px]"
+	class="{asMenu
+		? 'hidden'
+		: 'hidden sm:inline-flex'} bg-fill relative max-w-full rounded-[9px] p-[2px]"
 >
 	{#if thumb.width}
 		<span
