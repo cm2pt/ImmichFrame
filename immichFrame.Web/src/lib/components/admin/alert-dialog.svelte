@@ -40,8 +40,12 @@
 		// The page behind goes inert, Tab stays in the alert, and focus returns when it closes.
 		const release = root ? holdFocus(root, returnFocusTo) : () => {};
 		const timer = setTimeout(() => {
-			const preferred = panel?.querySelector<HTMLElement>('[data-preferred]');
-			(preferred ?? panel?.querySelector<HTMLElement>('button'))?.focus();
+			// The buttons shown on this device (the iPhone and Mac rows are both in the page).
+			const shown = (sel: string) =>
+				[...(panel?.querySelectorAll<HTMLElement>(sel) ?? [])].find(
+					(el) => el.getClientRects().length > 0
+				);
+			(shown('[data-preferred]') ?? shown('button'))?.focus();
 		}, 30);
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') {
@@ -84,6 +88,8 @@
 		transition:scale={{ start: 1.08, duration: 180, easing: cubicOut }}
 	>
 		<div class="px-4 pt-5 pb-4">
+			<!-- A Mac alert carries the app's icon. -->
+			<img src="/logo.svg" alt="" class="mx-auto mb-2.5 hidden h-12 w-12 md:block" />
 			<h2 id="{uid}-title" class="text-[1.0625rem] leading-snug font-semibold md:text-[0.875rem]">
 				{title}
 			</h2>
@@ -93,7 +99,8 @@
 				</p>
 			{/if}
 		</div>
-		<div class="border-sep border-t {stacked ? 'flex flex-col' : 'grid grid-cols-2'}">
+		<!-- iPhone: text buttons under a hairline. -->
+		<div class="border-sep border-t md:hidden {stacked ? 'flex flex-col' : 'grid grid-cols-2'}">
 			{#each buttons as button (button.label)}
 				<button
 					type="button"
@@ -105,6 +112,21 @@
 						: ''} {button.role === 'destructive'
 						? 'text-[#d70015] dark:text-[#ff6961]'
 						: 'text-primary'} hover:bg-black/5 active:bg-black/10 dark:hover:bg-white/10"
+					onclick={button.onclick}>{button.label}</button
+				>
+			{/each}
+		</div>
+		<!-- Mac: push buttons, the default filled with the accent, as macOS alerts have them. -->
+		<div class="hidden gap-2 px-4 pb-4 md:flex {stacked ? 'flex-col' : ''}">
+			{#each buttons as button (button.label)}
+				<button
+					type="button"
+					data-preferred={button.preferred ? '' : undefined}
+					class="h-7 flex-1 rounded-[6px] px-3 text-[13px] font-medium shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--if-accent-fill)] {button.preferred
+						? `bg-[var(--if-accent-fill)] text-white ${stacked ? 'order-first' : 'order-last'}`
+						: button.role === 'destructive'
+							? 'bg-black/[0.06] text-[#d70015] dark:bg-white/[0.12] dark:text-[#ff6961]'
+							: 'bg-black/[0.06] dark:bg-white/[0.12]'}"
 					onclick={button.onclick}>{button.label}</button
 				>
 			{/each}

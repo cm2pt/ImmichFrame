@@ -71,6 +71,9 @@
 	// A phone gets an iOS sheet from the bottom; a computer a popover that points at the row,
 	// opening upward when there isn't room below (the save bar counts as taken).
 	const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 47.99rem)').matches;
+	// Opened from inside a sheet on a phone: it slides in over that sheet like a pushed page
+	// (with Back), instead of stacking a second sheet on top.
+	const pushed = $derived(phone && !!anchor?.closest('[role="dialog"]'));
 	let place = $state({ left: 0, top: 0, up: false, maxList: 288 });
 	function measure() {
 		const r = anchor.getBoundingClientRect();
@@ -321,17 +324,34 @@
 				aria-modal="true"
 				aria-label="Add {noun}"
 				tabindex="-1"
-				class="relative flex max-h-[85dvh] min-h-[50dvh] flex-col rounded-t-[12px] bg-[#f5f5f7] px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] dark:bg-[#1c1c1e]"
-				transition:fly={{ y: 40, duration: 240, easing: cubicOut }}
+				class="relative flex flex-col bg-[#f5f5f7] px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] dark:bg-[#1c1c1e] {pushed
+					? 'h-[calc(100%-env(safe-area-inset-top)-24px)] rounded-t-[10px]'
+					: 'max-h-[85dvh] min-h-[50dvh] rounded-t-[12px]'}"
+				transition:fly={pushed
+					? { x: 60, duration: 260, easing: cubicOut }
+					: { y: 40, duration: 240, easing: cubicOut }}
 			>
-				<span class="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 dark:bg-white/25"
-				></span>
-				<header class="grid grid-cols-[1fr_auto_1fr] items-center py-2.5">
-					<button
-						type="button"
-						class="justify-self-start text-[1.0625rem] text-primary"
-						onclick={onclose}>Cancel</button
-					>
+				{#if !pushed}
+					<span
+						class="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 dark:bg-white/25"
+					></span>
+				{/if}
+				<header
+					class="grid grid-cols-[1fr_auto_1fr] items-center {pushed ? 'pt-3 pb-2.5' : 'py-2.5'}"
+				>
+					{#if pushed}
+						<button
+							type="button"
+							class="-ml-1 flex items-center gap-0.5 justify-self-start text-[1.0625rem] text-primary"
+							onclick={onclose}><Glyph name="chevronLeft" size={22} stroke={2.2} />Back</button
+						>
+					{:else}
+						<button
+							type="button"
+							class="justify-self-start text-[1.0625rem] text-primary"
+							onclick={onclose}>Cancel</button
+						>
+					{/if}
 					<h2 class="text-[1.0625rem] font-semibold">Add {noun}</h2>
 					<span></span>
 				</header>

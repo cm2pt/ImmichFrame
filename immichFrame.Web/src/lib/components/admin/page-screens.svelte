@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { slide } from 'svelte/transition';
 	import { onMount, tick } from 'svelte';
 	import type { RejectedScreenDto, ScreenDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
@@ -28,12 +29,23 @@
 	let renameValue = $state('');
 	let confirmForget: string | null = $state(null);
 	let now = $state(Date.now());
+	// The screen that just connected, shown with a green confirmation for a few seconds.
+	let connected: string | null = $state(null);
 
 	async function load() {
 		error = '';
 		try {
 			const res = await adminApi.getScreens();
 			if (res.status !== 200) throw new Error();
+			// A screen that wasn't here a moment ago: say so, as setup says "Connected".
+			if (screens !== null) {
+				const before = new Set(screens.map((x) => x.clientIdentifier));
+				const added = res.data.find((x) => !before.has(x.clientIdentifier));
+				if (added) {
+					connected = added.clientIdentifier ?? null;
+					setTimeout(() => (connected = null), 8_000);
+				}
+			}
 			screens = res.data;
 			onscreens?.(res.data);
 			const turnedAway = await adminApi.getRejectedScreens().catch(() => null);
@@ -251,22 +263,26 @@
 			</div>
 		{/each}
 	{:else if screens.length === 0}
-		<!-- Like Apple TV setup: what's expected, and that it's waiting for it. -->
+		<!-- What's expected; the waiting itself shows with the steps below. -->
 		<div class="flex flex-col items-center px-4 py-8 text-center">
 			<span class="text-label-3"><Glyph name="tv" size={44} stroke={1.5} /></span>
 			<p class="mt-3 text-[1.0625rem] font-semibold">No screens yet</p>
 			<p class="text-label-2 mt-1 max-w-[22rem] text-[0.875rem] leading-snug">
-				Set one up with the steps below. It appears here as soon as it opens the frame.
-			</p>
-			<p class="text-label-2 mt-4 flex items-center gap-2 text-[0.8125rem]" role="status">
-				<span
-					class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-					aria-hidden="true"
-				></span>
-				Waiting for a screen…
+				Choose a device below and follow its steps. It appears here as soon as it opens the frame.
 			</p>
 		</div>
 	{:else}
+		{#if connected && screens.some((x) => x.clientIdentifier === connected)}
+			{@const fresh = screens.find((x) => x.clientIdentifier === connected)!}
+			<p
+				class="flex items-center gap-2 border-b border-sep py-2.5 text-[0.9375rem] font-medium md:text-[0.875rem]"
+				role="status"
+				transition:slide={{ duration: 200 }}
+			>
+				<span class="text-[#30d158]"><Glyph name="circleCheck" size={18} stroke={2} /></span>
+				{screenName(fresh)} connected
+			</p>
+		{/if}
 		{#each screens as screen (screen.clientIdentifier)}
 			{@const device = describeDevice(screen.userAgent)}
 			{@const seen = new Date(screen.lastSeenUtc!).getTime()}
@@ -389,4 +405,4 @@
 	{/if}
 </PageCard>
 
-<AddScreen {secret} {ongotoaccess} />
+<AddScreen {secret} {ongotoaccess} waiting={screens !== null && screens.length === 0} />

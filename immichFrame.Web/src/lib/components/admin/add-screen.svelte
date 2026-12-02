@@ -11,9 +11,11 @@
 		/** The saved frame secret (screens use the saved one, not an unsaved edit). */
 		secret: string | null | undefined;
 		ongotoaccess: () => void;
+		/** No screen has connected yet: the steps end with "Waiting for the screen…". */
+		waiting?: boolean;
 	}
 
-	let { secret, ongotoaccess }: Props = $props();
+	let { secret, ongotoaccess, waiting = false }: Props = $props();
 
 	type Device = 'appletv' | 'ios' | 'android' | 'browser';
 	let device = $state<Device>('appletv');
@@ -140,6 +142,18 @@
 			{/if}
 		</div>
 	</div>
+	{#if waiting}
+		<p
+			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] md:text-[0.8125rem]"
+			role="status"
+		>
+			<span
+				class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+				aria-hidden="true"
+			></span>
+			Waiting for the screen to open the frame…
+		</p>
+	{/if}
 	{#if usesApp}
 		<ValueRow title="Server address" value={origin} copyable={!isLocal} />
 		{#if secret && !isLocal}<ValueRow title="Secret" value={secret} secret />{/if}

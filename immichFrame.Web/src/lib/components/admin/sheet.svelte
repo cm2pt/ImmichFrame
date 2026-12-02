@@ -70,11 +70,12 @@
 	});
 </script>
 
-<!-- A sheet: centered over a dimmed page on desktop, full screen on a phone. -->
+<!-- A sheet: on a computer it comes down from the top of the window, as a macOS sheet hangs
+     from the title bar; full screen on a phone. -->
 <div
 	use:portal
 	bind:this={root}
-	class="if-admin fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6"
+	class="if-admin fixed inset-0 z-50 flex items-end justify-center md:items-start md:px-6 md:pt-[52px] md:pb-6"
 	style="background:transparent"
 >
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -89,7 +90,7 @@
 		aria-modal="true"
 		aria-label={title}
 		tabindex="-1"
-		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none md:mt-0 md:h-auto md:max-h-[85dvh] md:w-[30rem] md:rounded-[12px] md:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:md:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
+		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none md:mt-0 md:h-auto md:max-h-[calc(100dvh-76px)] md:w-[30rem] md:rounded-[12px] md:rounded-t-none md:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:md:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 		transition:fly={{ y: 24, duration: 220, easing: cubicOut }}
 	>
 		<!-- Phone: an iOS page sheet, with a grabber and a nav bar. Desktop: a macOS sheet, with
