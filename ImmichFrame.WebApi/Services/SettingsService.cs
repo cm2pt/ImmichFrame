@@ -273,6 +273,7 @@ public class SettingsService : ISettingsProvider
     public async Task<IServerSettings> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
     {
         EnsureMutable();
+        ResolveSavedKeys(raw);
         CheckAdminInput(raw);
         var validated = NormalizeAndValidate(raw);
 
@@ -782,6 +783,66 @@ public class SettingsService : ISettingsProvider
 
     /// <summary>The raw settings for editing: secrets included, ApiKeyFile unresolved.</summary>
     public ServerSettings GetRawSettings() => Clone(_raw);
+
+    /// <summary>
+    /// What the admin page gets instead of a saved key: "saved-key:" and a fingerprint of it (the
+    /// first 16 hex digits of its SHA-256), which says which key it is without giving it away.
+    /// A save, a connection test or a weather lookup that sends it back gets the real key in its
+    /// place, matched by fingerprint, so reordering, renaming or moving accounts can't lose one.
+    /// </summary>
+    public const string SavedKeyPrefix = "saved-key:";
+
+    internal static string Fingerprint(string key) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16]
+            .ToLowerInvariant();
+
+    internal static string MaskKey(string key) => SavedKeyPrefix + Fingerprint(key);
+
+    /// <summary>The settings for the admin page: as <see cref="GetRawSettings"/>, with each Immich
+    /// API key and the weather key replaced by its placeholder.</summary>
+    public ServerSettings GetSettingsForAdmin()
+    {
+        var settings = Clone(_raw);
+        foreach (var account in settings.AccountsImpl)
+        {
+            if (!string.IsNullOrEmpty(account.ApiKey)) account.ApiKey = MaskKey(account.ApiKey);
+        }
+        if (settings.GeneralSettingsImpl is { } general && !string.IsNullOrEmpty(general.WeatherApiKey))
+        {
+            general.WeatherApiKey = MaskKey(general.WeatherApiKey);
+        }
+        return settings;
+    }
+
+    /// <summary>The real key behind a placeholder; anything else comes back as it is. Null for a
+    /// placeholder of a key that isn't saved any more.</summary>
+    public string? ResolveSavedKey(string? value)
+    {
+        if (value == null || !value.StartsWith(SavedKeyPrefix, StringComparison.Ordinal)) return value;
+        var fingerprint = value[SavedKeyPrefix.Length..];
+        var raw = _raw;
+        return raw.AccountsImpl.Select(a => a.ApiKey)
+            .Append(raw.GeneralSettingsImpl?.WeatherApiKey ?? string.Empty)
+            .FirstOrDefault(k => !string.IsNullOrEmpty(k) && Fingerprint(k) == fingerprint);
+    }
+
+    private void ResolveSavedKeys(ServerSettings raw)
+    {
+        foreach (var account in raw.AccountsImpl ?? new List<ServerAccountSettings>())
+        {
+            if (account.ApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) != true) continue;
+            account.ApiKey = ResolveSavedKey(account.ApiKey)
+                ?? throw new SettingsNotValidException(
+                    $"{(string.IsNullOrWhiteSpace(account.Name) ? "An account" : CleanName(account.Name))}: its saved API key was changed somewhere else. Reload the page, then try again.");
+        }
+        if (raw.GeneralSettingsImpl is { } general
+            && general.WeatherApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) == true)
+        {
+            general.WeatherApiKey = ResolveSavedKey(general.WeatherApiKey)
+                ?? throw new SettingsNotValidException(
+                    "The saved weather key was changed somewhere else. Reload the page, then try again.");
+        }
+    }
 
     private ServerSettings ValidateOrSafeMode(ServerSettings raw)
     {

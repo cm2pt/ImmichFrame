@@ -138,9 +138,10 @@ namespace ImmichFrame.WebApi.Controllers
         }
 
         /// <summary>
-        /// The raw settings for editing. Secrets are included on purpose: the caller is
-        /// authenticated with the dedicated admin password, and masking would break the
-        /// GET-edit-PUT round-trip.
+        /// The settings for editing. Immich API keys and the weather key come as placeholders
+        /// ("saved-key:…"), never as the keys themselves; a save that sends a placeholder back
+        /// keeps that key (SettingsService.ResolveSavedKey). The frame secret stays readable: the
+        /// page shows it to set up screens.
         /// </summary>
         [HttpGet("Settings", Name = "GetAdminSettings")]
         public ServerSettings GetSettings()
@@ -148,7 +149,7 @@ namespace ImmichFrame.WebApi.Controllers
             // Secrets in the body: keep them out of browser and proxy caches.
             Response.Headers.CacheControl = "no-store";
             Response.Headers.ETag = $"\"{_settingsService.CurrentVersion}\"";
-            return _settingsService.GetRawSettings();
+            return _settingsService.GetSettingsForAdmin();
         }
 
         [HttpPut("Settings", Name = "UpdateAdminSettings")]
@@ -191,6 +192,8 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Settings/TestAccount", Name = "TestAccount")]
         public async Task<AccountTestResultDto> TestAccount([FromBody] ServerAccountSettings account)
         {
+            // A saved key arrives as its placeholder: use the real one.
+            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
             try
             {
                 account.ValidateAndInitialize(); // resolves ApiKeyFile if given
@@ -220,6 +223,8 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Library", Name = "GetAccountLibrary")]
         public async Task<AccountLibraryDto> GetAccountLibrary([FromBody] ServerAccountSettings account)
         {
+            // A saved key arrives as its placeholder: use the real one.
+            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
             try
             {
                 account.ValidateAndInitialize(); // resolves ApiKeyFile if given
@@ -239,6 +244,8 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Library/Count", Name = "CountMatchingAssets")]
         public async Task<MatchingCountDto> CountMatchingAssets([FromBody] ServerAccountSettings account)
         {
+            // A saved key arrives as its placeholder: use the real one.
+            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
             try
             {
                 account.ValidateAndInitialize(); // resolves ApiKeyFile if given
@@ -254,11 +261,17 @@ namespace ImmichFrame.WebApi.Controllers
         /// <summary>The place name the frame will show for a weather location (unsaved values work).</summary>
         [HttpPost("Weather/Place", Name = "GetWeatherPlace")]
         public Task<WeatherPlaceDto> GetWeatherPlace([FromBody] WeatherPlaceRequestDto request)
-            => WeatherPlace.Lookup(request);
+        {
+            request.ApiKey = _settingsService.ResolveSavedKey(request.ApiKey);
+            return WeatherPlace.Lookup(request);
+        }
 
         [HttpPost("Weather/Search", Name = "SearchWeatherPlaces")]
         public Task<WeatherSearchDto> SearchWeatherPlaces([FromBody] WeatherSearchRequestDto request)
-            => WeatherPlace.Search(request);
+        {
+            request.ApiKey = _settingsService.ResolveSavedKey(request.ApiKey);
+            return WeatherPlace.Search(request);
+        }
 
         [HttpGet("Screens", Name = "GetScreens")]
         public async Task<IReadOnlyList<ScreenDto>> GetScreens()

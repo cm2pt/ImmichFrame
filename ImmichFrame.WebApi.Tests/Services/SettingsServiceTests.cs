@@ -642,5 +642,76 @@ namespace ImmichFrame.WebApi.Tests.Services
         {
             public SettingsDbContext CreateDbContext() => new(_options);
         }
+
+        // Keys never go back to the browser: the page gets placeholders, and saving them keeps the keys.
+        [Test]
+        public async Task GetSettingsForAdmin_ReplacesKeysWithPlaceholders()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.WeatherApiKey = "weather-secret";
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local", ApiKey = "key-family" },
+                new() { Name = "Grandma", ImmichServerUrl = "http://immich.local", ApiKey = "key-grandma" }
+            };
+            await service.UpdateAsync(settings);
+
+            var forAdmin = service.GetSettingsForAdmin();
+            var json = System.Text.Json.JsonSerializer.Serialize(forAdmin);
+            Assert.Multiple(() =>
+            {
+                Assert.That(json, Does.Not.Contain("key-family").And.Not.Contain("key-grandma").And.Not.Contain("weather-secret"));
+                Assert.That(forAdmin.AccountsImpl.First().ApiKey, Does.StartWith(SettingsService.SavedKeyPrefix));
+                Assert.That(forAdmin.GeneralSettingsImpl!.WeatherApiKey, Does.StartWith(SettingsService.SavedKeyPrefix));
+                Assert.That(service.ResolveSavedKey(forAdmin.AccountsImpl.ElementAt(1).ApiKey), Is.EqualTo("key-grandma"));
+                Assert.That(service.ResolveSavedKey("typed-key"), Is.EqualTo("typed-key"));
+            });
+        }
+
+        [Test]
+        public async Task UpdateAsync_PlaceholdersKeepTheirKeys_EvenReordered()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local", ApiKey = "key-family" },
+                new() { Name = "Grandma", ImmichServerUrl = "http://other.local", ApiKey = "key-grandma" }
+            };
+            await service.UpdateAsync(settings);
+
+            // The page sends back what it got, with the accounts swapped and one renamed and moved.
+            var edited = service.GetSettingsForAdmin();
+            edited.AccountsImpl = edited.AccountsImpl.Reverse().ToList();
+            edited.AccountsImpl.First().Name = "Granny";
+            edited.AccountsImpl.First().ImmichServerUrl = "http://moved.local";
+            await service.UpdateAsync(edited);
+
+            var raw = service.GetRawSettings();
+            Assert.Multiple(() =>
+            {
+                Assert.That(raw.AccountsImpl.First().Name, Is.EqualTo("Granny"));
+                Assert.That(raw.AccountsImpl.First().ApiKey, Is.EqualTo("key-grandma"));
+                Assert.That(raw.AccountsImpl.ElementAt(1).ApiKey, Is.EqualTo("key-family"));
+            });
+        }
+
+        [Test]
+        public async Task UpdateAsync_AnUnknownPlaceholder_IsRefused()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local", ApiKey = SettingsService.SavedKeyPrefix + "0000000000000000" }
+            };
+
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(ex!.Message, Does.Contain("Family").And.Contain("Reload the page"));
+        }
     }
 }

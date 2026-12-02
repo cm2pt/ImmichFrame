@@ -149,6 +149,16 @@
 						? 'New York (default)'
 						: general.weatherLatLong?.trim() || 'Not set'))
 	);
+	// Replacing a saved weather key: an empty field; the key changes once a new one is entered.
+	let replacingWeatherKey = $state(false);
+	let newWeatherKey = $state('');
+	function commitWeatherKey() {
+		if (!replacingWeatherKey) return;
+		const key = newWeatherKey.trim();
+		if (key) general.weatherApiKey = key;
+		newWeatherKey = '';
+		replacingWeatherKey = false;
+	}
 	// "Set Up…" opens the weather rows with the key field ready to paste into.
 	let settingUpWeather = $state(false);
 	async function setUpWeather() {
@@ -750,15 +760,67 @@
 						}
 					}}
 				>
-					<FieldRow
-						title="API key"
-						type="password"
-						placeholder="Paste key"
-						value={general.weatherApiKey}
-						oninput={(v) => (general.weatherApiKey = v)}
-						invalid={!!place.failed}
-						describedby={place.failed ? 'weather-problem' : undefined}
-					/>
+					{#if general.weatherApiKey?.startsWith('saved-key:') && !replacingWeatherKey}
+						<!-- A saved key is never sent to the page: it shows as Saved, and Replace… takes a new one. -->
+						<div
+							class="flex min-h-11 items-center justify-between gap-4 py-1"
+							data-setting="API key"
+						>
+							<span class="text-[0.9375rem] md:text-[0.875rem]">API key</span>
+							<span class="flex items-center gap-3">
+								<span
+									class="text-[0.9375rem] md:text-[0.875rem] {place.failed
+										? 'text-[#d70015] dark:text-[#ff6961]'
+										: 'text-label-2'}">{place.failed ? 'Not accepted' : 'Saved'}</span
+								>
+								<button
+									type="button"
+									class="if-hit text-[0.9375rem] text-primary md:text-[0.875rem]"
+									onclick={async () => {
+										newWeatherKey = '';
+										replacingWeatherKey = true;
+										await tick();
+										document.querySelector<HTMLInputElement>('#weather-new-key input')?.focus();
+									}}>Replace…</button
+								>
+							</span>
+						</div>
+					{:else if replacingWeatherKey}
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<div
+							role="group"
+							aria-label="Replace the weather key"
+							onkeydown={(e) => {
+								if (e.key === 'Escape') {
+									e.stopPropagation();
+									replacingWeatherKey = false;
+								} else if (e.key === 'Enter') commitWeatherKey();
+							}}
+							onfocusout={(e) => {
+								if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitWeatherKey();
+							}}
+						>
+							<FieldRow
+								title="New API key"
+								id="weather-new-key"
+								type="password"
+								autocomplete="off"
+								placeholder="Paste the new key"
+								value={newWeatherKey}
+								oninput={(v) => (newWeatherKey = v)}
+							/>
+						</div>
+					{:else}
+						<FieldRow
+							title="API key"
+							type="password"
+							placeholder="Paste key"
+							value={general.weatherApiKey}
+							oninput={(v) => (general.weatherApiKey = v)}
+							invalid={!!place.failed}
+							describedby={place.failed ? 'weather-problem' : undefined}
+						/>
+					{/if}
 					<!-- A refused key or an OpenWeatherMap that doesn't answer is about the key's row, not the
 			     location's. -->
 					{#if place.failed}

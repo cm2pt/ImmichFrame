@@ -215,8 +215,18 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.Multiple(() =>
             {
                 Assert.That((int)json["General"]!["interval"]!, Is.EqualTo(42));
-                Assert.That((string)json["Accounts"]![0]!["apiKey"]!, Is.EqualTo("key123"));
+                // The key never comes back: a placeholder stands in for it.
+                Assert.That((string)json["Accounts"]![0]!["apiKey"]!, Does.StartWith("saved-key:"));
+                Assert.That(json.ToJsonString(), Does.Not.Contain("key123"));
             });
+
+            // Saving what the page got keeps the real key: the frame still reads with it.
+            json["General"]!["interval"] = 43;
+            var again = await client.PutAsync("/api/Admin/Settings",
+                new StringContent(json.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
+            again.EnsureSuccessStatusCode();
+            var service = _factory.Services.GetRequiredService<ImmichFrame.WebApi.Services.SettingsService>();
+            Assert.That(service.GetRawSettings().AccountsImpl.Single().ApiKey, Is.EqualTo("key123"));
         }
 
         [Test]
