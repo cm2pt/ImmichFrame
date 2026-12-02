@@ -45,5 +45,14 @@ namespace ImmichFrame.WebApi.Tests.Services
 
             Assert.That(SettingsDiff.Describe(before, after), Is.EqualTo(new[] { "Account 1: ShowVideos: false → true" }));
         }
+
+        [Test]
+        public void RemovingAnUnnamedAccount_NamesItsServer()
+        {
+            const string before = """{"General":{},"Accounts":[{"ImmichServerUrl":"http://a.example","ApiKey":"k"},{"ImmichServerUrl":"http://photos.example:2283","ApiKey":"k2"}]}""";
+            const string after = """{"General":{},"Accounts":[{"ImmichServerUrl":"http://a.example","ApiKey":"k"}]}""";
+
+            Assert.That(SettingsDiff.Describe(before, after), Is.EqualTo(new[] { "Account 2 \"photos.example:2283\" removed" }));
+        }
     }
 }

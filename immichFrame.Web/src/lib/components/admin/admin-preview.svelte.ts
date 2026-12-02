@@ -31,7 +31,7 @@ export class AdminPreview {
 		} catch {
 			if (run !== this.run) return;
 			this.state = 'error';
-			this.message = 'No sample: check that an account is connected and saved.';
+			this.message = 'Nothing to show yet: no account can be reached.';
 			return;
 		}
 		if (run !== this.run) {

@@ -32,6 +32,10 @@
 		otherNames?: string[];
 		/** False for a new account: its Add checks the connection, so there's no Test button. */
 		testButton?: boolean;
+		/** On the account's own page: no header, no Test or Remove (the page has them), and the
+		 * connection problem, when there is one, under the server and key with Try Again. */
+		inline?: boolean;
+		problem?: string | null;
 	}
 
 	let {
@@ -43,14 +47,16 @@
 		ontest,
 		onremove,
 		otherNames = [],
-		testButton = true
+		testButton = true,
+		inline = false,
+		problem = null
 	}: Props = $props();
 	let nameTaken = $derived(
 		!!nameKey(account.name) && otherNames.some((n) => nameKey(n) === nameKey(account.name))
 	);
 	// A new account's sheet starts in the address field, ready to type, as iOS does.
 	$effect(() => {
-		if (onremove) return;
+		if (onremove || inline) return;
 		const t = setTimeout(
 			() => document.getElementById(`${uid}-server`)?.querySelector('input')?.focus(),
 			80
@@ -83,31 +89,32 @@
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
-<div class="flex flex-col items-center gap-2 pt-1 text-center">
-	<Monogram
-		name={cleanName(account.name) || immichName || (onremove ? monogramOf(name) : '')}
-		size={56}
-		avatarOf={index}
-	/>
-	{#if onremove || cleanName(account.name) || immichName}
-		<!-- The sheet's title (its nav bar hides it, as a contact card does), so it's a heading. -->
-		<h2 class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
-			<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
-			{onremove ? name : cleanName(account.name) || immichName || ''}
-		</h2>
-	{/if}
-	{#if status}
-		<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem]">
-			{#if status?.testing}
-				Checking…
-			{:else if status?.success}
-				<span class="h-1.5 w-1.5 rounded-full bg-[#30d158]"></span> Connected&nbsp;·&ensp;Immich {status.version}
-			{:else if status}
-				<span class="h-1.5 w-1.5 rounded-full bg-[#ff3b30]"></span> Not connected
-			{/if}
-		</p>
-	{/if}
-</div>
+{#if !inline}<div class="flex flex-col items-center gap-2 pt-1 text-center">
+		<Monogram
+			name={cleanName(account.name) || immichName || (onremove ? monogramOf(name) : '')}
+			size={56}
+			avatarOf={index}
+		/>
+		{#if onremove || cleanName(account.name) || immichName}
+			<!-- The sheet's title (its nav bar hides it, as a contact card does), so it's a heading. -->
+			<h2 class="max-w-full text-[1.0625rem] font-semibold [overflow-wrap:anywhere]">
+				<!-- A new account's sheet is already titled "New Account": a name shows here once typed. -->
+				{onremove ? name : cleanName(account.name) || immichName || ''}
+			</h2>
+		{/if}
+		{#if status}
+			<p class="text-label-2 flex items-center gap-1.5 text-[0.8125rem]">
+				{#if status?.testing}
+					Checking…
+				{:else if status?.success}
+					<span class="h-1.5 w-1.5 rounded-full bg-[#30d158]"></span> Connected&nbsp;·&ensp;Immich {status.version}
+				{:else if status}
+					<span class="h-1.5 w-1.5 rounded-full bg-[#ff3b30]"></span> Not connected
+				{/if}
+			</p>
+		{/if}
+	</div>
+{/if}
 
 <PageCard>
 	<FieldRow
@@ -169,50 +176,68 @@
 	>
 		{useFile ? 'Use an API Key Instead' : 'Use a Key File Instead'}
 	</button>
-</PageCard>
-
-<PageCard
-	footer={useFile
-		? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
-		: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'}
->
-	{#if testButton}
-		<button
-			type="button"
-			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary disabled:text-[#8e8e93] md:text-[0.875rem]"
-			disabled={status?.testing || !canTest}
-			onclick={ontest}
-		>
-			{status?.testing ? 'Testing…' : 'Test Connection'}
-		</button>
-	{:else if status?.testing}
-		<p class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem]" role="status">
-			<span
-				class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-				aria-hidden="true"
-			></span>
-			Verifying…
-		</p>
-	{/if}
-	{#if status && !status.testing}
-		<!-- The answer, right under the button that asked. -->
-		<p
-			class="border-sep flex gap-2 py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem] {testButton
-				? 'border-t'
-				: ''}"
-			aria-live="polite"
-		>
-			<span
-				class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {status.success
-					? 'bg-[#30d158]'
-					: 'bg-[#ff3b30]'}"
-			></span>
-			<span class={status.success ? '' : 'text-[#d70015] dark:text-[#ff6961]'}
-				>{status.success ? `Connected to Immich ${status.version}.` : status.message}</span
+	{#if inline && problem}
+		<!-- Why it can't connect, in secondary text with a red dot, and the way to try again. -->
+		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
+			<span class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
+			<p
+				class="text-label-2 min-w-0 flex-1 text-[0.875rem] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
 			>
-		</p>
+				{problem}
+			</p>
+			<button
+				type="button"
+				id="edit-server-key"
+				class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
+				onclick={ontest}>Try Again</button
+			>
+		</div>
 	{/if}
 </PageCard>
+{#if !inline}
+	<PageCard
+		footer={useFile
+			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
+			: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'}
+	>
+		{#if testButton}
+			<button
+				type="button"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary disabled:text-[#8e8e93] md:text-[0.875rem]"
+				disabled={status?.testing || !canTest}
+				onclick={ontest}
+			>
+				{status?.testing ? 'Testing…' : 'Test Connection'}
+			</button>
+		{:else if status?.testing}
+			<p class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem]" role="status">
+				<span
+					class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+					aria-hidden="true"
+				></span>
+				Verifying…
+			</p>
+		{/if}
+		{#if status && !status.testing}
+			<!-- The answer, right under the button that asked. -->
+			<p
+				class="border-sep flex gap-2 py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem] {testButton
+					? 'border-t'
+					: ''}"
+				aria-live="polite"
+			>
+				<span
+					class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {status.success
+						? 'bg-[#30d158]'
+						: 'bg-[#ff3b30]'}"
+				></span>
+				<span class={status.success ? '' : 'text-[#d70015] dark:text-[#ff6961]'}
+					>{status.success ? `Connected to Immich ${status.version}.` : status.message}</span
+				>
+			</p>
+		{/if}
+	</PageCard>
+{/if}
 
 <!-- What's required first (where it comes from), then the optional name, in both the Add and the
      Edit sheet. -->
@@ -237,8 +262,8 @@
 	{/if}
 </PageCard>
 
-{#if onremove}
-	<PageCard footer="Changes apply as soon as you close this.">
+{#if onremove && !inline}
+	<PageCard>
 		{#if confirmRemove}
 			<div class="pb-3">
 				<InlineConfirm

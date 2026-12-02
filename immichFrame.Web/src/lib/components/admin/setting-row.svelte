@@ -30,7 +30,7 @@
 </script>
 
 <div
-	class="border-sep min-h-11 border-t py-2.5 first:border-t-0 {nested ? 'md:ml-6' : ''}"
+	class="border-sep min-h-11 border-t py-2.5 first:border-t-0 {nested ? 'ml-4 md:ml-6' : ''}"
 	{id}
 	data-setting={title}
 >

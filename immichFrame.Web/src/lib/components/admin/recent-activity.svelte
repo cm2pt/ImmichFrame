@@ -7,7 +7,7 @@
 	import { savedAt } from './admin-format';
 	import { humanizeChange } from './admin-history';
 	import { accountLabel, peekLibrary } from './admin-library.svelte';
-	import InlineConfirm from './inline-confirm.svelte';
+	import AlertDialog from './alert-dialog.svelte';
 
 	interface Props {
 		/** Bumped after each save so the list refreshes. */
@@ -170,7 +170,15 @@
 	function summary(entry: SettingsHistoryEntryDto) {
 		const lines = joinTaken(
 			(entry.changes ?? []).map((c) => humanizeChange(c, names)).filter((l) => !noOp(l))
-		).map((l) => (/^Weather location: /.test(l) ? 'Weather location changed' : l));
+		).map((l) =>
+			/^Weather location: /.test(l)
+				? 'Weather location changed'
+				: l === 'Weather key removed'
+					? 'Weather turned off'
+					: l === 'Weather key added'
+						? 'Weather set up'
+						: l
+		);
 		return lines.length ? lines : [noChange];
 	}
 
@@ -321,22 +329,6 @@
 								{index === 0 ? 'Now' : timeOf(shownAt)}{row.saves > 1 ? ` · ${row.saves}×` : ''}
 							</span>
 						</button>
-						{#if open}
-							<div class="pb-3">
-								{#if row.lines.length > 3}
-									<ul class="text-label-2 mb-2 list-disc pl-5 text-[0.8125rem]">
-										{#each row.lines.slice(3) as line (line)}<li>{line}</li>{/each}
-									</ul>
-								{/if}
-								<InlineConfirm
-									message={restoreMessage(index, when)}
-									confirmLabel="Restore"
-									returnFocusTo={`history-${row.version}`}
-									onconfirm={() => restore(row)}
-									oncancel={() => (confirming = null)}
-								/>
-							</div>
-						{/if}
 					</div>
 				{/each}
 				{#if d === days.length - 1 && rows.length > 6 && !showAll}
@@ -355,3 +347,19 @@
 		{/each}
 	{/if}
 </section>
+
+{#if confirming !== null}
+	{@const index = rows.findIndex((r) => r.version === confirming)}
+	{@const row = rows[index]}
+	{#if row}
+		{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
+		<AlertDialog
+			title={`Restore the settings from ${inSentence(when)}?`}
+			message={restoreMessage(index, when).replace(/^Go back to the settings from [^?]*\? /, '')}
+			buttons={[
+				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirming = null) },
+				{ label: 'Restore', onclick: () => restore(row) }
+			]}
+		/>
+	{/if}
+{/if}

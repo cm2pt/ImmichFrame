@@ -116,8 +116,18 @@
 	async function saveWithUndo(undoing = false) {
 		const before = editor.saved;
 		const what = nextNote ?? unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'change');
+		const noted = nextNote !== null;
 		nextNote = null;
 		const accountsChanged = editor.changedKeys.some((k) => k.startsWith('Accounts.'));
+		// Settings apply quietly, as in System Settings (⌘Z still steps back); the toast and its
+		// Undo are for what's costly to redo: an account added or removed, a secret or password,
+		// several settings at once, a restore.
+		const weighty =
+			noted ||
+			editor.changeCount > 1 ||
+			editor.changedKeys.some((k) =>
+				/^Accounts\.length$|authenticationSecret|adminPassword/.test(k)
+			);
 		const result = await onsave();
 		if (result !== 'saved') {
 			if (result === 'failed') showToast({ text: saveError || 'Couldn’t save.', tone: 'error' });
@@ -128,7 +138,8 @@
 		// card shows that, so a save only mentions them when it changed the accounts.
 		if (saveWarnings.length && accountsChanged)
 			showToast({ text: saveWarnings.join(' '), tone: 'warn', undo: !undoing });
-		else showToast({ text: undoing ? `Undone: ${what}` : what, undo: !undoing });
+		else if (weighty || undoing)
+			showToast({ text: undoing ? `Undone: ${what}` : what, undo: !undoing });
 	}
 	async function undo() {
 		const last = undoStack.pop();
@@ -491,26 +502,22 @@
 	let backWidth = $state(44);
 	let viewportWidth = $state(390);
 	// The parent's name while it fits; otherwise "Back", as iOS does (never a cut-off name).
-	// Measured: the name is tried first, and swapped for "Back" if it's wider than its room.
-	let backLabelEl: HTMLElement | undefined = $state();
-	let navTitleEl: HTMLElement | undefined = $state();
-	let backTooLong = $state(false);
-	let backText = $derived(backTooLong ? 'Back' : backLabel);
-	$effect(() => {
-		void backLabel;
-		void scrolled;
-		void title;
-		void viewportWidth;
-		backTooLong = false;
-		requestAnimationFrame(() => {
-			const cut = (el: HTMLElement | undefined) => !!el && el.scrollWidth > el.clientWidth + 1;
-			// The name gives way when it's cut off itself, or when it leaves the shown title too
-			// little room (iOS keeps the title whole and says "Back").
-			// Measured with the centred title in place even before it fades in, so the label is the
-			// same at the top of the page and once scrolled.
-			if (cut(backLabelEl) || cut(navTitleEl)) backTooLong = true;
-		});
+	// Worked out from the text itself (not from the bar's laid-out widths, which settle a frame
+	// late): the parent's name stays while it and the centred title both fit, as in iOS.
+	let measure: CanvasRenderingContext2D | null = null;
+	const textWidth = (text: string, weight: number) => {
+		if (typeof document === 'undefined') return 0;
+		measure ??= document.createElement('canvas').getContext('2d');
+		if (!measure) return 0;
+		measure.font = `${weight} 17px ${getComputedStyle(document.body).fontFamily}`;
+		return measure.measureText(text).width;
+	};
+	let backTooLong = $derived.by(() => {
+		const label = textWidth(backLabel, 400) + 34; // chevron, gap and padding
+		const room = viewportWidth - 16;
+		return label > room * 0.45 || 2 * label + textWidth(title, 600) + 24 > room;
 	});
+	let backText = $derived(backTooLong ? 'Back' : backLabel);
 	$effect(() => {
 		const onScroll = () => (scrolled = window.scrollY > 44);
 		onScroll();
@@ -863,13 +870,12 @@
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
 					<!-- The parent's name, as iOS does; "Back" once the centred title shows and both
 					     won't fit. -->
-					<span class="truncate" bind:this={backLabelEl}>{backText}</span>
+					<span class="truncate">{backText}</span>
 				</button>
 				<span
 					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
 						? 'opacity-100'
 						: 'opacity-0'}"
-					bind:this={navTitleEl}
 					style="max-width: calc(100% - {2 * backWidth + 24}px)"
 					aria-hidden={!scrolled}>{title}</span
 				>
@@ -1021,17 +1027,21 @@
 										onopened={() => (editAccountIndex = null)}
 									/>
 								{/key}
-								{#if photosAccount === null && (editor.settings.Accounts ?? []).length > 0}<UpNext
+								{#if photosAccount === null && broken.length < (editor.settings.Accounts ?? []).length}<UpNext
 										{preview}
 									/>{/if}
 							{:else if page === 'look'}
 								<div
-									class="flex flex-col gap-7 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start xl:gap-10"
+									class="flex flex-col gap-7 min-[1440px]:grid min-[1440px]:grid-cols-[minmax(0,1fr)_24rem] min-[1440px]:items-start min-[1440px]:gap-10"
 								>
-									<div class="xl:sticky xl:top-10 xl:col-start-2 xl:row-start-1">
+									<div
+										class="max-w-[44rem] min-[1440px]:sticky min-[1440px]:top-10 min-[1440px]:col-start-2 min-[1440px]:row-start-1 min-[1440px]:max-w-none"
+									>
 										<LivePreview general={editor.settings.General ?? {}} {preview} />
 									</div>
-									<div class="flex min-w-0 flex-col gap-7 xl:col-start-1 xl:row-start-1">
+									<div
+										class="flex min-w-0 max-w-[44rem] flex-col gap-7 min-[1440px]:col-start-1 min-[1440px]:row-start-1 min-[1440px]:max-w-none"
+									>
 										{#key editor.version}
 											<PageLook
 												general={editor.settings.General ?? (editor.settings.General = {})}

@@ -175,8 +175,8 @@ export function humanizeChange(line: string, accountNames: string[]): string {
 	const account = /^Account (\d+)(?: "([^"]*)")?(: | added| removed)(.*)$/.exec(line);
 	if (account) {
 		const name = account[2] || accountNames[Number(account[1]) - 1] || `Account ${account[1]}`;
-		if (account[3] === ' added') return `${name} added`;
-		if (account[3] === ' removed') return `${name} removed`;
+		if (account[3] === ' added') return `Added ${name}`;
+		if (account[3] === ' removed') return `Removed ${name}`;
 		prefix = `${name}: `;
 		rest = account[4];
 	}
@@ -247,11 +247,11 @@ export function describeUnsavedChanges(
 		if (count > savedCount) {
 			const added = count - 1;
 			if (others.every((k) => k.startsWith(`Accounts.${added}.`)))
-				return `${accountNames[added] || `Account ${added + 1}`} added`;
+				return `Added ${accountNames[added] || `Account ${added + 1}`}`;
 		} else if (others.every((k) => k.startsWith('Accounts.'))) {
 			// The saved name no current account has is the one that went.
 			const gone = savedNames.find((n) => n && !accountNames.includes(n));
-			return gone ? `${gone} removed` : 'Account removed';
+			return gone ? `Removed ${gone}` : 'Removed an account';
 		}
 	}
 	// Several accounts removed and nothing else touched: name them ("Family and Grandma removed").
@@ -262,8 +262,8 @@ export function describeUnsavedChanges(
 	) {
 		const gone = savedNames.filter((n) => n && !accountNames.includes(n));
 		if (gone.length === savedCount - count)
-			return `${gone.length === 2 ? gone.join(' and ') : `${gone.length} accounts`} removed`;
-		return `${savedCount - count} accounts removed`;
+			return `Removed ${gone.length === 2 ? gone.join(' and ') : `${gone.length} accounts`}`;
+		return `Removed ${savedCount - count} accounts`;
 	}
 	if (keys.length === 1)
 		return describeUnsavedChange(keys[0], accountNames, currentValue?.(keys[0]));

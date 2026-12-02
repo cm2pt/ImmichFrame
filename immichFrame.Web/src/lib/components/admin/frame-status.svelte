@@ -54,7 +54,12 @@
 
 	// One line that answers "is the frame working?", and the one thing to do about it.
 	let status = $derived.by(
-		(): { tone: 'bad' | 'warn' | 'good' | 'idle'; text: string; action?: string } => {
+		(): {
+			tone: 'bad' | 'warn' | 'good' | 'idle';
+			title: string;
+			text: string;
+			action?: string;
+		} => {
 			const check = accountsBelow
 				? undefined
 				: broken.length === 1
@@ -63,32 +68,41 @@
 			if (accounts.length === 0)
 				return {
 					tone: 'warn',
+					title: 'Not Set Up',
 					text: 'Add an Immich account to show photos.',
 					action: 'Add Account'
 				};
 			if (broken.length === accounts.length)
 				return {
 					tone: 'bad',
+					title: 'Not Showing Photos',
 					text:
 						accounts.length === 1
-							? 'The account can’t connect, so no photos show.'
-							: `${plural(broken.length, 'account')} can’t connect, so no photos show.`,
+							? 'The account can’t connect to Immich.'
+							: `${plural(broken.length, 'account')} can’t connect to Immich.`,
 					action: check
 				};
 			if (broken.length)
 				return {
 					tone: 'warn',
+					title: 'Showing Some Photos',
 					text: `${plural(broken.length, 'account')} can’t connect. The others still show photos.`,
 					action: check
 				};
-			if (liveScreens === null) return { tone: 'idle', text: 'Showing photos from Immich.' };
+			if (liveScreens === null)
+				return { tone: 'idle', title: 'Ready', text: 'Photos come from Immich.' };
 			if (liveScreens === 0)
 				return {
 					tone: 'idle',
-					text: 'Ready. No screen is showing it right now.',
+					title: 'Ready',
+					text: 'No screen is showing it right now.',
 					action: 'Add a Screen'
 				};
-			return { tone: 'good', text: `Showing photos on ${plural(liveScreens, 'screen')}.` };
+			return {
+				tone: 'good',
+				title: 'Showing Photos',
+				text: `On ${plural(liveScreens, 'screen')} right now.`
+			};
 		}
 	);
 	const dot = {
@@ -122,7 +136,7 @@
 			{/if}
 		</span>
 		<div class="min-w-0 flex-1">
-			<p class="text-[1.0625rem] font-semibold md:text-[0.9375rem]">ImmichFrame</p>
+			<p class="text-[1.0625rem] font-semibold md:text-[0.9375rem]">{status.title}</p>
 			<p
 				class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] leading-snug md:text-[0.8125rem]"
 				role="status"

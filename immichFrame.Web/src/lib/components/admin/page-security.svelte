@@ -4,7 +4,7 @@
 	import Sheet from './sheet.svelte';
 	import ValueRow from './value-row.svelte';
 	import FieldRow from './field-row.svelte';
-	import InlineConfirm from './inline-confirm.svelte';
+	import AlertDialog from './alert-dialog.svelte';
 	import PageCard from './page-card.svelte';
 
 	interface Props {
@@ -52,50 +52,59 @@
 		{#if general.authenticationSecret}
 			<ValueRow title="Secret" value={general.authenticationSecret} secret />
 		{/if}
-		{#if secretAction}
-			<div class="pb-3">
-				<InlineConfirm
-					message={secretAction === 'new'
-						? 'Every screen will need the new secret before it shows photos again.'
-						: 'Anyone who can reach the frame will be able to see the photos.'}
-					confirmLabel={secretAction === 'new' ? 'Create Secret' : 'Turn Off'}
-					danger={secretAction === 'off'}
-					returnFocusTo="secret-new"
-					onconfirm={() => {
+		<button
+			id="secret-new"
+			type="button"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
+			onclick={() => (secretAction = 'new')}
+		>
+			{general.authenticationSecret ? 'Create New Secret…' : 'Create Secret…'}
+		</button>
+		{#if general.authenticationSecret}
+			<button
+				type="button"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+				onclick={() => (secretAction = 'off')}
+			>
+				Turn Off Secret…
+			</button>
+		{/if}
+	</PageCard>
+
+	{#if secretAction}
+		<!-- An alert, as iOS and macOS confirm a change with consequences, not a box in the card. -->
+		<AlertDialog
+			title={secretAction === 'new'
+				? general.authenticationSecret
+					? 'Create a new secret?'
+					: 'Create a secret?'
+				: 'Turn off the secret?'}
+			message={secretAction === 'new'
+				? general.authenticationSecret
+					? 'Every screen will need the new secret before it shows photos again.'
+					: 'Screens will need it to show photos. Screens set up already need it too.'
+				: 'Anyone who can reach the frame will be able to see the photos.'}
+			buttons={[
+				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (secretAction = null) },
+				{
+					label: secretAction === 'new' ? 'Create Secret' : 'Turn Off',
+					role: secretAction === 'off' ? 'destructive' : undefined,
+					onclick: () => {
 						if (secretAction === 'new') newSecret();
 						else {
 							general.authenticationSecret = null;
 							secretAction = null;
 						}
-					}}
-					oncancel={() => (secretAction = null)}
-				/>
-			</div>
-		{:else}
-			<button
-				id="secret-new"
-				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
-				onclick={() => (secretAction = 'new')}
-			>
-				{general.authenticationSecret ? 'Create New Secret…' : 'Create Secret…'}
-			</button>
-			{#if general.authenticationSecret}
-				<button
-					type="button"
-					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
-					onclick={() => (secretAction = 'off')}
-				>
-					Turn Off Secret…
-				</button>
-			{/if}
-		{/if}
-	</PageCard>
+					}
+				}
+			]}
+		/>
+	{/if}
 
 	<PageCard
 		title="Admin password"
 		footer={passwordFromEnvironment
-			? 'To change it, edit IMMICHFRAME_ADMIN_PASSWORD on the server and restart ImmichFrame.'
+			? undefined
 			: passwordReady
 				? 'Password changed. Use it the next time you open this page.'
 				: 'For this page only. Screens never need it.'}
@@ -105,6 +114,12 @@
 				<span class="text-[0.9375rem] md:text-[0.875rem]">Password</span>
 				<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Set on the server</span>
 			</div>
+			<details class="border-sep border-t py-2.5 text-[0.8125rem]">
+				<summary class="if-hit cursor-pointer text-primary">How to Change It</summary>
+				<p class="text-label-2 mt-2">
+					Change IMMICHFRAME_ADMIN_PASSWORD where ImmichFrame runs, then restart it.
+				</p>
+			</details>
 		{:else}
 			<button
 				id="change-password"

@@ -44,7 +44,7 @@
 		selected,
 		usedElsewhere,
 		manualPattern,
-		manualPlaceholder = 'Paste an ID',
+		manualPlaceholder = 'Paste a link from Immich',
 		accountIndex = null,
 		glyph,
 		anchor,

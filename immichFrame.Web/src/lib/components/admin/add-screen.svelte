@@ -3,8 +3,9 @@
 	import FieldRow from './field-row.svelte';
 	import ValueRow from './value-row.svelte';
 	import PageCard from './page-card.svelte';
-	import Segmented from './segmented.svelte';
-	import SettingRow from './setting-row.svelte';
+	import Glyph from './glyph.svelte';
+	import type { GlyphName } from './glyphs';
+	import { radioGroup } from './radio-group';
 
 	interface Props {
 		/** The saved frame secret (screens use the saved one, not an unsaved edit). */
@@ -16,6 +17,12 @@
 
 	type Device = 'appletv' | 'ios' | 'android' | 'browser';
 	let device = $state<Device>('appletv');
+	const devices: { value: Device; label: string; glyph: GlyphName }[] = [
+		{ value: 'appletv', label: 'Apple TV', glyph: 'tv' },
+		{ value: 'ios', label: 'iPad or iPhone', glyph: 'tablet' },
+		{ value: 'android', label: 'Android', glyph: 'smartphone' },
+		{ value: 'browser', label: 'Browser', glyph: 'monitor' }
+	];
 	let screenName = $state('');
 
 	const origin = typeof window === 'undefined' ? '' : window.location.origin;
@@ -36,7 +43,7 @@
 	let nameExample = $derived(device === 'ios' ? 'Kitchen iPad' : 'Hallway Display');
 	let note = $derived(
 		isLocal
-			? 'This address only works on this computer. Open this page at the server’s network address to set up other devices.'
+			? 'This address only works on this device. Open this page at the server’s network address to set up others.'
 			: !secret
 				? 'There’s no frame secret, so anyone who can reach this address can see the photos.'
 				: usesApp
@@ -56,21 +63,30 @@
 
 <PageCard title="Add a screen" footer={note}>
 	<!-- Rows like the rest of Settings: which device, its name (for the web ones), then the steps. -->
-	<SettingRow title="Device">
-		{#snippet control()}
-			<Segmented
-				label="Device"
-				value={device}
-				options={[
-					{ value: 'appletv', label: 'Apple TV' },
-					{ value: 'ios', label: 'iPad or iPhone' },
-					{ value: 'android', label: 'Android' },
-					{ value: 'browser', label: 'Browser' }
-				]}
-				onchange={(v) => (device = v)}
-			/>
-		{/snippet}
-	</SettingRow>
+	<!-- Which device, as tiles, the way Apple's setup asks it: a picture of each. -->
+	<div
+		class="grid grid-cols-4 gap-2 py-3"
+		role="radiogroup"
+		aria-label="Device"
+		data-setting="Device"
+		use:radioGroup
+	>
+		{#each devices as d (d.value)}
+			{@const selected = device === d.value}
+			<button
+				type="button"
+				role="radio"
+				aria-checked={selected}
+				class="flex min-h-11 flex-col items-center gap-1.5 rounded-[10px] px-1 py-2.5 text-center text-[0.75rem] leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {selected
+					? 'bg-[var(--if-accent-fill)]/12 text-primary ring-2 ring-[var(--if-accent-fill)]'
+					: 'bg-fill hover:opacity-90'}"
+				onclick={() => (device = d.value)}
+			>
+				<Glyph name={d.glyph} size={26} stroke={1.6} />
+				<span class={selected ? 'font-semibold' : ''}>{d.label}</span>
+			</button>
+		{/each}
+	</div>
 	{#if !usesApp}
 		<!-- Before the steps: the name goes into the link and the code, so it comes before scanning. -->
 		<FieldRow

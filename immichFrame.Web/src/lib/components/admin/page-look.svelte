@@ -143,7 +143,11 @@
 	let locationLabel = $derived(
 		badLatLong
 			? 'Not valid'
-			: (place.name ?? (general.weatherLatLong?.trim() ? general.weatherLatLong : 'Not set'))
+			: (place.name ??
+					// ImmichFrame's own default: say what it is rather than show its numbers.
+					(general.weatherLatLong?.trim() === '40.7128,-74.0060'
+						? 'New York (default)'
+						: general.weatherLatLong?.trim() || 'Not set'))
 	);
 	// "Set Up…" opens the weather rows with the key field ready to paste into.
 	let settingUpWeather = $state(false);

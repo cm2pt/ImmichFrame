@@ -35,12 +35,12 @@ public static class SettingsDiff
 
         foreach (var n in added)
         {
-            changes.Add($"{Label(newAccounts[n], n)} added");
+            changes.Add($"{Label(newAccounts[n], n, hostIfUnnamed: true)} added");
         }
 
         foreach (var o in removed)
         {
-            changes.Add($"{Label(oldAccounts[o], o)} removed");
+            changes.Add($"{Label(oldAccounts[o], o, hostIfUnnamed: true)} removed");
         }
 
         return changes;
@@ -50,9 +50,17 @@ public static class SettingsDiff
     /// "Account 2" with the account's name at the time when it has one ("Account 2 \"Grandma\""),
     /// so a later rename or removal can't relabel the history.
     /// </summary>
-    private static string Label(JsonObject? account, int index)
+    private static string Label(JsonObject? account, int index, bool hostIfUnnamed = false)
     {
         var name = Text(account, "Name")?.Trim();
+        // An unnamed account that's gone (or new) can't be named from the current list later: its
+        // server's host says which one it was ("Account 3 \"immich.example.com\" removed").
+        if (string.IsNullOrEmpty(name) && hostIfUnnamed
+            && Uri.TryCreate(Text(account, "ImmichServerUrl")?.Trim(), UriKind.Absolute, out var url))
+        {
+            name = url.IsDefaultPort ? url.Host : $"{url.Host}:{url.Port}";
+        }
+
         return string.IsNullOrEmpty(name) ? $"Account {index + 1}" : $"Account {index + 1} \"{name.Replace("\"", "'")}\"";
     }
 

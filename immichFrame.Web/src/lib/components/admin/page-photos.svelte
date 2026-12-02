@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import { accountDefaults, effective } from './admin-defaults';
@@ -83,8 +83,8 @@
 		statuses[i] = await check(account);
 	}
 
-	// The account's Server and Key, in a sheet over the page.
-	let openAccount: number | null = $state(null);
+	// The account whose removal is being confirmed.
+	let confirmRemove: number | null = $state(null);
 	// A new account lives in this draft until Add: Cancel (or Escape) leaves nothing behind.
 	let draft = $state<ServerAccountSettings | null>(null);
 	let draftStatus: AccountStatus | undefined = $state();
@@ -152,20 +152,20 @@
 	$effect(() => {
 		const i = openIndex;
 		if (i === null || !settings.Accounts?.[i]) return;
-		untrack(() => {
-			openAccount = i;
+		untrack(async () => {
 			onopened?.();
+			if (accounts.length > 1) selected = i;
+			// Check Account lands in the server address, ready to fix.
+			await tick();
+			setTimeout(
+				() =>
+					document
+						.querySelector<HTMLInputElement>(`#account-${i}-connection input`)
+						?.focus({ preventScroll: false }),
+				120
+			);
 		});
 	});
-	// "immich.example.com" or "immich:2283", as people say it.
-	const hostOf = (url: string | null | undefined) => {
-		if (!url || !isWebAddress(url)) return url ?? '';
-		try {
-			return new URL(withScheme(url)).host;
-		} catch {
-			return url;
-		}
-	};
 	// Bumped by Try Again: libraryFor fetches again for an account whose last try failed.
 	let retries = $state(0);
 	let libraries = $derived.by(() => {
@@ -356,53 +356,46 @@
 		</div>
 	</div>
 	{@const status = stillCurrent(statuses[i], accounts[i])}
-	<!-- The connection, once: its row opens the server and key; while Immich can't be reached the
-	     reason and Try Again sit under it, before the settings that can't load. -->
-	<PageCard title="Connection">
-		<button
-			type="button"
-			id="account-row-{i}"
-			data-setting="Server and key"
-			class="flex min-h-11 w-full items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
-			onclick={() => (openAccount = i)}
-		>
-			<span class="min-w-0 flex-1 text-[0.9375rem] md:text-[0.875rem]">Server and key</span>
-			<span
-				class="text-label-2 flex min-w-0 items-center gap-1.5 truncate text-[0.9375rem] md:text-[0.875rem]"
-			>
-				{#if status?.success && !unreachable(i)}
-					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#30d158]"></span>
-				{:else if unreachable(i) || (status && !status.testing)}
-					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
-				{/if}
-				<span class="truncate">{hostOf(accounts[i].immichServerUrl) || 'Not set'}</span>
-			</span>
-			<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
-		</button>
-		{#if unreachable(i)}
-			<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
-				<p
-					class="min-w-0 flex-1 text-[0.875rem] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
-				>
-					<span class="font-medium">Can’t connect.</span>
-					<span class="text-label-2">{libraries[i]?.message}</span>
-				</p>
-				<button
-					type="button"
-					id="edit-server-key"
-					class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
-					onclick={() => {
-						libraryFor(accounts[i], true);
-						retries++;
-						test(i);
-					}}>Try Again</button
-				>
-			</div>
-		{/if}
-	</PageCard>
+	<!-- The account's server, key and name, edited in place: they save as you leave each field,
+	     like every other setting. -->
+	<section id="account-{i}-connection" data-setting="Server and key" class="flex flex-col gap-7">
+		{#key `${version}-${i}`}
+			<AccountDetail
+				inline
+				account={accounts[i]}
+				otherNames={accounts.filter((_, j) => j !== i).map((a) => a.name ?? '')}
+				name={accountLabel(accounts[i], i, libraries[i])}
+				index={i}
+				immichName={libraries[i]?.userName}
+				{status}
+				problem={unreachable(i)
+					? status && !status.testing && !status.success
+						? status.message
+						: libraries[i]?.message
+					: status && !status.testing && !status.success
+						? status.message
+						: null}
+				ontest={() => {
+					libraryFor(accounts[i], true);
+					retries++;
+					test(i);
+				}}
+			/>
+		{/key}
+	</section>
 	{#key `${version}-${i}`}
 		<AccountPhotos account={accounts[i]} accountIndex={i} />
 	{/key}
+	<PageCard>
+		<button
+			type="button"
+			id="remove-account-{i}"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+			onclick={() => (confirmRemove = i)}
+		>
+			Remove Account
+		</button>
+	</PageCard>
 	{#if single}
 		<PageCard>
 			<button
@@ -417,32 +410,25 @@
 	{/if}
 {/if}
 
-{#if openAccount !== null && accounts[openAccount]}
-	{#key `${version}-${openAccount}`}
-		<Sheet
-			title={accountLabel(accounts[openAccount], openAccount, libraries[openAccount])}
-			returnFocusTo={`account-row-${openAccount}`}
-			hideTitle
-			onclose={() => (openAccount = null)}
-		>
-			<AccountDetail
-				account={accounts[openAccount]}
-				otherNames={accounts.filter((_, j) => j !== openAccount).map((a) => a.name ?? '')}
-				name={accountLabel(accounts[openAccount], openAccount, libraries[openAccount])}
-				index={openAccount}
-				immichName={libraries[openAccount]?.userName}
-				status={stillCurrent(statuses[openAccount], accounts[openAccount])}
-				ontest={() => openAccount !== null && test(openAccount)}
-				onremove={() => {
-					const i = openAccount!;
-					openAccount = null;
+{#if confirmRemove !== null && accounts[confirmRemove]}
+	<AlertDialog
+		title={`Remove ${accountLabel(accounts[confirmRemove], confirmRemove, libraries[confirmRemove])}?`}
+		message="Its photos leave the frame. You can undo this right after."
+		buttons={[
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmRemove = null) },
+			{
+				label: 'Remove',
+				role: 'destructive',
+				onclick: () => {
+					const i = confirmRemove!;
+					confirmRemove = null;
 					statuses = statuses.filter((_, j) => j !== i);
 					selected = null;
 					onremoveaccount(i);
-				}}
-			/>
-		</Sheet>
-	{/key}
+				}
+			}
+		]}
+	/>
 {/if}
 
 {#if draft}

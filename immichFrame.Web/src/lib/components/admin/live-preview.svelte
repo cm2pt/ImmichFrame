@@ -104,7 +104,7 @@
 			get('photoDateFormat') ?? 'MM/dd/yyyy',
 			lang,
 			true,
-			first?.takenAt ? new Date(first.takenAt) : new Date(2025, 7, 12)
+			first?.takenAt ? new Date(first.takenAt) : new Date(2024, 11, 24)
 		) ?? ''
 	);
 	// Captions come from the sample photo itself. Where it has none, or there's no photo yet, a
