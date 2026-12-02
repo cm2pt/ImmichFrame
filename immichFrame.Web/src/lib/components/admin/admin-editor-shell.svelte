@@ -535,11 +535,10 @@
 	let backTooLong = $derived.by(() => {
 		const label = textWidth(backLabel, 400) + 34; // chevron, gap and padding
 		const room = viewportWidth - 16;
-		// Sibling pages agree: a top-level page is measured against the longest top-level title.
-		const shown = drill
-			? title
-			: pages.map((p) => p.title).reduce((a, b) => (textWidth(b, 600) > textWidth(a, 600) ? b : a));
-		return label > room * 0.45 || 2 * label + textWidth(shown, 600) + 24 > room;
+		// The parent's name, always (the centred title truncates instead), unless the name itself
+		// would take more than about half the bar: then "Back", as iOS does.
+		void title;
+		return label > room * 0.45;
 	});
 	let backText = $derived(backTooLong ? 'Back' : backLabel);
 	$effect(() => {

@@ -51,6 +51,13 @@ export class AdminEditor {
 					text: `${name}: fix the server address to save.`,
 					at: photos('Server and key')
 				});
+			// A key or a key file: without either the server refuses the save, so it's said here,
+			// in the page's words, before anything is sent.
+			if (isWebAddress(a.immichServerUrl) && !a.apiKey?.trim() && !a.apiKeyFile?.trim())
+				out.push({
+					text: `${name}: add an API key or a key file to save.`,
+					at: photos('Server and key')
+				});
 			// The server takes one or the other (as it says when both come in a file).
 			if (a.apiKey?.trim() && a.apiKeyFile?.trim())
 				out.push({

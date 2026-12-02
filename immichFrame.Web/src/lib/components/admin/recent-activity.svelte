@@ -200,6 +200,13 @@
 			const what = label.charAt(0).toLowerCase() + label.slice(1);
 			return `Turned ${to} ${what}${who ? ` (${who})` : ''}`;
 		}
+		// "Family: API key changed" → "Changed Family’s API key"; "Calendars changed" → "Changed calendars".
+		const verb = /^(?:(.+?): )?(.+) (changed|added|removed)$/.exec(line);
+		if (verb) {
+			const [, who, label, did] = verb;
+			const what = who ? label : label.charAt(0).toLowerCase() + label.slice(1);
+			return `${did.charAt(0).toUpperCase()}${did.slice(1)} ${who ? `${who}’s ` : ''}${what}`;
+		}
 		return line;
 	}
 
@@ -336,16 +343,12 @@
 								<span class="block text-[0.9375rem] leading-snug md:text-[0.875rem]"
 									>{row.lines[0]}</span
 								>
-								{#if row.lines.length > 1 || row.saves > 1}
+								{#if row.lines.length > 1}
+									<!-- The other changes by name (two at most), so nothing is hidden behind a count. -->
 									<span class="text-label-2 block text-[0.8125rem]"
-										>{[
-											row.lines.length > 1
-												? `and ${row.lines.length - 1} more change${row.lines.length === 2 ? '' : 's'}`
-												: '',
-											row.saves > 1 ? `saved ${row.saves} times` : ''
-										]
-											.filter(Boolean)
-											.join(' · ')}</span
+										>{row.lines.slice(1, 3).join(' · ')}{row.lines.length > 3
+											? ` and ${row.lines.length - 3} more`
+											: ''}</span
 									>
 								{/if}
 							</span>
@@ -386,7 +389,7 @@
 	{#if row}
 		{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
 		<AlertDialog
-			title={`Go back to ${inSentence(when)}?`}
+			title={`Restore Settings from ${inSentence(when)}?`}
 			message={restoreMessage(index)}
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirming = null) },

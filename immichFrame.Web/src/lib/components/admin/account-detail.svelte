@@ -96,10 +96,15 @@
 		isWebAddress(account.immichServerUrl) && !!(account.apiKey || account.apiKeyFile)
 	);
 
+	// Switching between a key and a key file only changes which field shows: the account keeps
+	// what it has until the other one is actually entered (then the old one is dropped).
 	function setUseFile(value: boolean) {
 		useFile = value;
-		if (value) account.apiKey = null;
-		else account.apiKeyFile = null;
+	}
+	function commitKeyFile(path: string) {
+		const v = path.trim();
+		account.apiKeyFile = v || null;
+		if (v) account.apiKey = null;
 	}
 </script>
 
@@ -133,7 +138,11 @@
 			truncate="middle"
 			placeholder="/run/secrets/immich-api-key"
 			value={account.apiKeyFile}
-			oninput={(v) => (account.apiKeyFile = v)}
+			oninput={(v) => {
+				// A new account has nothing saved to keep: it takes the path as typed.
+				if (!onremove && !inline) account.apiKeyFile = v;
+			}}
+			onchange={commitKeyFile}
 		/>
 	{:else if hasSavedKey && !editingKey}
 		<div class="border-sep flex min-h-11 items-center justify-between gap-4 border-t py-1">
@@ -189,6 +198,9 @@
 			placeholder="Required"
 			value={account.apiKey}
 			oninput={(v) => (account.apiKey = v)}
+			onchange={(v) => {
+				if (v.trim()) account.apiKeyFile = null;
+			}}
 		/>
 	{/if}
 	{#if inline && problem}

@@ -476,13 +476,21 @@ html.dark.if-admin-root {
    44 pt rows and full-size switches. */
 @media (min-width: 1024px) and (pointer: fine) {
 	.if-admin .if-shell .md\:text-\[0\.875rem\] {
-		font-size: 0.8125rem;
+		font-size: 13px;
 	}
 	.if-admin .if-shell .md\:text-\[0\.8125rem\] {
-		font-size: 0.75rem;
+		font-size: 12px;
 	}
 	.if-admin .if-shell .md\:text-\[0\.75rem\] {
-		font-size: 0.6875rem;
+		font-size: 11px;
+	}
+	/* In px, not rem: the page's root size is the frame's (17 px), so rem ran ~6% large. */
+	.if-admin aside .text-\[0\.875rem\],
+	.if-admin aside .text-\[0\.9375rem\] {
+		font-size: 13px;
+	}
+	.if-admin .if-mac-only .text-\[0\.9375rem\] {
+		font-size: 15px;
 	}
 	.if-admin .bg-group .min-h-11,
 	.if-admin .bg-group .min-h-14 {

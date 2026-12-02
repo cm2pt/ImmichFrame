@@ -153,6 +153,11 @@
 	let settingUpWeather = $state(false);
 	async function setUpWeather() {
 		settingUpWeather = true;
+		// Units from where the browser is: °F only for the places that use it.
+		if (general.unitSystem == null) {
+			const region = new Intl.Locale(navigator.language).maximize().region ?? '';
+			general.unitSystem = ['US', 'LR', 'MM'].includes(region) ? 'imperial' : 'metric';
+		}
 		await tick();
 		document.querySelector<HTMLInputElement>('[data-weather-setup] input')?.focus();
 	}
@@ -1101,7 +1106,7 @@
 		</PageCard>
 
 		<PageCard title="Photos">
-			<SettingRow title="Photo size" description="Fill crops to the screen">
+			<SettingRow title="Photo size">
 				{#snippet control()}
 					<Segmented
 						label="Photo size"

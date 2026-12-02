@@ -98,7 +98,7 @@
 			message={secretAction === 'new'
 				? general.authenticationSecret
 					? 'Every screen will need the new secret before it shows photos again.'
-					: 'Screens will need it to show photos. Screens set up already need it too.'
+					: 'Every screen will need it to show photos, including ones already set up.'
 				: 'Anyone who can reach the frame will be able to see the photos.'}
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (secretAction = null) },

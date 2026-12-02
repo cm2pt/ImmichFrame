@@ -26,6 +26,12 @@
 	let savedAt = $state(0);
 
 	onMount(loadStatus);
+	// While the server can't be reached, try again every 10 seconds.
+	$effect(() => {
+		if (pageState !== 'error') return;
+		const timer = setInterval(loadStatus, 10_000);
+		return () => clearInterval(timer);
+	});
 
 	async function loadStatus() {
 		try {
@@ -222,9 +228,18 @@
 						<LoadingSpinner size="large" />
 					</div>
 				{:else if pageState === 'error'}
-					<Text class="text-label-2 block pt-24 text-center">
-						Could not reach the ImmichFrame server. Check the container logs and reload this page.
-					</Text>
+					<!-- Said plainly, with a way to try again; it also tries by itself every few seconds. -->
+					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center" role="alert">
+						<p class="text-[1.25rem] font-semibold">Can’t Connect to ImmichFrame</p>
+						<p class="text-label-2 mt-2 text-[0.9375rem]">
+							The server isn’t answering. It may be restarting; this page keeps trying.
+						</p>
+						<button
+							type="button"
+							class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] font-semibold text-white"
+							onclick={loadStatus}>Try Again</button
+						>
+					</div>
 				{:else if pageState === 'setup'}
 					<AdminSetup error={setupError} onsetup={setup} />
 				{:else if pageState === 'disabled'}

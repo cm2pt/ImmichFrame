@@ -257,7 +257,8 @@
 
 	function summary(account: ServerAccountSettings, i: number) {
 		const library = libraries[i];
-		if (!hasConnection(account)) return 'No server or API key yet';
+		if (!account.immichServerUrl) return 'No server yet';
+		if (!hasConnection(account)) return 'No API key yet';
 		if (unreachable(i)) return 'Not connected';
 		if (library?.state === 'error' && !library.albums)
 			return library.message ?? 'Can’t reach Immich.';
