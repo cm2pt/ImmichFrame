@@ -49,13 +49,13 @@ export class AdminEditor {
 			if (!isWebAddress(a.immichServerUrl))
 				out.push({
 					text: `${name}: fix the server address to save.`,
-					at: { page: 'access', title: 'Immich accounts' }
+					at: photos('Server and key')
 				});
 			// The server takes one or the other (as it says when both come in a file).
 			if (a.apiKey?.trim() && a.apiKeyFile?.trim())
 				out.push({
 					text: `${name}: use either an API key or a key file, not both.`,
-					at: { page: 'access', title: `account-row-${i}`, then: ['Immich accounts'] }
+					at: photos('Server and key')
 				});
 			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
 				out.push({
@@ -77,7 +77,11 @@ export class AdminEditor {
 			const shown = accounts[keys.indexOf(keys[later])];
 			out.push({
 				text: `Two accounts are called ${cleanName(shown?.name)}: give each its own name.`,
-				at: { page: 'access', title: `account-row-${later}`, then: ['Immich accounts'] }
+				at: {
+					page: 'photos',
+					title: 'Server and key',
+					account: accounts.length > 1 ? later : undefined
+				}
 			});
 		}
 		const g = this.settings.General ?? {};
@@ -85,12 +89,12 @@ export class AdminEditor {
 		if (g.weatherLatLong?.trim() && !isLatLong(g.weatherLatLong))
 			out.push({
 				text: 'Fix the weather location (latitude, longitude) to save.',
-				at: { page: 'look', title: 'Location' }
+				at: { page: 'look', title: 'Location', sub: 'captions' }
 			});
 		if (g.webhook?.trim() && !isFullWebAddress(g.webhook))
 			out.push({
 				text: 'Fix the webhook address to save.',
-				at: { page: 'access', title: 'Webhook' }
+				at: { page: 'security', title: 'Webhook', sub: 'advanced' }
 			});
 		return out;
 	});
@@ -188,7 +192,13 @@ export interface Problem {
 	text: string;
 	/** Where to fix it. `then` lists the rows to land on instead while the row is hidden (the
 	 * time format under a switched-off Clock): never a jump to nothing. */
-	at?: { page: string; title: string; sub?: 'captions'; account?: number; then?: string[] };
+	at?: {
+		page: string;
+		title: string;
+		sub?: 'captions' | 'advanced';
+		account?: number;
+		then?: string[];
+	};
 }
 
 /** The settings that must be in a range or one of a set (the server checks the same). A value
@@ -202,7 +212,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		sub: 'captions' as const,
 		then
 	});
-	const access = (title: string) => ({ page: 'access', title });
+	const access = (title: string) => ({ page: 'security', title, sub: 'advanced' as const });
 	const n = (v: number) => v.toLocaleString('en');
 	// Named as the page names the row: "“Show events for” must be a whole number of days…".
 	const range = (
@@ -252,7 +262,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		access('Refresh albums and people')
 	);
 	range(g.calendarDaysAhead, 0, 365, 'Show events for', 'days', {
-		...look('Show events for'),
+		...captions('Show events for'),
 		then: ['Calendars']
 	});
 	oneOf(g.layout, ['single', 'splitview'], 'The layout', look('Layout'));
@@ -263,7 +273,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		captions('Behind the clock and captions')
 	);
 	oneOf(g.slideshowOrder, ['random', 'shuffle', 'oldest', 'newest'], 'The order', look('Order'));
-	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', { ...look('Units'), then: ['API key'] });
+	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', captions('Units', 'API key'));
 	for (const [colour, what, title] of [
 		[g.primaryColor, 'The text color', 'Text color'],
 		[g.secondaryColor, 'The box color', 'Box color']
@@ -290,17 +300,20 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 	if (g.language && !isLanguage(g.language))
 		out.push({ text: 'The language isn’t one the frame can show.', at: captions('Language') });
 	if (g.weatherIconUrl && !isFullWebAddress(g.weatherIconUrl.replaceAll('{IconId}', 'x')))
-		out.push({ text: 'The weather icon address must be a web address.', at: look('Icon address') });
+		out.push({
+			text: 'The weather icon address must be a web address.',
+			at: captions('Icon address')
+		});
 	const calendarsSeen: string[] = [];
 	for (const calendar of g.webcalendars ?? []) {
 		if (!isCalendarLink(calendar)) {
-			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: look('Calendars') });
+			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: captions('Calendars') });
 			break;
 		}
 		// webcal:// and https:// to the same file are one calendar (the server checks the same).
 		const asHttp = calendarKey(calendar);
 		if (calendarsSeen.includes(asHttp)) {
-			out.push({ text: `The calendar “${calendar}” is listed twice.`, at: look('Calendars') });
+			out.push({ text: `The calendar “${calendar}” is listed twice.`, at: captions('Calendars') });
 			break;
 		}
 		calendarsSeen.push(asHttp);

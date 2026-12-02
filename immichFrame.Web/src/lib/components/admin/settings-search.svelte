@@ -8,7 +8,7 @@
 		page: string;
 		pageTitle: string;
 		/** A screen inside the page (Clock & Captions inside Slideshow & Look). */
-		sub?: 'captions';
+		sub?: 'captions' | 'advanced';
 		/** With several accounts, the account a Photos setting belongs to. */
 		account?: number;
 		/** Rows to land on instead while this one is hidden (the switch that shows it). */
@@ -20,12 +20,12 @@
 		ok: (g: GeneralSettings) => boolean;
 		reason: string;
 		unlock: string;
-		sub?: 'captions';
+		sub?: 'captions' | 'advanced';
 	}
 	interface Entry {
 		title: string;
 		page: string;
-		sub?: 'captions';
+		sub?: 'captions' | 'advanced';
 		words?: string;
 		gate?: Gate;
 	}
@@ -41,7 +41,8 @@
 	const needsWeatherKey: Gate = {
 		ok: (g) => !!g.weatherApiKey,
 		reason: 'Needs a weather API key',
-		unlock: 'API key'
+		unlock: 'API key',
+		sub: 'captions'
 	};
 
 	// Language names, in English and in the language itself ("German", "Deutsch"; "Portuguese
@@ -182,31 +183,43 @@
 			sub: 'captions',
 			words: `locale translation ${languageWords}`
 		},
-		{ title: 'Weather', page: 'look', words: 'openweathermap temperature forecast api key token' },
-		{ title: 'Calendars', page: 'look', words: 'ics events appointments webcal' },
+		{
+			title: 'Weather',
+			page: 'look',
+			sub: 'captions',
+			words: 'openweathermap temperature forecast api key token'
+		},
+		{ title: 'Calendars', page: 'look', sub: 'captions', words: 'ics events appointments webcal' },
 		{ title: 'Add a screen', page: 'screens', words: 'device apple tv ipad qr code new' },
 		{
-			title: 'Immich accounts',
-			page: 'access',
+			title: 'Accounts',
+			page: 'photos',
 			words:
 				'api key token key file server address url host connection user add delete remove login rename name'
 		},
-		{ title: 'Frame secret', page: 'access', words: 'authentication password screens' },
-		{ title: 'Admin password', page: 'access', words: 'login sign in' },
-		{ title: 'Keep images on disk', page: 'access', words: 'cache download' },
-		{ title: 'Refresh albums and people', page: 'access', words: 'interval' },
-		{ title: 'Webhook', page: 'access', words: 'home assistant automation' },
+		{ title: 'Frame secret', page: 'security', words: 'authentication password screens' },
+		{ title: 'Admin password', page: 'security', words: 'login sign in' },
+		{ title: 'Keep images on disk', page: 'security', sub: 'advanced', words: 'cache download' },
+		{ title: 'Refresh albums and people', page: 'security', sub: 'advanced', words: 'interval' },
+		{ title: 'Webhook', page: 'security', sub: 'advanced', words: 'home assistant automation' },
 		{ title: 'Clock & Captions', page: 'look', words: 'overlay text corners info captions' },
-		{ title: 'Location', page: 'look', words: 'weather city coordinates latitude longitude where' },
+		{
+			title: 'Location',
+			page: 'look',
+			sub: 'captions',
+			words: 'weather city coordinates latitude longitude where'
+		},
 		{
 			title: 'Units',
 			page: 'look',
+			sub: 'captions',
 			words: 'celsius fahrenheit metric imperial temperature',
 			gate: needsWeatherKey
 		},
 		{
 			title: 'Weather description',
 			page: 'look',
+			sub: 'captions',
 			words: 'rain sunny forecast',
 			gate: needsWeatherKey
 		},
@@ -215,10 +228,10 @@
 			page: 'screens',
 			words: 'devices tv apple tv ipad frames connected rename forget'
 		},
-		{ title: 'Recent changes', page: 'access', words: 'history undo restore' },
+		{ title: 'Recent changes', page: 'history', words: 'history undo restore' },
 		{
 			title: 'Backup',
-			page: 'access',
+			page: 'history',
 			words: 'download export import restore file settings file backup file json'
 		},
 		{ title: 'Preview', page: 'look', words: 'live preview' },
@@ -229,7 +242,8 @@
 		photos: 'Photos',
 		look: 'Slideshow & Look',
 		screens: 'Screens',
-		access: 'Access & Accounts'
+		security: 'Privacy & Security',
+		history: 'History & Backup'
 	};
 </script>
 
@@ -304,7 +318,8 @@
 				const pageTitle = pageTitles[entry.page];
 				const blocked = entry.gate && !entry.gate.ok(general);
 				// A Photos setting belongs to an account: one result per account when there are several.
-				const perAccount = several && entry.page === 'photos' && entry.title !== 'Up next';
+				const perAccount =
+					several && entry.page === 'photos' && !['Up next', 'Accounts'].includes(entry.title);
 				const owners: (number | undefined)[] = perAccount ? accounts.map((_, i) => i) : [undefined];
 				return owners.map((account) => {
 					const hit: SearchHit = {
@@ -349,7 +364,7 @@
 	// Shown grouped by where they live, in the sidebar's page order, as System Settings does;
 	// Clock & Captions, and each account's Photos settings, are their own groups, titled with
 	// their path ("Photos › Grandma").
-	type Place = { page: string; sub?: 'captions'; account?: number; title: string };
+	type Place = { page: string; sub?: 'captions' | 'advanced'; account?: number; title: string };
 	let places: Place[] = $derived(
 		Object.keys(pageTitles).flatMap((page): Place[] => {
 			const title = pageTitles[page];
@@ -357,6 +372,11 @@
 				return [
 					{ page, title },
 					{ page, sub: 'captions', title: `${title} › Clock & Captions` }
+				];
+			if (page === 'security')
+				return [
+					{ page, title },
+					{ page, sub: 'advanced', title: `${title} › Advanced` }
 				];
 			if (page === 'photos' && accounts.length > 1)
 				return [

@@ -55,6 +55,15 @@ export function getAccountLibrary(account: ServerAccountSettings) {
 	return api.getAccountLibrary(account, authOpts());
 }
 
+/** Places matching a name, to choose the weather location by name. */
+export function searchWeatherPlaces(request: {
+	apiKey: string;
+	query: string;
+	language?: string | null;
+}) {
+	return api.searchWeatherPlaces(request, authOpts());
+}
+
 /** The place name the frame will show for a weather location. */
 export function getWeatherPlace(request: {
 	apiKey: string;

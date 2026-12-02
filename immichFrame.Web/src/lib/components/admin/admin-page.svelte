@@ -135,8 +135,11 @@
 
 	// Saved somewhere else since this page loaded the settings: ask before replacing that.
 	let conflict = $state(false);
-	async function save(overwrite = false) {
-		if (invalidFormats.size > 0 || editor.problems.length > 0) return;
+	/** How a save went, so the shell can confirm it, offer Undo, or stop saving on its own. */
+	type SaveResult = 'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed';
+	async function save(overwrite = false): Promise<SaveResult> {
+		if (invalidFormats.size > 0 || editor.problems.length > 0) return 'invalid';
+		let result: SaveResult = 'failed';
 		saving = true;
 		saveError = '';
 		saveWarnings = [];
@@ -145,7 +148,9 @@
 			const res = await adminApi.updateSettings(sent as ServerSettings, overwrite);
 			if (res.status == 409) {
 				conflict = true;
+				result = 'conflict';
 			} else if (res.status == 200) {
+				result = 'saved';
 				saveWarnings = res.data.warnings ?? [];
 				// A new admin password signs this browser in with it.
 				if (sent.General?.adminPassword && sent.General.adminPassword !== get(adminPasswordStore)) {
@@ -160,6 +165,7 @@
 				adminPasswordStore.set(null);
 				loginError = 'Session expired. Sign in again.';
 				pageState = 'login';
+				result = 'signed-out';
 			} else {
 				const data = res.data as
 					| { detail?: string; errors?: Record<string, string[]> }
@@ -191,6 +197,7 @@
 		} finally {
 			saving = false;
 		}
+		return result;
 	}
 </script>
 
@@ -203,6 +210,7 @@
 			{saveWarnings}
 			{savedAt}
 			onsave={() => save()}
+			{conflict}
 			onreload={loadSettings}
 			onlogout={logout}
 		/>
@@ -252,7 +260,7 @@
 {#if conflict}
 	<AlertDialog
 		title="Settings changed somewhere else"
-		message="They were saved on another device or tab after this page loaded them. Saving now replaces those changes with yours; reloading shows them and drops yours."
+		message="They were changed on another device or tab after this page loaded them. Keeping yours replaces those changes; reloading shows them and drops yours."
 		buttons={[
 			{
 				label: 'Reload',
@@ -264,7 +272,7 @@
 				}
 			},
 			{
-				label: 'Save Anyway',
+				label: 'Keep Mine',
 				onclick: () => {
 					conflict = false;
 					save(true);

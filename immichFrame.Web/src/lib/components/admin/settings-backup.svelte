@@ -47,9 +47,7 @@
 	let pending: { settings: ServerSettings; removed: number; replacing: number } | null =
 		$state.raw(null);
 	function load(settings: ServerSettings) {
-		message = onrestore(settings)
-			? 'Loaded. Review the changes, then Save.'
-			: 'That file matches the current settings.';
+		message = onrestore(settings) ? '' : 'That file matches the current settings.';
 	}
 
 	async function restore(file: File) {
@@ -132,18 +130,18 @@
 				? 'Replace your unsaved change?'
 				: `Replace your ${pending.replacing} unsaved changes?`}
 		message={[
-			pending.removed > 0 ? 'Their photos leave the frame if you save.' : '',
+			pending.removed > 0 ? 'Their photos leave the frame.' : '',
 			pending.replacing > 0
 				? `Loading the file replaces ${pending.replacing === 1 ? 'the change' : 'the changes'} you haven’t saved.`
 				: '',
-			'Nothing is saved until you press Save.'
+			'You can undo it right after.'
 		]
 			.filter(Boolean)
 			.join(' ')}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (pending = null) },
 			{
-				label: 'Load',
+				label: 'Restore',
 				role: 'destructive',
 				onclick: () => {
 					const settings = pending!.settings;

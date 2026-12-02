@@ -147,6 +147,22 @@ export type WeatherPlaceDto = {
     message?: string | null;
     failed?: boolean;
 };
+export type WeatherSearchRequestDto = {
+    apiKey?: string | null;
+    query?: string | null;
+    language?: string | null;
+};
+export type WeatherPlaceOptionDto = {
+    name?: string | null;
+    region?: string | null;
+    country?: string | null;
+    latLong?: string | null;
+};
+export type WeatherSearchDto = {
+    places?: WeatherPlaceOptionDto[] | null;
+    message?: string | null;
+    failed?: boolean;
+};
 export type ScreenDto = {
     clientIdentifier?: string | null;
     name?: string | null;
@@ -535,6 +551,19 @@ export function getWeatherPlace(weatherPlaceRequestDto?: WeatherPlaceRequestDto,
         ...opts,
         method: "POST",
         body: weatherPlaceRequestDto
+    }));
+}
+export function searchWeatherPlaces(weatherSearchRequestDto?: WeatherSearchRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: WeatherSearchDto;
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Weather/Search", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: weatherSearchRequestDto
     }));
 }
 export function getScreens(opts?: Oazapfts.RequestOpts) {

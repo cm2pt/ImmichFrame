@@ -175,10 +175,7 @@
 	);
 </script>
 
-<PageCard
-	title="Preview"
-	footer="Shows your changes before you save. The photos are a sample of what’s saved."
->
+<PageCard title="Preview" footer="What your screens show, with a sample of the photos.">
 	{#snippet actions()}
 		<button
 			type="button"
@@ -247,7 +244,9 @@
 {#snippet stage(stageScale: number)}
 	<div
 		class="absolute top-0 left-0 origin-top-left"
-		style="width:{STAGE_W}px;height:{STAGE_H}px;transform:scale({stageScale});color:{text};font-size:{base}px"
+		style="width:{STAGE_W}px;height:{STAGE_H}px;transform:scale({stageScale});color:{text};font-size:{base}px;--legible:{Math.round(
+			9 / stageScale
+		)}px"
 	>
 		<!-- Photos, cross-fading between sample slides -->
 		{#if slides.length}
@@ -287,15 +286,18 @@
 				class="absolute top-0 right-0 m-5 text-center"
 				style="text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 			>
-				<div class="font-semibold" style="font-size:1.25em">Today</div>
-				<div style="font-size:1em">14:00&nbsp;·&ensp;Swimming</div>
-				<div style="font-size:1em">18:30&nbsp;·&ensp;Dinner at grandma's</div>
+				<div class="font-semibold" style="font-size:max(1.25em, var(--legible))">Today</div>
+				<div style="font-size:max(1em, var(--legible))">14:00&nbsp;·&ensp;Swimming</div>
+				<div style="font-size:max(1em, var(--legible))">18:30&nbsp;·&ensp;Dinner at grandma's</div>
 			</div>
 		{/if}
 
 		{#if get('showClock')}
 			<div class="absolute bottom-0 left-0 p-3 text-center" style={boxStyle('left')}>
-				<p class="mt-2 font-thin" style="font-size:1.25em;text-shadow:2px 2px 4px rgb(0 0 0/.8)">
+				<p
+					class="mt-2 font-thin"
+					style="font-size:max(1.25em, var(--legible));text-shadow:2px 2px 4px rgb(0 0 0/.8)"
+				>
 					{clockDate}
 				</p>
 				<p
@@ -307,14 +309,16 @@
 				{#if weather}
 					<p
 						class="mt-2 font-semibold"
-						style="font-size:1.875em;text-shadow:2px 2px 4px rgb(0 0 0/.8)"
+						style="font-size:max(1.875em, var(--legible));text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 					>
 						{weatherPlace.name ?? 'Your location'}, {get('unitSystem') === 'imperial'
 							? '65.3'
 							: '18.5'}°
 					</p>
 					{#if get('showWeatherDescription')}
-						<p style="font-size:1.25em;text-shadow:2px 2px 4px rgb(0 0 0/.8)">light rain</p>
+						<p style="font-size:max(1.25em, var(--legible));text-shadow:2px 2px 4px rgb(0 0 0/.8)">
+							light rain
+						</p>
 					{/if}
 				{/if}
 			</div>
@@ -328,7 +332,7 @@
 				{#each captions as line, i (i)}
 					<p
 						class="truncate px-2 py-0.5 {line.sample ? 'italic opacity-55' : ''}"
-						style="font-size:1em"
+						style="font-size:max(1em, var(--legible))"
 					>
 						{line.text}
 					</p>

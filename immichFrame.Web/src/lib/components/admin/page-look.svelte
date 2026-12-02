@@ -13,6 +13,7 @@
 	import { radioGroup } from './radio-group';
 	import { generalField } from './admin-fields';
 	import PageCard from './page-card.svelte';
+	import Sheet from './sheet.svelte';
 	import Segmented from './segmented.svelte';
 	import SettingField from './setting-field.svelte';
 	import SettingRow from './setting-row.svelte';
@@ -34,6 +35,8 @@
 	let captionSummary = $derived.by(() => {
 		const on = [
 			get('showClock') && 'clock',
+			get('showClock') && !!general.weatherApiKey && 'weather',
+			get('showClock') && (general.webcalendars ?? []).length > 0 && 'calendars',
 			get('showPhotoDate') && 'date taken',
 			get('showImageLocation') && 'place',
 			get('showPeopleDesc') && 'people',
@@ -63,16 +66,79 @@
 		!effective(general, generalDefaults, 'showClock')
 			? 'Shown under the clock, so it shows only while the Clock is on (Clock & Captions).'
 			: !general.weatherApiKey
-				? 'Shown under the clock. It needs a free OpenWeatherMap API key; without one, the weather is hidden.' +
-					(general.weatherLatLong
-						? ' The location is latitude, longitude; its place name shows once there’s a key.'
-						: '')
+				? 'Shown under the clock, with a free API key from openweathermap.org.'
 				: 'Shown under the clock.'
 	);
 	// The weather location by name, the way the frame will show it. Coordinates are only shown
 	// while editing them, or when there's no API key to look the name up with.
 	let place: { name?: string | null; message?: string | null; failed?: boolean } = $state({});
-	let editingLocation = $state(false);
+	// The Location sheet: search by name, Use Current Location, or the coordinates themselves.
+	let locationSheet = $state(false);
+	let placeQuery = $state('');
+	let placeResults: {
+		name: string;
+		region?: string | null;
+		country?: string | null;
+		latLong: string;
+	}[] = $state([]);
+	let placeSearch = $state({ busy: false, message: '', failed: false });
+	$effect(() => {
+		const query = placeQuery.trim();
+		const apiKey = general.weatherApiKey;
+		const language = get('language');
+		placeResults = [];
+		// Assigned whole: reading placeSearch here would make this effect depend on what it writes.
+		if (!apiKey || query.length < 2) {
+			placeSearch = { busy: false, message: '', failed: false };
+			return;
+		}
+		placeSearch = { busy: true, message: '', failed: false };
+		const timer = setTimeout(async () => {
+			try {
+				const res = await adminApi.searchWeatherPlaces({ apiKey, query, language });
+				if (res.status !== 200) throw new Error();
+				placeResults = (res.data.places ?? []).map((p) => ({
+					name: p.name ?? '',
+					region: p.region,
+					country: p.country,
+					latLong: p.latLong ?? ''
+				}));
+				placeSearch = { busy: false, message: res.data.message ?? '', failed: !!res.data.failed };
+			} catch {
+				placeSearch = { busy: false, message: 'Couldn’t search. Try again.', failed: true };
+			}
+		}, 350);
+		return () => clearTimeout(timer);
+	});
+	let searchNote = $derived(
+		placeSearch.busy ? 'Searching…' : placeSearch.message || 'Type a city or town, then choose it.'
+	);
+	function choosePlace(latLong: string) {
+		general.weatherLatLong = latLong;
+		locationSheet = false;
+		placeQuery = '';
+	}
+	const countryNames = new Intl.DisplayNames(undefined, { type: 'region' });
+	const regionName = (code: string | null | undefined) => {
+		if (!code) return '';
+		try {
+			return countryNames.of(code) ?? code;
+		} catch {
+			return code;
+		}
+	};
+	let locationLabel = $derived(
+		badLatLong
+			? 'Not valid'
+			: (place.name ?? (general.weatherLatLong?.trim() ? general.weatherLatLong : 'Not set'))
+	);
+	// "Set Up…" opens the weather rows with the key field ready to paste into.
+	let settingUpWeather = $state(false);
+	async function setUpWeather() {
+		settingUpWeather = true;
+		await tick();
+		document.querySelector<HTMLInputElement>('[data-weather-setup] input')?.focus();
+	}
 	$effect(() => {
 		const apiKey = general.weatherApiKey;
 		const latLong = general.weatherLatLong;
@@ -326,6 +392,7 @@
 			(pos) => {
 				locating = false;
 				general.weatherLatLong = `${pos.coords.latitude.toFixed(3)},${pos.coords.longitude.toFixed(3)}`;
+				locationSheet = false;
 				locateStatus = `Location set to ${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`;
 			},
 			() => {
@@ -418,7 +485,7 @@
 						/>{/snippet}
 				</SettingRow>
 			{/if}
-			<SettingRow title="Date taken" description="When the photo was taken">
+			<SettingRow title="Date taken">
 				{#snippet control()}
 					<Toggle
 						aria-label="Date taken"
@@ -436,7 +503,7 @@
 						/>{/snippet}
 				</SettingRow>
 			{/if}
-			<SettingRow title="Place" description="Phone photos usually have one">
+			<SettingRow title="Place">
 				{#snippet control()}
 					<Toggle
 						aria-label="Place"
@@ -470,7 +537,7 @@
 						/>{/snippet}
 				</SettingRow>
 			{/if}
-			<SettingRow title="People" description="Names of the people Immich recognized">
+			<SettingRow title="People">
 				{#snippet control()}
 					<Toggle
 						aria-label="People"
@@ -494,7 +561,7 @@
 					{/snippet}
 				</SettingRow>
 			{/if}
-			<SettingRow title="Album name" description="The album the photo is in">
+			<SettingRow title="Album name">
 				{#snippet control()}
 					<Toggle
 						aria-label="Album name"
@@ -503,7 +570,7 @@
 					/>
 				{/snippet}
 			</SettingRow>
-			<SettingRow title="Tags" description="Tags added to the photo in Immich">
+			<SettingRow title="Tags">
 				{#snippet control()}
 					<Toggle
 						aria-label="Tags"
@@ -528,11 +595,281 @@
 			</SettingRow>
 		</PageCard>
 
+		<PageCard title="Weather" footer={weatherFooter}>
+			<!-- Until there's a key, one row: the rest only means something once the frame can ask
+			     OpenWeatherMap. -->
+			{#if !general.weatherApiKey && !settingUpWeather}
+				<div class="flex min-h-11 items-center justify-between gap-3 py-2" data-setting="API key">
+					<span class="text-[0.9375rem] md:text-[0.875rem]">Weather</span>
+					<span class="flex items-center gap-3">
+						<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Off</span>
+						<button
+							type="button"
+							id="weather-set-up"
+							class="if-hit text-[0.9375rem] text-primary md:text-[0.875rem]"
+							onclick={setUpWeather}>Set Up…</button
+						>
+					</span>
+				</div>
+			{:else}
+				<div class="contents" data-weather-setup>
+					<FieldRow
+						title="API key"
+						type="password"
+						placeholder="Paste key"
+						value={general.weatherApiKey}
+						oninput={(v) => (general.weatherApiKey = v)}
+						invalid={!!place.failed}
+						describedby={place.failed ? 'weather-problem' : undefined}
+					/>
+					<!-- A refused key or an OpenWeatherMap that doesn't answer is about the key's row, not the
+			     location's. -->
+					{#if place.failed}
+						<p
+							id="weather-problem"
+							class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+							role="alert"
+						>
+							{place.message}
+						</p>
+					{/if}
+					<!-- The place by name, as the frame will show it; the coordinates live in its sheet. -->
+					<button
+						type="button"
+						id="weather-location"
+						data-setting="Location"
+						class="border-sep flex min-h-11 w-full items-center gap-3 border-t py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+						aria-describedby={badLatLong ? 'latlong-error' : undefined}
+						onclick={() => (locationSheet = true)}
+					>
+						<span class="flex-1 text-[0.9375rem] md:text-[0.875rem]">Location</span>
+						<span
+							class="min-w-0 truncate text-[0.9375rem] md:text-[0.875rem] {badLatLong
+								? 'text-[#d70015] dark:text-[#ff6961]'
+								: 'text-label-2'}">{locationLabel}</span
+						>
+						<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
+					</button>
+					{#if badLatLong}
+						<p
+							id="latlong-error"
+							class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+							aria-live="polite"
+						>
+							{latLongProblem}
+						</p>
+					{/if}
+					{#if locationSheet}
+						<Sheet
+							title="Location"
+							returnFocusTo="weather-location"
+							onclose={() => (locationSheet = false)}
+						>
+							<PageCard footer={searchNote}>
+								<FieldRow
+									title="Search"
+									id="place-search"
+									placeholder="City or town"
+									value={placeQuery}
+									oninput={(v) => (placeQuery = v)}
+								/>
+								{#each placeResults as option (option.latLong)}
+									<button
+										type="button"
+										class="border-sep flex min-h-11 w-full items-center gap-3 border-t py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+										onclick={() => choosePlace(option.latLong)}
+									>
+										<span class="min-w-0 flex-1">
+											<span class="block truncate text-[0.9375rem] md:text-[0.875rem]"
+												>{option.name}</span
+											>
+											<span class="text-label-2 block truncate text-[0.8125rem] md:text-[0.75rem]"
+												>{[option.region, regionName(option.country)]
+													.filter(Boolean)
+													.join(', ')}</span
+											>
+										</span>
+										{#if option.latLong === general.weatherLatLong}
+											<span class="text-primary"><Glyph name="check" size={16} stroke={2.4} /></span
+											>
+										{/if}
+									</button>
+								{/each}
+							</PageCard>
+							{#if canLocate}
+								<PageCard>
+									<button
+										type="button"
+										class="flex min-h-11 w-full items-center gap-2 py-2 text-left text-[0.9375rem] text-primary aria-disabled:opacity-50 md:text-[0.875rem]"
+										aria-disabled={locating}
+										aria-busy={locating}
+										onclick={useMyLocation}
+									>
+										<Glyph name="locateFixed" size={16} stroke={2} />
+										<!-- Not disabled while it works: a disabled button drops keyboard focus. -->
+										{locating ? 'Finding Your Location…' : 'Use Current Location'}
+									</button>
+									<span class="sr-only" aria-live="polite">{locateStatus}</span>
+									{#if locateError}<p
+											role="alert"
+											class="border-sep flex min-h-11 items-center border-t py-2 text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+										>
+											{locateError}
+										</p>{/if}
+								</PageCard>
+							{/if}
+							<PageCard
+								title="Coordinates"
+								footer={badLatLong
+									? latLongProblem
+									: 'Latitude, longitude: for a place the search can’t find.'}
+							>
+								<FieldRow
+									title="Coordinates"
+									placeholder="38.72, -9.14"
+									value={general.weatherLatLong}
+									oninput={(v) => (general.weatherLatLong = v)}
+									invalid={badLatLong}
+								/>
+							</PageCard>
+						</Sheet>
+					{/if}
+					<!-- The icon address only shows when it isn't the usual one (an old config, a file),
+			     so a bad one can be put right here. -->
+					{#if general.weatherIconUrl && general.weatherIconUrl !== defaultIconUrl}
+						<FieldRow
+							title="Icon address"
+							value={general.weatherIconUrl}
+							oninput={(v) => (general.weatherIconUrl = v)}
+							invalid={!isFullWebAddress(general.weatherIconUrl.replaceAll('{IconId}', 'x'))}
+						/>
+						<button
+							type="button"
+							class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+							onclick={() => (general.weatherIconUrl = null)}>Use the Standard Icons</button
+						>
+					{/if}
+					{#if general.weatherApiKey}
+						<SettingRow title="Units">
+							{#snippet control()}
+								<Segmented
+									label="Units"
+									value={get('unitSystem') ?? 'imperial'}
+									options={[
+										{ value: 'metric', label: '°C' },
+										{ value: 'imperial', label: '°F' }
+									]}
+									onchange={(v) => (general.unitSystem = String(v))}
+								/>
+							{/snippet}
+						</SettingRow>
+						<SettingRow
+							title="Weather description"
+							description="e.g. “light rain” under the temperature"
+						>
+							{#snippet control()}
+								<Toggle
+									aria-label="Weather description"
+									checked={get('showWeatherDescription')}
+									onCheckedChange={(v) => (general.showWeatherDescription = v)}
+								/>
+							{/snippet}
+						</SettingRow>
+					{/if}
+				</div>
+			{/if}
+		</PageCard>
+
+		<PageCard
+			title="Calendars"
+			footer="Upcoming events appear in the corner on larger screens. Paste a calendar’s .ics link."
+		>
+			<div data-setting="Calendars">
+				{#each general.webcalendars ?? [] as url, i (i)}
+					<div class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0">
+						<span
+							class="bg-fill text-label-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px]"
+							><Glyph name="calendarHeart" size={15} stroke={2} /></span
+						>
+						<span class="min-w-0 flex-1 truncate text-[0.9375rem] md:text-[0.875rem]"
+							>{calendarLabel(url)}</span
+						>
+						<button
+							type="button"
+							class="text-label-3 -my-2 -mr-3 rounded-full p-3 hover:text-[#d70015] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary dark:hover:text-[#ff6961]"
+							id="remove-calendar-{i}"
+							aria-label="Remove {calendarLabel(url)}"
+							onclick={() => removeCalendar(i)}
+						>
+							<Glyph name="circleMinus" size={18} />
+						</button>
+					</div>
+				{/each}
+				{#if addingCalendar}
+					<form
+						class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0"
+						onsubmit={(e) => {
+							e.preventDefault();
+							if (addCalendar()) closeCalendarField();
+						}}
+					>
+						<input
+							use:focusOnMount
+							bind:value={newCalendar}
+							placeholder="https://… .ics"
+							aria-label="Calendar link"
+							aria-invalid={!!calendarProblem}
+							aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
+							class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
+							onkeydown={(e) => e.key === 'Escape' && closeCalendarField()}
+						/>
+						<button
+							type="button"
+							class="if-hit text-label-2 text-[0.875rem]"
+							onclick={closeCalendarField}>Cancel</button
+						>
+						<button
+							type="submit"
+							class="if-hit text-[0.875rem] font-semibold text-primary disabled:opacity-40"
+							disabled={!newCalendar.trim() || !!calendarProblem}>Add</button
+						>
+					</form>
+					{#if calendarProblem}
+						<p
+							id="calendar-problem"
+							class="pb-2 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+							aria-live="polite"
+						>
+							{calendarProblem}
+						</p>
+					{/if}
+				{:else}
+					<button
+						id="add-calendar"
+						type="button"
+						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
+						onclick={() => (addingCalendar = true)}>Add Calendar…</button
+					>
+				{/if}
+			</div>
+			{#if (general.webcalendars ?? []).length}
+				<SettingRow title="Show events for">
+					{#snippet control()}
+						<PopupSelect
+							label="Show events for"
+							options={withSaved(calendarRanges, daysAhead, (n) =>
+								n === 1 ? 'Today' : `Next ${n} Days`
+							)}
+							value={String(daysAhead)}
+							onchange={(v) => (general.calendarDaysAhead = Number(v))}
+						/>
+					{/snippet}
+				</SettingRow>
+			{/if}
+		</PageCard>
+
 		<PageCard title="Text and colors">
-			<SettingRow
-				title="Behind the clock and captions"
-				description="Keeps text readable on bright photos"
-			>
+			<SettingRow title="Behind the clock and captions">
 				{#snippet control()}
 					<Segmented
 						label="Behind the clock and captions"
@@ -666,10 +1003,7 @@
 					>
 				{/snippet}
 			</SettingRow>
-			<SettingRow
-				title="Change between photos"
-				description="How long the fade between photos takes"
-			>
+			<SettingRow title="Change between photos">
 				{#snippet control()}
 					<Segmented
 						label="Change between photos"
@@ -681,7 +1015,7 @@
 						>{/if}
 				{/snippet}
 			</SettingRow>
-			<SettingRow title="Progress bar" description="A thin line counting down to the next photo">
+			<SettingRow title="Progress bar">
 				{#snippet control()}
 					<Toggle
 						aria-label="Progress bar"
@@ -752,7 +1086,7 @@
 			</SettingRow>
 			<SettingRow
 				title="Full resolution"
-				description="Sharper on large screens. Needs Immich’s Image Settings → Full-size image turned on"
+				description="Sharper on big screens. Needs Full-size images turned on in Immich"
 			>
 				{#snippet control()}
 					<Toggle
@@ -762,7 +1096,7 @@
 					/>
 				{/snippet}
 			</SettingRow>
-			<SettingRow title="Movement" description="A slow zoom keeps a still photo alive">
+			<SettingRow title="Movement">
 				{#snippet control()}
 					<Segmented
 						label="Movement"
@@ -777,7 +1111,7 @@
 					/>
 				{/snippet}
 			</SettingRow>
-			<SettingRow title="Video sound" description="Most screens start videos muted anyway">
+			<SettingRow title="Video sound">
 				{#snippet control()}
 					<Toggle
 						aria-label="Video sound"
@@ -808,228 +1142,6 @@
 				</span>
 				<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
 			</button>
-		</PageCard>
-
-		<PageCard title="Weather" footer={weatherFooter}>
-			<FieldRow
-				title="API key"
-				type="password"
-				placeholder="Paste key"
-				value={general.weatherApiKey}
-				oninput={(v) => (general.weatherApiKey = v)}
-				invalid={!!place.failed}
-				describedby={place.failed ? 'weather-problem' : undefined}
-			/>
-			<!-- A refused key or an OpenWeatherMap that doesn't answer is about the key's row, not the
-			     location's. -->
-			{#if place.failed}
-				<p
-					id="weather-problem"
-					class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
-					role="alert"
-				>
-					{place.message}
-				</p>
-			{/if}
-			{#if place.name && !editingLocation}
-				<SettingRow title="Location">
-					{#snippet control()}
-						<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">{place.name}</span>
-						<button
-							type="button"
-							class="text-[0.9375rem] text-primary md:text-[0.875rem]"
-							onclick={() => (editingLocation = true)}>Edit</button
-						>
-					{/snippet}
-				</SettingRow>
-			{:else}
-				<FieldRow
-					title="Location"
-					placeholder="Latitude, longitude"
-					value={general.weatherLatLong}
-					oninput={(v) => (general.weatherLatLong = v)}
-					invalid={badLatLong}
-					describedby={badLatLong ? 'latlong-error' : undefined}
-				/>
-				{#if badLatLong}
-					<p
-						id="latlong-error"
-						class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
-						aria-live="polite"
-					>
-						{latLongProblem}
-					</p>
-				{/if}
-				{#if general.weatherApiKey && general.weatherLatLong}
-					<!-- The place the numbers point at, as its own row while editing them. -->
-					<div
-						class="border-sep flex min-h-11 items-center justify-end gap-3 border-t py-2 text-[0.9375rem] md:text-[0.875rem]"
-						aria-live="polite"
-					>
-						<span class="text-label-2 min-w-0 truncate"
-							>{place.failed
-								? 'Place name unavailable'
-								: (place.name ?? place.message ?? 'Looking up the place…')}</span
-						>
-						{#if place.name}
-							<button
-								type="button"
-								class="if-hit font-semibold text-primary"
-								onclick={() => (editingLocation = false)}>Done</button
-							>
-						{/if}
-					</div>
-				{/if}
-			{/if}
-			{#if canLocate}
-				<button
-					type="button"
-					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary aria-disabled:opacity-50 md:text-[0.875rem]"
-					aria-disabled={locating}
-					aria-busy={locating}
-					onclick={useMyLocation}
-				>
-					<!-- Not disabled while it works: a disabled button drops keyboard focus. -->
-					{locating ? 'Finding Your Location…' : 'Use Current Location'}
-				</button>
-				<span class="sr-only" aria-live="polite">{locateStatus}</span>
-			{/if}
-			{#if locateError}<p
-					role="alert"
-					class="border-sep flex min-h-11 items-center border-t py-2 text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
-				>
-					{locateError}
-				</p>{/if}
-			<!-- The icon address only shows when it isn't the usual one (an old config, a file),
-			     so a bad one can be put right here. -->
-			{#if general.weatherIconUrl && general.weatherIconUrl !== defaultIconUrl}
-				<FieldRow
-					title="Icon address"
-					value={general.weatherIconUrl}
-					oninput={(v) => (general.weatherIconUrl = v)}
-					invalid={!isFullWebAddress(general.weatherIconUrl.replaceAll('{IconId}', 'x'))}
-				/>
-				<button
-					type="button"
-					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
-					onclick={() => (general.weatherIconUrl = null)}>Use the Standard Icons</button
-				>
-			{/if}
-			{#if general.weatherApiKey}
-				<SettingRow title="Units">
-					{#snippet control()}
-						<Segmented
-							label="Units"
-							value={get('unitSystem') ?? 'imperial'}
-							options={[
-								{ value: 'metric', label: '°C' },
-								{ value: 'imperial', label: '°F' }
-							]}
-							onchange={(v) => (general.unitSystem = String(v))}
-						/>
-					{/snippet}
-				</SettingRow>
-				<SettingRow
-					title="Weather description"
-					description="e.g. “light rain” under the temperature"
-				>
-					{#snippet control()}
-						<Toggle
-							aria-label="Weather description"
-							checked={get('showWeatherDescription')}
-							onCheckedChange={(v) => (general.showWeatherDescription = v)}
-						/>
-					{/snippet}
-				</SettingRow>
-			{/if}
-		</PageCard>
-
-		<PageCard
-			title="Calendars"
-			footer="Upcoming events in the top corner, on screens at least 1,024 points wide. Paste a calendar’s .ics link; changes show within 15 minutes."
-		>
-			<div data-setting="Calendars">
-				{#each general.webcalendars ?? [] as url, i (i)}
-					<div class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0">
-						<span
-							class="bg-fill text-label-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px]"
-							><Glyph name="calendarHeart" size={15} stroke={2} /></span
-						>
-						<span class="min-w-0 flex-1 truncate text-[0.9375rem] md:text-[0.875rem]"
-							>{calendarLabel(url)}</span
-						>
-						<button
-							type="button"
-							class="text-label-3 -my-2 -mr-3 rounded-full p-3 hover:text-[#d70015] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary dark:hover:text-[#ff6961]"
-							id="remove-calendar-{i}"
-							aria-label="Remove {calendarLabel(url)}"
-							onclick={() => removeCalendar(i)}
-						>
-							<Glyph name="circleMinus" size={18} />
-						</button>
-					</div>
-				{/each}
-				{#if addingCalendar}
-					<form
-						class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0"
-						onsubmit={(e) => {
-							e.preventDefault();
-							if (addCalendar()) closeCalendarField();
-						}}
-					>
-						<input
-							use:focusOnMount
-							bind:value={newCalendar}
-							placeholder="https://… .ics"
-							aria-label="Calendar link"
-							aria-invalid={!!calendarProblem}
-							aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
-							class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
-							onkeydown={(e) => e.key === 'Escape' && closeCalendarField()}
-						/>
-						<button
-							type="button"
-							class="if-hit text-label-2 text-[0.875rem]"
-							onclick={closeCalendarField}>Cancel</button
-						>
-						<button
-							type="submit"
-							class="if-hit text-[0.875rem] font-semibold text-primary disabled:opacity-40"
-							disabled={!newCalendar.trim() || !!calendarProblem}>Add</button
-						>
-					</form>
-					{#if calendarProblem}
-						<p
-							id="calendar-problem"
-							class="pb-2 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
-							aria-live="polite"
-						>
-							{calendarProblem}
-						</p>
-					{/if}
-				{:else}
-					<button
-						id="add-calendar"
-						type="button"
-						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
-						onclick={() => (addingCalendar = true)}>Add Calendar…</button
-					>
-				{/if}
-			</div>
-			{#if (general.webcalendars ?? []).length}
-				<SettingRow title="Show events for">
-					{#snippet control()}
-						<PopupSelect
-							label="Show events for"
-							options={withSaved(calendarRanges, daysAhead, (n) =>
-								n === 1 ? 'Today' : `Next ${n} Days`
-							)}
-							value={String(daysAhead)}
-							onchange={(v) => (general.calendarDaysAhead = Number(v))}
-						/>
-					{/snippet}
-				</SettingRow>
-			{/if}
 		</PageCard>
 	{/if}
 </div>

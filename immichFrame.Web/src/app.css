@@ -236,25 +236,36 @@ img.icon-weather {
 	--color-primary-200: #3a3a3c;
 }
 
-/* Radii, accent fill and controls for the admin's native look. */
+/* Radii, accent fill and controls for the admin's native look. The accent is the system blue:
+   controls fill with it; text and links take the darker link blue (5.6:1 on white), as macOS
+   does for links. */
 .if-admin {
 	--if-r-group: 12px;
 	--if-r-control: 8px;
-	--if-accent-fill: var(--color-primary);
+	--immich-ui-primary-500: #0066cc;
+	--if-accent-fill: #007aff;
 }
 @media (min-width: 768px) {
 	.if-admin {
 		--if-r-group: 10px;
 	}
 }
-/* Dark mode: one indigo tint, as Apple uses one accent per appearance. Fills take the saturated
-   shade (white on top); text and links a lighter step of the same hue (7.6:1 on the cards),
-   instead of the theme's sky blue. */
+/* Dark mode: the dark system blue for fills, a lighter step for text and links (6:1 on cards). */
 .dark .if-admin {
-	--if-accent-fill: #5e6ad2;
+	--immich-ui-primary-500: #409cff;
+	--if-accent-fill: #0a84ff;
 }
 .dark .if-admin .text-primary {
-	color: #9ea6ff;
+	color: #409cff;
+}
+/* On a phone, switches are green, as in iOS; a Mac's are the accent, as in System Settings. */
+@media (max-width: 767px) {
+	.if-admin [role='switch'].bg-accent {
+		background: #34c759;
+	}
+	.dark .if-admin [role='switch'].bg-accent {
+		background: #30d158;
+	}
 }
 .if-admin .bg-accent {
 	background: var(--if-accent-fill);

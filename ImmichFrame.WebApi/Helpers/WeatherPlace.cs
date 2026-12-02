@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace ImmichFrame.WebApi.Helpers
 {
@@ -18,6 +19,34 @@ namespace ImmichFrame.WebApi.Helpers
         public string? Name { get; set; }
         public string Message { get; set; } = string.Empty;
         /// <summary>The lookup failed (key refused, no answer): the page shows Message as a problem.</summary>
+        public bool Failed { get; set; }
+    }
+
+    public class WeatherSearchRequestDto
+    {
+        public string? ApiKey { get; set; }
+
+        /// <summary>A place as people type it: "Lisbon", "Porto, PT", "Springfield, IL, US".</summary>
+        public string? Query { get; set; }
+
+        public string? Language { get; set; }
+    }
+
+    public class WeatherPlaceOptionDto
+    {
+        public string Name { get; set; } = string.Empty;
+        /// <summary>The state or region, when OpenWeatherMap has one.</summary>
+        public string? Region { get; set; }
+        /// <summary>The ISO country code ("PT").</summary>
+        public string? Country { get; set; }
+        /// <summary>"latitude,longitude", ready for the WeatherLatLong setting.</summary>
+        public string LatLong { get; set; } = string.Empty;
+    }
+
+    public class WeatherSearchDto
+    {
+        public List<WeatherPlaceOptionDto> Places { get; set; } = new();
+        public string Message { get; set; } = string.Empty;
         public bool Failed { get; set; }
     }
 
@@ -67,6 +96,99 @@ namespace ImmichFrame.WebApi.Helpers
             {
                 return new WeatherPlaceDto { Message = Describe(ex), Failed = true };
             }
+        }
+
+        internal static HttpClient Http { get; set; } = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+        /// <summary>
+        /// Places matching a name, from OpenWeatherMap's geocoding, so the location can be chosen
+        /// by name ("Lisbon") instead of typed as coordinates. The key never leaves the server.
+        /// </summary>
+        public static async Task<WeatherSearchDto> Search(WeatherSearchRequestDto request)
+        {
+            if (string.IsNullOrWhiteSpace(request.ApiKey))
+            {
+                return new WeatherSearchDto { Message = "No OpenWeatherMap API key." };
+            }
+
+            var query = request.Query?.Trim() ?? string.Empty;
+            if (query.Length < 2)
+            {
+                return new WeatherSearchDto();
+            }
+
+            try
+            {
+                var url = "https://api.openweathermap.org/geo/1.0/direct?limit=5"
+                    + $"&q={Uri.EscapeDataString(query)}&appid={Uri.EscapeDataString(request.ApiKey.Trim())}";
+                using var response = await Http.GetAsync(url);
+                response.EnsureSuccessStatusCode();
+                var json = await response.Content.ReadAsStringAsync();
+                var language = ImmichFrame.Core.Helpers.LanguageCodes.ForOpenWeatherMap(request.Language);
+                var places = ParsePlaces(json, language);
+                return new WeatherSearchDto
+                {
+                    Places = places,
+                    Message = places.Count == 0 ? $"No place called “{query}”." : string.Empty
+                };
+            }
+            catch (Exception ex)
+            {
+                return new WeatherSearchDto { Message = Describe(ex), Failed = true };
+            }
+        }
+
+        /// <summary>
+        /// OpenWeatherMap's geocoding answer as choices: named in the frame's language when it has
+        /// that name, coordinates with a dot whatever the server's culture, the same place once.
+        /// </summary>
+        internal static List<WeatherPlaceOptionDto> ParsePlaces(string json, string? language)
+        {
+            var places = new List<WeatherPlaceOptionDto>();
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return places;
+            }
+
+            var code = (language ?? string.Empty).Split('_', '-')[0].ToLowerInvariant();
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (!item.TryGetProperty("lat", out var lat) || !item.TryGetProperty("lon", out var lon)
+                    || lat.ValueKind != JsonValueKind.Number || lon.ValueKind != JsonValueKind.Number)
+                {
+                    continue;
+                }
+
+                var name = item.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
+                if (code.Length > 0 && item.TryGetProperty("local_names", out var local)
+                    && local.ValueKind == JsonValueKind.Object
+                    && local.TryGetProperty(code, out var localName)
+                    && !string.IsNullOrWhiteSpace(localName.GetString()))
+                {
+                    name = localName.GetString()!;
+                }
+
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                var option = new WeatherPlaceOptionDto
+                {
+                    Name = name,
+                    Region = item.TryGetProperty("state", out var st) ? st.GetString() : null,
+                    Country = item.TryGetProperty("country", out var co) ? co.GetString() : null,
+                    LatLong = string.Create(CultureInfo.InvariantCulture,
+                        $"{Math.Round(lat.GetDouble(), 4)},{Math.Round(lon.GetDouble(), 4)}")
+                };
+                if (!places.Any(p => p.Name == option.Name && p.Region == option.Region && p.Country == option.Country))
+                {
+                    places.Add(option);
+                }
+            }
+
+            return places;
         }
 
         /// <summary>What went wrong, in the page's words (never .NET's exception text).</summary>

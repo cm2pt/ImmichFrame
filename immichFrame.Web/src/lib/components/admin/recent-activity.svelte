@@ -142,13 +142,6 @@
 		}
 	}
 
-	// ", last today at 5:24 AM" when a row's newest save was at another time than its own.
-	function latestNote(row: Row, when: string) {
-		if (!row.latestUtc) return '';
-		const latest = savedAt(new Date(row.latestUtc).getTime());
-		return latest === when ? '' : `, last ${inSentence(latest)}`;
-	}
-
 	// "Today, 5:20 AM" in a sentence: "today at 5:20 AM".
 	const inSentence = (when: string) =>
 		when
@@ -175,100 +168,193 @@
 	const noChange = 'No changes';
 	const noOp = (line: string) => /: (.+) → \1$/.test(line);
 	function summary(entry: SettingsHistoryEntryDto) {
-		const lines = (entry.changes ?? [])
-			.map((c) => humanizeChange(c, names))
-			.filter((l) => !noOp(l));
+		const lines = joinTaken(
+			(entry.changes ?? []).map((c) => humanizeChange(c, names)).filter((l) => !noOp(l))
+		);
 		return lines.length ? lines : [noChange];
 	}
+
+	// "2024‑01‑01" (non-breaking hyphens) → "1 Jan 2024"; "not set" stays as it is.
+	function dayOf(value: string) {
+		const iso = value.replace(/\u2011/g, '-').trim();
+		const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+		if (!m) return value;
+		return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(undefined, {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric'
+		});
+	}
+	function range(from: string, until: string) {
+		const f = from === 'not set' ? '' : dayOf(from);
+		const u = until === 'not set' ? '' : dayOf(until);
+		return f && u ? `${f} – ${u}` : f ? `since ${f}` : u ? `until ${u}` : 'any time';
+	}
+	/** "Family: Taken from: a → b" + "Family: Taken until: c → d" → "Family: taken any time
+	 * (was 1 Jan – 30 Jun 2024)". A lone one keeps its own line. */
+	function joinTaken(lines: string[]) {
+		const re = /^(.*?)Taken (from|until): (.*) → (.*)$/;
+		// "Taken" is one control that stores a day count or dates: when its own line is there, the
+		// dates it set or cleared along with it say nothing more.
+		const plain = new Set(
+			lines.map((l) => /^(.*?)Taken: /.exec(l)?.[1]).filter((w): w is string => w !== undefined)
+		);
+		lines = lines.filter((l) => {
+			const m = re.exec(l);
+			return !m || !plain.has(m[1]);
+		});
+		const out: string[] = [];
+		const seen: Record<string, number> = {};
+		for (const line of lines) {
+			const m = re.exec(line);
+			if (!m) {
+				out.push(line);
+				continue;
+			}
+			const [, who, which, was, now] = m;
+			const at = seen[who];
+			if (at === undefined) {
+				seen[who] = out.length;
+				out.push(line);
+				continue;
+			}
+			const other = re.exec(out[at])!;
+			const [fromWas, fromNow, untilWas, untilNow] =
+				which === 'until' ? [other[3], other[4], was, now] : [was, now, other[3], other[4]];
+			const label = who ? `${who}photos taken` : 'Photos taken';
+			out[at] = `${label} ${range(fromNow, untilNow)} (was ${range(fromWas, untilWas)})`;
+		}
+		return out;
+	}
+
+	// Rows grouped by the day of their newest save, as Time Machine and Notes group them.
+	const dayLabel = (iso: string) => {
+		const d = new Date(iso);
+		const today = new Date();
+		const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+		if (d.toDateString() === today.toDateString()) return 'Today';
+		if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+		return d.toLocaleDateString(undefined, {
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long',
+			...(d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' })
+		});
+	};
+	const timeOf = (iso: string) =>
+		new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	let days = $derived.by(() => {
+		const list = (showAll ? rows : rows.slice(0, 6)).map((row, index) => ({ row, index }));
+		const out: { label: string; items: typeof list }[] = [];
+		for (const item of list) {
+			const label = dayLabel(item.row.latestUtc ?? item.row.savedAtUtc);
+			if (out.at(-1)?.label === label) out.at(-1)!.items.push(item);
+			else out.push({ label, items: [item] });
+		}
+		return out;
+	});
 </script>
 
-<PageCard
-	title="Recent changes"
-	footer="Every save, newest first. Restoring never changes the admin password."
->
+<section aria-label="Recent changes" class="flex flex-col gap-7">
 	{#if error}
-		<div class="flex min-h-11 items-center justify-between gap-2 py-2">
-			<p class="text-[0.875rem]">{error}</p>
-			<Btn size="small" variant="ghost" color="primary" onclick={load}>Try Again</Btn>
-		</div>
+		<PageCard title="Recent changes">
+			<div class="flex min-h-11 items-center justify-between gap-2 py-2">
+				<p class="text-[0.875rem]">{error}</p>
+				<Btn size="small" variant="ghost" color="primary" onclick={load}>Try Again</Btn>
+			</div>
+		</PageCard>
 	{:else if entries === null}
-		{#each [0, 1, 2] as i (i)}
-			<div
-				class="border-sep flex min-h-12 items-center border-t py-2 first:border-t-0"
-				aria-busy="true"
-			>
-				<span class="bg-fill h-3 w-48 animate-pulse rounded"></span>
-			</div>
-		{/each}
-	{:else}
-		{#each showAll ? rows : rows.slice(0, 6) as row, index (row.version)}
-			{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
-			<div
-				class="border-sep border-t py-2.5 outline-none first:border-t-0"
-				data-history-row={index}
-				tabindex="-1"
-			>
-				<div class="flex items-center gap-3">
-					<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-						{#each expanded.includes(row.version) ? row.lines : row.lines.slice(0, 3) as line (line)}
-							<p class="text-[0.9375rem] leading-snug md:text-[0.875rem]">{line}</p>
-						{/each}
-						<!-- The full list, so what a restore brings back can be read before restoring. -->
-						{#if row.lines.length > 3}<button
-								type="button"
-								class="if-hit text-[0.8125rem] text-primary"
-								aria-expanded={expanded.includes(row.version)}
-								onclick={() =>
-									(expanded = expanded.includes(row.version)
-										? expanded.filter((v) => v !== row.version)
-										: [...expanded, row.version])}
-								>{expanded.includes(row.version)
-									? 'Show Less'
-									: `and ${row.lines.length - 3} more`}</button
-							>{/if}
-						<p class="text-label-2 mt-0.5 text-[0.8125rem] md:text-[0.75rem]">
-							{when}{row.saves > 1 ? ` · saved ${row.saves} times` : ''}{latestNote(row, when)}
-						</p>
-					</div>
-					{#if index === 0}
-						<span class="text-label-2 text-[0.8125rem]">Current</span>
-					{:else if confirming !== row.version}
-						<Btn
-							id={`history-${row.version}`}
-							aria-label={`Restore the settings from ${when} (version ${row.version})`}
-							class="if-hit"
-							size="small"
-							variant="outline"
-							color="secondary"
-							loading={busy === row.version}
-							onclick={() => (confirming = row.version)}
-						>
-							Restore…
-						</Btn>
-					{/if}
+		<PageCard title="Recent changes">
+			{#each [0, 1, 2] as i (i)}
+				<div
+					class="border-sep flex min-h-12 items-center border-t py-2 first:border-t-0"
+					aria-busy="true"
+				>
+					<span class="bg-fill h-3 w-48 animate-pulse rounded"></span>
 				</div>
-				{#if confirming === row.version}
-					<InlineConfirm
-						message={restoreMessage(index, when)}
-						confirmLabel="Restore"
-						returnFocusTo={`history-${row.version}`}
-						onconfirm={() => restore(row)}
-						oncancel={() => (confirming = null)}
-					/>
-				{/if}
-			</div>
-		{/each}
-		{#if rows.length > 6 && !showAll}
-			<button
-				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] text-primary"
-				onclick={async () => {
-					showAll = true;
-					// The button goes away: focus moves to the first row it revealed.
-					await tick();
-					document.querySelector<HTMLElement>('[data-history-row="6"]')?.focus();
-				}}>Show All {rows.length}</button
+			{/each}
+		</PageCard>
+	{:else}
+		{#each days as day, d (day.label)}
+			<PageCard
+				title={day.label}
+				footer={d === days.length - 1 && (showAll || rows.length <= 6)
+					? 'Every save, newest first. Restoring never changes the admin password.'
+					: undefined}
 			>
-		{/if}
+				{#each day.items as { row, index } (row.version)}
+					{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
+					{@const shownAt = row.latestUtc ?? row.savedAtUtc}
+					<div
+						class="border-sep border-t py-2.5 outline-none first:border-t-0"
+						data-history-row={index}
+						tabindex="-1"
+					>
+						<div class="flex items-center gap-3">
+							<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+								<p class="text-[0.9375rem] font-medium md:text-[0.875rem]">
+									{timeOf(shownAt)}{row.saves > 1 ? ` · ${row.saves} saves` : ''}
+								</p>
+								{#each expanded.includes(row.version) ? row.lines : row.lines.slice(0, 3) as line (line)}
+									<p class="text-label-2 text-[0.875rem] leading-snug md:text-[0.8125rem]">
+										{line}
+									</p>
+								{/each}
+								<!-- The full list, so what a restore brings back can be read before restoring. -->
+								{#if row.lines.length > 3}<button
+										type="button"
+										class="if-hit text-[0.8125rem] text-primary"
+										aria-expanded={expanded.includes(row.version)}
+										onclick={() =>
+											(expanded = expanded.includes(row.version)
+												? expanded.filter((v) => v !== row.version)
+												: [...expanded, row.version])}
+										>{expanded.includes(row.version)
+											? 'Show Less'
+											: `and ${row.lines.length - 3} more`}</button
+									>{/if}
+							</div>
+							{#if index === 0}
+								<span class="text-label-2 text-[0.8125rem]">Current</span>
+							{:else if confirming !== row.version}
+								<Btn
+									id={`history-${row.version}`}
+									aria-label={`Restore the settings from ${when} (version ${row.version})`}
+									class="if-hit"
+									size="small"
+									variant="outline"
+									color="secondary"
+									loading={busy === row.version}
+									onclick={() => (confirming = row.version)}
+								>
+									Restore…
+								</Btn>
+							{/if}
+						</div>
+						{#if confirming === row.version}
+							<InlineConfirm
+								message={restoreMessage(index, when)}
+								confirmLabel="Restore"
+								returnFocusTo={`history-${row.version}`}
+								onconfirm={() => restore(row)}
+								oncancel={() => (confirming = null)}
+							/>
+						{/if}
+					</div>
+				{/each}
+				{#if d === days.length - 1 && rows.length > 6 && !showAll}
+					<button
+						type="button"
+						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] text-primary"
+						onclick={async () => {
+							showAll = true;
+							// The button goes away: focus moves to the first row it revealed.
+							await tick();
+							document.querySelector<HTMLElement>('[data-history-row="6"]')?.focus();
+						}}>Show All {rows.length}</button
+					>
+				{/if}
+			</PageCard>
+		{/each}
 	{/if}
-</PageCard>
+</section>

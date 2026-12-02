@@ -416,7 +416,7 @@
 			/>
 		{/snippet}
 	</SettingRow>
-	<SettingRow title="Videos" description="Play them, then move on">
+	<SettingRow title="Videos">
 		{#snippet control()}
 			<Toggle
 				aria-label="Videos"

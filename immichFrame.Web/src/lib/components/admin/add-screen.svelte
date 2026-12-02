@@ -50,7 +50,7 @@
 		and the frame secret from <button
 			type="button"
 			class="if-hit text-primary underline-offset-2 hover:underline"
-			onclick={ongotoaccess}>Access &amp; Accounts</button
+			onclick={ongotoaccess}>Privacy &amp; Security</button
 		>{/if}.
 {/snippet}
 

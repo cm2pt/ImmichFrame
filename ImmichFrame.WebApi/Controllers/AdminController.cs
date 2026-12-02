@@ -256,6 +256,10 @@ namespace ImmichFrame.WebApi.Controllers
         public Task<WeatherPlaceDto> GetWeatherPlace([FromBody] WeatherPlaceRequestDto request)
             => WeatherPlace.Lookup(request);
 
+        [HttpPost("Weather/Search", Name = "SearchWeatherPlaces")]
+        public Task<WeatherSearchDto> SearchWeatherPlaces([FromBody] WeatherSearchRequestDto request)
+            => WeatherPlace.Search(request);
+
         [HttpGet("Screens", Name = "GetScreens")]
         public async Task<IReadOnlyList<ScreenDto>> GetScreens()
         {

@@ -32,6 +32,8 @@
 		onremove?: () => void;
 		/** The other accounts' names, to flag a name that's already taken. */
 		otherNames?: string[];
+		/** False for a new account: its Add checks the connection, so there's no Test button. */
+		testButton?: boolean;
 	}
 
 	let {
@@ -42,7 +44,8 @@
 		status,
 		ontest,
 		onremove,
-		otherNames = []
+		otherNames = [],
+		testButton = true
 	}: Props = $props();
 	let nameTaken = $derived(
 		!!nameKey(account.name) && otherNames.some((n) => nameKey(n) === nameKey(account.name))
@@ -171,18 +174,30 @@
 		? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
 		: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'}
 >
-	<button
-		type="button"
-		class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary disabled:opacity-50 md:text-[0.875rem]"
-		disabled={status?.testing || !canTest}
-		onclick={ontest}
-	>
-		{status?.testing ? 'Testing…' : 'Test Connection'}
-	</button>
+	{#if testButton}
+		<button
+			type="button"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary disabled:text-[#8e8e93] md:text-[0.875rem]"
+			disabled={status?.testing || !canTest}
+			onclick={ontest}
+		>
+			{status?.testing ? 'Testing…' : 'Test Connection'}
+		</button>
+	{:else if status?.testing}
+		<p class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem]" role="status">
+			<span
+				class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+				aria-hidden="true"
+			></span>
+			Verifying…
+		</p>
+	{/if}
 	{#if status && !status.testing}
 		<!-- The answer, right under the button that asked. -->
 		<p
-			class="border-sep flex gap-2 border-t py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem]"
+			class="border-sep flex gap-2 py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem] {testButton
+				? 'border-t'
+				: ''}"
 			aria-live="polite"
 		>
 			<span
@@ -221,11 +236,11 @@
 </PageCard>
 
 {#if onremove}
-	<PageCard footer="Changes, including removing it, apply when you save.">
+	<PageCard footer="Changes apply as soon as you close this.">
 		{#if confirmRemove}
 			<div class="pb-3">
 				<InlineConfirm
-					message={`Remove ${name}? Its photos leave the frame when you save.`}
+					message={`Remove ${name}? Its photos leave the frame.`}
 					confirmLabel="Remove"
 					danger
 					onconfirm={onremove}

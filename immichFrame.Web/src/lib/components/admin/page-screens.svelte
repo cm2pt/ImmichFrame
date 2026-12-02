@@ -48,7 +48,14 @@
 	onMount(() => {
 		load();
 		const timer = setInterval(load, 30_000);
-		return () => clearInterval(timer);
+		// Every few seconds while there's no screen yet, so a new one appears while you watch.
+		const fast = setInterval(() => {
+			if (screens?.length === 0) load();
+		}, 4_000);
+		return () => {
+			clearInterval(timer);
+			clearInterval(fast);
+		};
 	});
 
 	// What went wrong with the last rename or forget, shown under the list.
@@ -218,7 +225,7 @@
 <PageCard
 	footer={screens?.length
 		? `Updated ${relativeTime(now)}. A screen shows up after it first opens the frame.`
-		: 'A screen shows up here after it first opens the frame.'}
+		: undefined}
 >
 	{#if actionError}
 		<p
@@ -244,7 +251,21 @@
 			</div>
 		{/each}
 	{:else if screens.length === 0}
-		<p class="text-label-2 py-3 text-[0.875rem]">No screens yet.</p>
+		<!-- Like Apple TV setup: what's expected, and that it's waiting for it. -->
+		<div class="flex flex-col items-center px-4 py-8 text-center">
+			<span class="text-label-3"><Glyph name="tv" size={44} stroke={1.5} /></span>
+			<p class="mt-3 text-[1.0625rem] font-semibold">No screens yet</p>
+			<p class="text-label-2 mt-1 max-w-[22rem] text-[0.875rem] leading-snug">
+				Set one up with the steps below. It appears here as soon as it opens the frame.
+			</p>
+			<p class="text-label-2 mt-4 flex items-center gap-2 text-[0.8125rem]" role="status">
+				<span
+					class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+					aria-hidden="true"
+				></span>
+				Waiting for a screen…
+			</p>
+		</div>
 	{:else}
 		{#each screens as screen (screen.clientIdentifier)}
 			{@const device = describeDevice(screen.userAgent)}

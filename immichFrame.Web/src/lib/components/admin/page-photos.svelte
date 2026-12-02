@@ -1,15 +1,22 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import { accountDefaults, effective } from './admin-defaults';
 	import {
 		accountLabel,
+		connectionOf,
+		current as stillCurrent,
 		formatCount,
 		hasConnection,
+		isWebAddress,
 		libraryFor,
-		monogramOf
+		monogramOf,
+		withScheme
 	} from './admin-library.svelte';
+	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
+	import AlertDialog from './alert-dialog.svelte';
+	import Sheet from './sheet.svelte';
 	import AccountPhotos from './account-photos.svelte';
 	import Glyph from './glyph.svelte';
 	import Monogram from './monogram.svelte';
@@ -18,22 +25,147 @@
 	interface Props {
 		settings: ServerSettings;
 		version: number;
-		onaddaccount: () => void;
-		/** Opens the account's server and key (on Access & Accounts), to fix a connection. */
-		oneditaccount?: (index: number) => void;
+		/** Appends a finished account (from the Add sheet). */
+		onaddaccount: (account: ServerAccountSettings) => void;
+		onremoveaccount: (index: number) => void;
 		/** The account drilled into, or null for the list. The shell titles the page with it. */
 		selected?: number | null;
+		/** Opens the Add sheet straight away (the status card's "Add Account"). */
+		startNew?: boolean;
+		onstartednew?: () => void;
+		/** Opens this account's Server and Key sheet straight away (the status card's Fix). */
+		openIndex?: number | null;
+		onopened?: () => void;
 	}
 
 	let {
 		settings,
 		version,
 		onaddaccount,
-		oneditaccount,
-		selected = $bindable(null)
+		onremoveaccount,
+		selected = $bindable(null),
+		startNew = false,
+		onstartednew,
+		openIndex = null,
+		onopened
 	}: Props = $props();
 
 	let accounts = $derived(settings.Accounts ?? []);
+
+	// Each account's connection: checked once when the page opens, and again from its sheet.
+	let statuses: AccountStatus[] = $state([]);
+	async function check(account: ServerAccountSettings): Promise<AccountStatus> {
+		const checked = connectionOf(account);
+		try {
+			const res = await adminApi.testAccount(JSON.parse(JSON.stringify(account)));
+			return res.status === 200
+				? {
+						testing: false,
+						success: !!res.data.success,
+						message: res.data.message ?? '',
+						version: res.data.version,
+						for: checked
+					}
+				: { testing: false, success: false, message: 'The test request failed.', for: checked };
+		} catch {
+			return {
+				testing: false,
+				success: false,
+				message: 'Couldn’t reach the ImmichFrame server.',
+				for: checked
+			};
+		}
+	}
+	async function test(i: number) {
+		const account = settings.Accounts?.[i];
+		if (!account) return;
+		statuses[i] = { testing: true };
+		statuses[i] = await check(account);
+	}
+
+	// The account's Server and Key, in a sheet over the page.
+	let openAccount: number | null = $state(null);
+	// A new account lives in this draft until Add: Cancel (or Escape) leaves nothing behind.
+	let draft = $state<ServerAccountSettings | null>(null);
+	let draftStatus: AccountStatus | undefined = $state();
+	let draftReady = $derived(
+		isWebAddress(draft?.immichServerUrl) && !!(draft?.apiKey?.trim() || draft?.apiKeyFile?.trim())
+	);
+	function startNewAccount() {
+		draft = {};
+		draftStatus = undefined;
+	}
+	// Leaving a new account with something typed in asks first, as iOS does for a sheet with edits.
+	let confirmDiscardDraft = $state(false);
+	let draftTouched = $derived(
+		!!(draft?.name || draft?.immichServerUrl || draft?.apiKey || draft?.apiKeyFile)
+	);
+	function closeDraft() {
+		if (draftTouched) confirmDiscardDraft = true;
+		else draft = null;
+	}
+	// Add checks the connection first, as Mail does: on success the account is added; on failure
+	// the reason shows in the sheet and the button becomes Add Anyway (Immich may just be off).
+	let verifying = $state(false);
+	let verifiedFor: string | null = $state(null);
+	let failedFor: string | null = $state(null);
+	async function addDraft() {
+		if (!draft || !draftReady || verifying) return;
+		const key = connectionOf(draft);
+		if (verifiedFor !== key && failedFor !== key) {
+			verifying = true;
+			draftStatus = { testing: true };
+			draftStatus = await check(draft);
+			verifying = false;
+			if (!draft) return;
+			if (!draftStatus.success) {
+				failedFor = key;
+				return;
+			}
+			verifiedFor = key;
+		}
+		const account = $state.snapshot(draft) as ServerAccountSettings;
+		account.immichServerUrl = withScheme(account.immichServerUrl ?? '');
+		const status = draftStatus;
+		draft = null;
+		onaddaccount(account);
+		const index = (settings.Accounts?.length ?? 1) - 1;
+		if (status) statuses[index] = status;
+		// Choosing its photos is what comes next: go there (a second account makes a list).
+		if ((settings.Accounts?.length ?? 0) > 1) selected = index;
+	}
+
+	onMount(() => {
+		(settings.Accounts ?? []).forEach((account, i) => {
+			if (hasConnection(account)) test(i);
+		});
+	});
+	// The status card's Add Account and Check Account arrive while this page may already be on
+	// screen: each opens its sheet once, then is cleared by the shell.
+	$effect(() => {
+		if (!startNew) return;
+		untrack(() => {
+			startNewAccount();
+			onstartednew?.();
+		});
+	});
+	$effect(() => {
+		const i = openIndex;
+		if (i === null || !settings.Accounts?.[i]) return;
+		untrack(() => {
+			openAccount = i;
+			onopened?.();
+		});
+	});
+	// "immich.example.com" or "immich:2283", as people say it.
+	const hostOf = (url: string | null | undefined) => {
+		if (!url || !isWebAddress(url)) return url ?? '';
+		try {
+			return new URL(withScheme(url)).host;
+		} catch {
+			return url;
+		}
+	};
 	// Bumped by Try Again: libraryFor fetches again for an account whose last try failed.
 	let retries = $state(0);
 	let libraries = $derived.by(() => {
@@ -116,7 +248,7 @@
 
 	function summary(account: ServerAccountSettings, i: number) {
 		const library = libraries[i];
-		if (!hasConnection(account)) return 'Not connected. Add it under Access & Accounts.';
+		if (!hasConnection(account)) return 'No server or API key yet';
 		if (unreachable(i)) return 'Not connected';
 		if (library?.state === 'error' && !library.albums)
 			return library.message ?? 'Can’t reach Immich.';
@@ -173,7 +305,7 @@
 			type="button"
 			id="photos-add-account"
 			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
-			onclick={onaddaccount}
+			onclick={startNewAccount}
 		>
 			Add Immich Account…
 		</button>
@@ -222,7 +354,7 @@
 					type="button"
 					class="min-h-11 flex-1 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
 					id="edit-server-key"
-					onclick={() => oneditaccount?.(i)}>Edit Server and Key…</button
+					onclick={() => (openAccount = i)}>Edit Server and Key…</button
 				>
 				<button
 					type="button"
@@ -238,4 +370,119 @@
 	{#key `${version}-${i}`}
 		<AccountPhotos account={accounts[i]} accountIndex={i} />
 	{/key}
+	{@const status = stillCurrent(statuses[i], accounts[i])}
+	<PageCard title="Connection">
+		<button
+			type="button"
+			id="account-row-{i}"
+			data-setting="Server and key"
+			class="flex min-h-11 w-full items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+			onclick={() => (openAccount = i)}
+		>
+			<span class="min-w-0 flex-1 text-[0.9375rem] md:text-[0.875rem]">Server and key</span>
+			<span
+				class="text-label-2 flex min-w-0 items-center gap-1.5 truncate text-[0.9375rem] md:text-[0.875rem]"
+			>
+				{#if status?.success}
+					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#30d158]"></span>
+				{:else if status && !status.testing}
+					<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
+				{/if}
+				<span class="truncate">{hostOf(accounts[i].immichServerUrl) || 'Not set'}</span>
+			</span>
+			<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
+		</button>
+	</PageCard>
+	{#if single}
+		<PageCard>
+			<button
+				type="button"
+				id="photos-add-account"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+				onclick={startNewAccount}
+			>
+				Add Another Immich Account…
+			</button>
+		</PageCard>
+	{/if}
+{/if}
+
+{#if openAccount !== null && accounts[openAccount]}
+	{#key `${version}-${openAccount}`}
+		<Sheet
+			title={accountLabel(accounts[openAccount], openAccount, libraries[openAccount])}
+			returnFocusTo={`account-row-${openAccount}`}
+			hideTitle
+			onclose={() => (openAccount = null)}
+		>
+			<AccountDetail
+				account={accounts[openAccount]}
+				otherNames={accounts.filter((_, j) => j !== openAccount).map((a) => a.name ?? '')}
+				name={accountLabel(accounts[openAccount], openAccount, libraries[openAccount])}
+				index={openAccount}
+				immichName={libraries[openAccount]?.userName}
+				status={stillCurrent(statuses[openAccount], accounts[openAccount])}
+				ontest={() => openAccount !== null && test(openAccount)}
+				onremove={() => {
+					const i = openAccount!;
+					openAccount = null;
+					statuses = statuses.filter((_, j) => j !== i);
+					selected = null;
+					onremoveaccount(i);
+				}}
+			/>
+		</Sheet>
+	{/key}
+{/if}
+
+{#if draft}
+	<Sheet
+		title="New Account"
+		returnFocusTo="photos-add-account"
+		onclose={closeDraft}
+		confirm={{
+			label: verifying
+				? 'Verifying…'
+				: draft && failedFor === connectionOf(draft)
+					? 'Add Anyway'
+					: 'Add',
+			disabled: !draftReady || verifying,
+			onconfirm: addDraft
+		}}
+	>
+		<AccountDetail
+			account={draft}
+			otherNames={accounts.map((a) => a.name ?? '')}
+			name="New Account"
+			testButton={false}
+			status={stillCurrent(draftStatus, draft)}
+			ontest={async () => {
+				if (!draft) return;
+				draftStatus = { testing: true };
+				draftStatus = await check(draft);
+			}}
+		/>
+	</Sheet>
+	{#if confirmDiscardDraft}
+		<AlertDialog
+			title="Discard this account?"
+			message="What you’ve entered won’t be kept."
+			buttons={[
+				{
+					label: 'Keep Editing',
+					role: 'cancel',
+					preferred: true,
+					onclick: () => (confirmDiscardDraft = false)
+				},
+				{
+					label: 'Discard',
+					role: 'destructive',
+					onclick: () => {
+						confirmDiscardDraft = false;
+						draft = null;
+					}
+				}
+			]}
+		/>
+	{/if}
 {/if}

@@ -61,5 +61,78 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             Assert.That(WeatherPlace.Describe(new TaskCanceledException()), Does.Contain("didn’t answer in time"));
             Assert.That(WeatherPlace.Describe(new HttpRequestException("no route")), Does.Contain("can’t be reached"));
         }
+
+        [Test]
+        public void ParsePlaces_UsesTheFramesLanguageAndDotDecimals()
+        {
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                // A comma-decimal server culture must not leak into the coordinates.
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("pt-PT");
+                const string json = """
+                    [
+                      {"name":"Lisbon","local_names":{"pt":"Lisboa","en":"Lisbon"},"lat":38.7077507,"lon":-9.1365919,"country":"PT"},
+                      {"name":"Lisbon","local_names":{"pt":"Lisboa"},"lat":38.71,"lon":-9.14,"country":"PT"},
+                      {"name":"Lisbon","lat":44.03,"lon":-70.10,"country":"US","state":"Maine"},
+                      {"name":"","lat":1,"lon":2},
+                      {"name":"No coordinates"}
+                    ]
+                    """;
+                var places = WeatherPlace.ParsePlaces(json, "pt");
+                Assert.That(places, Has.Count.EqualTo(2));
+                Assert.Multiple(() =>
+                {
+                    Assert.That(places[0].Name, Is.EqualTo("Lisboa"));
+                    Assert.That(places[0].LatLong, Is.EqualTo("38.7078,-9.1366"));
+                    Assert.That(places[1].Region, Is.EqualTo("Maine"));
+                    Assert.That(places[1].Country, Is.EqualTo("US"));
+                });
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = culture;
+            }
+        }
+
+        [Test]
+        public async Task Search_WithoutKeyOrQuery_DoesNotCallOut()
+        {
+            var noKey = await WeatherPlace.Search(new WeatherSearchRequestDto { Query = "Lisbon" });
+            var shortQuery = await WeatherPlace.Search(new WeatherSearchRequestDto { ApiKey = "k", Query = " L " });
+            Assert.Multiple(() =>
+            {
+                Assert.That(noKey.Places, Is.Empty);
+                Assert.That(noKey.Failed, Is.False);
+                Assert.That(shortQuery.Places, Is.Empty);
+                Assert.That(shortQuery.Failed, Is.False);
+            });
+        }
+
+        [Test]
+        public async Task Search_RefusedKey_IsAPlainProblem()
+        {
+            var before = WeatherPlace.Http;
+            try
+            {
+                WeatherPlace.Http = new HttpClient(new StatusHandler(System.Net.HttpStatusCode.Unauthorized));
+                var result = await WeatherPlace.Search(new WeatherSearchRequestDto { ApiKey = "bad", Query = "Lisbon" });
+                Assert.Multiple(() =>
+                {
+                    Assert.That(result.Failed, Is.True);
+                    Assert.That(result.Message, Does.Contain("didn’t accept this API key"));
+                });
+            }
+            finally
+            {
+                WeatherPlace.Http = before;
+            }
+        }
+
+        private sealed class StatusHandler(System.Net.HttpStatusCode status) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+                => Task.FromResult(new HttpResponseMessage(status));
+        }
     }
 }

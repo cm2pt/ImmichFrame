@@ -14,7 +14,8 @@
 	import { describeUnsavedChanges } from './admin-history';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LivePreview from './live-preview.svelte';
-	import PageAccess from './page-access.svelte';
+	import PageSecurity from './page-security.svelte';
+	import FrameStatus, { brokenAccounts } from './frame-status.svelte';
 	import PageLook from './page-look.svelte';
 	import PagePhotos from './page-photos.svelte';
 	import PageScreens from './page-screens.svelte';
@@ -30,7 +31,10 @@
 		saveError: string;
 		saveWarnings: string[];
 		savedAt: number;
-		onsave: () => void | Promise<void>;
+		/** Saves the edits; says how it went. */
+		onsave: () => Promise<'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed'>;
+		/** "Settings changed somewhere else" is open: nothing saves until it's answered. */
+		conflict?: boolean;
 		onreload: () => void;
 		onlogout: () => void;
 	}
@@ -42,46 +46,110 @@
 		saveWarnings,
 		savedAt,
 		onsave,
+		conflict = false,
 		onreload,
 		onlogout
 	}: Props = $props();
-	// A failed save's message is about those edits: it goes once they're discarded, undone or
-	// dismissed, instead of staying on every page.
+	// A failed save's message is about those edits: it goes once they're saved or reverted.
 	$effect(() => {
 		if (!editor.dirty) untrack(() => (saveError = ''));
 	});
 
-	// After saving, focus stays in the bar: on Dismiss once it says Saved, or on Save if the
-	// save failed and it's still there (the button that was pressed may have gone).
-	async function saveNow() {
-		// A new save: the last one's "Saved" or "Restored" no longer describes the bar.
-		justSaved = false;
-		restoredFrom = null;
-		await onsave();
-		await tick();
-		const bar = document.querySelector('.if-savebar');
-		const target =
-			[...(bar?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
-				/^(Dismiss|Save)$/.test(b.textContent?.trim() ?? '')
-			) ?? null;
-		target?.focus({ preventScroll: true });
+	// Changes apply as they're made, as in System Settings: a moment after the last one, or once
+	// a text field is left (never half-typed), and never while a sheet or an alert is open (it
+	// saves when that closes). A change that can't be saved waits, with the bar saying why.
+	let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+	const modalOpen = () => !!document.querySelector('[data-if-modal], [aria-modal="true"]');
+	const typingIn = (): HTMLElement | null => {
+		const el = document.activeElement as HTMLElement | null;
+		if (!el?.closest('.if-shell')) return null;
+		const text =
+			el.matches(
+				'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button])'
+			) && el.getAttribute('aria-label') !== 'Search settings';
+		return text || el.matches('textarea, [contenteditable="true"]') ? el : null;
+	};
+	function scheduleSave(ms = 450) {
+		clearTimeout(autosaveTimer);
+		autosaveTimer = setTimeout(() => autosave(), ms);
+	}
+	$effect(() => {
+		// Every edit (the changed keys are worked out again each time) starts the wait over.
+		void editor.changedKeys;
+		if (!editor.dirty) return;
+		untrack(() => scheduleSave());
+	});
+	$effect(() => {
+		// Answering "Settings changed somewhere else" with Keep Mine saves; Reload drops them.
+		if (!conflict && editor.dirty) untrack(() => scheduleSave(150));
+	});
+	async function autosave(force = false) {
+		if (!editor.dirty || conflict) return;
+		if (saving || modalOpen()) return scheduleSave(400);
+		if (barProblems.length) return;
+		const field = force ? null : typingIn();
+		if (field) {
+			// Saved once the field is left or Return commits it.
+			const go = () => {
+				field.removeEventListener('change', go);
+				field.removeEventListener('focusout', go);
+				scheduleSave(120);
+			};
+			field.addEventListener('change', go);
+			field.addEventListener('focusout', go);
+			return;
+		}
+		await saveWithUndo();
+	}
+	/** Saves now whatever is waiting (⌘S, Lock). */
+	async function flush() {
+		clearTimeout(autosaveTimer);
+		if (editor.dirty && !barProblems.length && !conflict) await saveWithUndo();
 	}
 
-	// Alerts for the two ways to lose edits: Lock with unsaved changes, and Discard of several.
+	// Each save can be undone: the settings as they were before it, newest last. ⌘Z (outside a
+	// text field) and the toast's Undo step back one save at a time.
+	const undoStack: { saved: string; what: string }[] = [];
+	// A note for the next save's toast instead of the change itself ("Restored the settings…").
+	let nextNote: string | null = null;
+	async function saveWithUndo(undoing = false) {
+		const before = editor.saved;
+		const what = nextNote ?? unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'change');
+		nextNote = null;
+		const accountsChanged = editor.changedKeys.some((k) => k.startsWith('Accounts.'));
+		const result = await onsave();
+		if (result !== 'saved') {
+			if (result === 'failed') showToast({ text: saveError || 'Couldn’t save.', tone: 'error' });
+			return;
+		}
+		if (!undoing) undoStack.push({ saved: before, what });
+		// Connection warnings come with every save while an account can't be reached: the status
+		// card shows that, so a save only mentions them when it changed the accounts.
+		if (saveWarnings.length && accountsChanged)
+			showToast({ text: saveWarnings.join(' '), tone: 'warn', undo: !undoing });
+		else showToast({ text: undoing ? `Undone: ${what}` : what, undo: !undoing });
+	}
+	async function undo() {
+		const last = undoStack.pop();
+		if (!last || saving) return;
+		clearTimeout(autosaveTimer);
+		const now = editor.saved;
+		editor.load(JSON.parse(last.saved));
+		editor.saved = now;
+		nextNote = last.what;
+		await saveWithUndo(true);
+	}
+
+	// Alerts: Lock while a change can't be saved yet.
 	let alert: { title: string; message?: string; buttons: AlertButton[] } | null = $state(null);
-	const changesText = () =>
-		editor.changeCount === 1 ? 'your unsaved change' : `your ${editor.changeCount} unsaved changes`;
-	function lock() {
-		if (!editor.dirty) return onlogout();
-		// Changes that can't be saved yet: say why, and offer only to leave them or go back.
-		const blocked = barProblems[0]?.text ?? '';
-		if (blocked) {
+	async function lock() {
+		if (editor.dirty && barProblems.length) {
 			alert = {
-				title: 'Your changes can’t be saved yet',
-				message: `${blocked} If you lock now, ${changesText()} will be lost.`,
+				title: 'Your last change can’t be saved',
+				message: `${barProblems[0].text} If you lock now, it will be lost.`,
 				buttons: [
 					{
-						label: 'Don’t Save',
+						label: 'Lock Anyway',
 						role: 'destructive',
 						onclick: () => {
 							alert = null;
@@ -94,70 +162,19 @@
 			};
 			return;
 		}
-		alert = {
-			title: 'Save changes before locking?',
-			message: `If you don’t save, ${changesText()} will be lost.`,
-			buttons: [
-				{
-					label: 'Save',
-					preferred: true,
-					onclick: async () => {
-						alert = null;
-						await onsave();
-						if (!editor.dirty) onlogout();
-					}
-				},
-				{
-					label: 'Don’t Save',
-					role: 'destructive',
-					onclick: () => {
-						alert = null;
-						editor.discard();
-						onlogout();
-					}
-				},
-				{ label: 'Cancel', role: 'cancel', onclick: () => (alert = null) }
-			]
-		};
+		await flush();
+		if (!editor.dirty) onlogout();
 	}
-	// One change is quick to redo; several get a confirmation first.
-	// The bar (and the Discard button that had focus) goes away: focus lands on the page title, not
-	// on the page body, once any alert has handed focus back.
-	function discardAndKeepFocus() {
-		const fromBar = !!document.activeElement?.closest('.if-savebar');
+	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
+	// the bar goes, so focus lands on the page title rather than on nothing.
+	function revert() {
 		editor.discard();
-		const title = () =>
-			[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
-				.find((el) => el.getClientRects().length > 0)
-				?.focus({ preventScroll: true });
-		if (fromBar) return void title();
-		// From the alert: after it has closed and tried to hand focus back to a Discard button
-		// that's gone (its own clean-up runs a frame or two later), land on the title instead.
-		setTimeout(() => {
-			const el = document.activeElement;
-			if (!el || el === document.body || !el.isConnected || el.closest('.if-savebar')) title();
-		}, 350);
-	}
-	function discard() {
-		if (editor.changeCount <= 1) return discardAndKeepFocus();
-		alert = {
-			title: `Discard ${editor.changeCount} changes?`,
-			message: 'The settings go back to how they were last saved.',
-			buttons: [
-				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (alert = null) },
-				{
-					label: 'Discard',
-					role: 'destructive',
-					onclick: () => {
-						alert = null;
-						discardAndKeepFocus();
-					}
-				}
-			]
-		};
+		[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
+			.find((el) => el.getClientRects().length > 0)
+			?.focus({ preventScroll: true });
 	}
 
-	type PageId = 'photos' | 'look' | 'screens' | 'access';
+	type PageId = 'photos' | 'look' | 'screens' | 'security' | 'history';
 	const pages: { id: PageId; title: string; glyph: GlyphName; intro: string; tile: string }[] = [
 		{
 			id: 'photos',
@@ -181,11 +198,18 @@
 			intro: 'The devices showing the frame, and how to add another.'
 		},
 		{
-			id: 'access',
-			title: 'Access & Accounts',
+			id: 'security',
+			title: 'Privacy & Security',
 			glyph: 'shieldCheck',
-			tile: '#8e8e93',
-			intro: 'The Immich accounts the frame reads from, and who can see and change it.'
+			tile: '#636366',
+			intro: 'Who can see the photos, and who can change these settings.'
+		},
+		{
+			id: 'history',
+			title: 'History & Backup',
+			glyph: 'refreshCw',
+			tile: '#30d158',
+			intro: 'Every saved change, ready to undo, and a copy of the settings to keep.'
 		}
 	];
 
@@ -196,14 +220,22 @@
 		page: PageId | null;
 		account: number | null;
 		captions: boolean;
+		advanced: boolean;
 	}
 	const readPlace = (): Place => {
-		const [id, sub = ''] =
+		const [raw, sub = ''] =
 			typeof window === 'undefined' ? [''] : window.location.hash.slice(1).split('/');
+		// Links from before History & Backup and Privacy & Security had their own pages.
+		const id = raw === 'access' ? 'security' : raw;
 		const page = (pages.find((p) => p.id === id)?.id ?? null) as PageId | null;
 		const account =
 			page === 'photos' && /^account-\d+$/.test(sub) ? Number(sub.slice(8)) - 1 : null;
-		const place = { page, account, captions: page === 'look' && sub === 'captions' };
+		const place = {
+			page,
+			account,
+			captions: page === 'look' && sub === 'captions',
+			advanced: page === 'security' && sub === 'advanced'
+		};
 		// An address the page can't show as written (#photos/account-1x, #nowhere) is corrected
 		// in place to what it shows, not left in the address bar (and the history) as it was.
 		if (
@@ -223,7 +255,7 @@
 			? ''
 			: `#${p.page}${p.page === 'photos' && p.account !== null ? `/account-${p.account + 1}` : ''}${
 					p.page === 'look' && p.captions ? '/captions' : ''
-				}`;
+				}${p.page === 'security' && p.advanced ? '/advanced' : ''}`;
 	const start = readPlace();
 	let hashPage: PageId | null = $state(start.page);
 	let page: PageId = $derived(hashPage ?? 'photos');
@@ -233,6 +265,7 @@
 	// title. Slideshow & Look drills into Clock & Captions the same way.
 	let photosAccount: number | null = $state(start.account);
 	let lookCaptions = $state(start.captions);
+	let securityAdvanced = $state(start.advanced);
 	// While search has a query, its results replace the sections list.
 	let phoneSearching = $state(false);
 	let phoneQuery = $state('');
@@ -254,7 +287,12 @@
 	// control that had it went away with the old screen, the row you came from (going back) or
 	// the new screen's title takes it.
 	$effect(() => {
-		void hashOf({ page: hashPage, account: photosAccount, captions: lookCaptions });
+		void hashOf({
+			page: hashPage,
+			account: photosAccount,
+			captions: lookCaptions,
+			advanced: securityAdvanced
+		});
 		const frame = requestAnimationFrame(() => {
 			const active = document.activeElement;
 			if (active && active !== document.body && active.isConnected) return;
@@ -291,7 +329,12 @@
 	// Back step down into the child again, for ever.
 	let replaceNext = false;
 	$effect(() => {
-		const want = hashOf({ page: hashPage, account: photosAccount, captions: lookCaptions });
+		const want = hashOf({
+			page: hashPage,
+			account: photosAccount,
+			captions: lookCaptions,
+			advanced: securityAdvanced
+		});
 		if (want === window.location.hash) return;
 		const url = want || window.location.pathname;
 		if (replaceNext) {
@@ -313,6 +356,7 @@
 		hashPage = p.page;
 		photosAccount = p.account;
 		lookCaptions = p.captions;
+		securityAdvanced = p.advanced;
 		const y = scrollMemory[window.location.hash] ?? 0;
 		await tick();
 		// Twice: once now, and once after anything the screen lays out on its first frame.
@@ -323,6 +367,7 @@
 	// Choosing a section, even the current one, goes to its top level, as System Settings does.
 	function go(id: PageId | null) {
 		lookCaptions = false;
+		securityAdvanced = false;
 		photosAccount = null;
 		hashPage = id;
 		window.scrollTo({ top: 0 });
@@ -339,6 +384,7 @@
 				back: 'Slideshow & Look',
 				intro: 'What shows over each photo, and how it looks.'
 			};
+		if (page === 'security' && securityAdvanced) return { title: 'Advanced', back: current.title };
 		return null;
 	});
 	let title = $derived(drill?.title ?? current.title);
@@ -357,6 +403,7 @@
 			replaceNext = true;
 			if (drill) {
 				if (page === 'photos') photosAccount = null;
+				else if (page === 'security') securityAdvanced = false;
 				else lookCaptions = false;
 			} else go(null);
 			window.scrollTo({ top: 0 });
@@ -369,6 +416,7 @@
 	async function jumpTo(hit: SearchHit) {
 		go(hit.page as PageId);
 		lookCaptions = hit.sub === 'captions';
+		securityAdvanced = hit.sub === 'advanced';
 		if (hit.account !== undefined) photosAccount = hit.account;
 		await tick();
 		window.dispatchEvent(new CustomEvent('if-reveal', { detail: hit.title }));
@@ -463,10 +511,6 @@
 		).length;
 	}
 
-	let canSave = $derived(
-		editor.dirty && !saving && invalidFormats.size === 0 && editor.problems.length === 0
-	);
-
 	onMount(() => {
 		const onHash = () => applyPlace();
 		const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -479,7 +523,12 @@
 			const key = e.key.toLowerCase();
 			if (key === 's') {
 				e.preventDefault();
-				if (canSave) saveNow();
+				flush();
+			} else if (key === 'z' && !e.shiftKey && !typingIn() && !modalOpen() && undoStack.length) {
+				// ⌘Z steps back one save, as in any Mac app (a text field keeps its own undo).
+				e.preventDefault();
+				toast = null;
+				undo();
 			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
 				const field = [
 					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
@@ -520,32 +569,31 @@
 
 	let savedSettings: ServerSettings = $derived(JSON.parse(editor.saved));
 
-	// Photos' "Add Account" opens the Add sheet on Access & Accounts; nothing is added until
-	// that sheet's Add.
+	// The status card's "Add Account" and "Fix" open the Add sheet, or the account's Server and
+	// Key, on Photos (inside the account when there are several).
 	let startNewAccount = $state(false);
 	function addAccount() {
 		startNewAccount = true;
-		go('access');
+		go('photos');
 	}
-	// Back to Photos after a sheet opened from there closes, with focus on the button that opened it.
-	function returnToPhotos() {
-		history.back();
-		// The button comes back with the page (the connection banner only after its re-check),
-		// so look for it for a moment.
-		let tries = 0;
-		const timer = setInterval(() => {
-			const button =
-				document.getElementById('edit-server-key') ?? document.getElementById('photos-add-account');
-			if (button) button.focus({ preventScroll: true });
-			if (button || ++tries > 25) clearInterval(timer);
-		}, 100);
-	}
-	// Photos' "Edit Account…" (when Immich can't be reached) opens that account's sheet there.
 	let editAccountIndex: number | null = $state(null);
 	function editAccount(index: number) {
+		go('photos');
+		if ((editor.settings.Accounts?.length ?? 0) > 1) photosAccount = index;
 		editAccountIndex = index;
-		go('access');
 	}
+	// Accounts the frame can't read from: the status card says so, and Photos wears a badge.
+	// Each account's library is loaded here (state made inside a derived isn't tracked by it), then
+	// read: a new connection bumps `libraries` so the badge and the card look again.
+	let libraries = $state(0);
+	$effect(() => {
+		for (const account of editor.settings.Accounts ?? []) libraryFor(account);
+		untrack(() => libraries++);
+	});
+	let broken = $derived.by(() => {
+		void libraries;
+		return brokenAccounts(editor.settings.Accounts ?? []);
+	});
 
 	function removeAccount(index: number) {
 		editor.settings.Accounts = (editor.settings.Accounts ?? []).filter((_, i) => i !== index);
@@ -556,49 +604,33 @@
 	function restoreFromFile(settings: ServerSettings): boolean {
 		const saved = editor.saved;
 		editor.load(settings);
-		editor.saved = saved; // keep it unsaved so the bar offers Save / Discard
+		editor.saved = saved; // unsaved for a moment: autosave sends it, and Undo can take it back
+		if (editor.dirty) nextNote = 'Restored the settings from the file';
 		return editor.dirty;
 	}
 
-	// The bar stays a moment after saving to confirm it (longer when there are warnings).
-	let justSaved = $state(false);
-	// Set by Restore, so the bar confirms what came back ("Restored the settings from 2:34 AM").
-	let restoredFrom: string | null = $state(null);
-	// Only a new save time shows "Saved" (clearing the warnings when a save starts must not).
-	$effect(() => {
-		if (!savedAt) return;
-		justSaved = true;
-		const warned = untrack(() => saveWarnings.length > 0);
-		const timer = setTimeout(() => hideSaved(), warned ? 12_000 : 2_500);
-		return () => clearTimeout(timer);
-	});
-	// The confirmation goes after a moment, but not from under keyboard or VoiceOver focus (on
-	// Dismiss after a save): then it waits until focus moves on, so nobody is dropped on the page.
-	function hideSaved(then?: () => void) {
-		const bar = document.querySelector('.if-savebar');
-		if (!bar?.contains(document.activeElement)) {
-			justSaved = false;
-			then?.();
-			return;
-		}
-		const onLeave = (e: Event) => {
-			if (bar.contains((e as FocusEvent).relatedTarget as Node | null)) return;
-			bar.removeEventListener('focusout', onLeave);
-			justSaved = false;
-			then?.();
-		};
-		bar.addEventListener('focusout', onLeave);
+	// The toast: what was just saved, with Undo, for a few seconds (longer for a warning, and not
+	// while the pointer or keyboard focus is on it). A failed save stays until it's retried.
+	let toast: { text: string; tone?: 'warn' | 'error'; undo?: boolean; id: number } | null =
+		$state(null);
+	let toastHeld = $state(false);
+	let toastId = 0;
+	function showToast(t: { text: string; tone?: 'warn' | 'error'; undo?: boolean }) {
+		toast = { ...t, id: ++toastId };
 	}
 	$effect(() => {
-		if (!restoredFrom) return;
-		justSaved = true;
-		const timer = setTimeout(() => hideSaved(() => (restoredFrom = null)), 4_000);
+		if (!toast || toastHeld || toast.tone === 'error') return;
+		const timer = setTimeout(() => (toast = null), toast.tone === 'warn' ? 9_000 : 5_000);
 		return () => clearTimeout(timer);
 	});
+	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
+	$effect(() => {
+		if (editor.dirty) untrack(() => toast?.tone !== 'error' && (toast = null));
+	});
 
-	let barVisible = $derived(editor.dirty || justSaved || !!saveError);
-	// When the bar first appears, the focused control (often a button that just closed a picker)
-	// must not end up under it: scroll it up out of the bar's way.
+	// The bar only appears while a change can't be saved: it says why and offers Revert.
+	let barVisible = $derived.by(() => editor.dirty && barProblems.length > 0);
+	// When the bar first appears, the focused control must not end up under it: scroll it up.
 	$effect(() => {
 		if (!barVisible) return;
 		const timer = setTimeout(() => {
@@ -685,6 +717,16 @@
 	);
 </script>
 
+{#snippet badge(n: number)}
+	<!-- Red count, as System Settings marks Software Update: read out as part of the row. -->
+	<span
+		class="mr-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff3b30] px-1.5 text-[0.75rem] font-semibold text-white tabular-nums"
+		><span class="sr-only">, </span>{n}<span class="sr-only">
+			{n === 1 ? 'account needs attention' : 'accounts need attention'}</span
+		></span
+	>
+{/snippet}
+
 {#snippet tile(p: (typeof pages)[number], size = 26)}
 	<span
 		class="flex shrink-0 items-center justify-center rounded-[7px] text-white shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)]"
@@ -724,7 +766,18 @@
 					bind:engaged={phoneSearchEngaged}
 				/>
 				{#if !phoneSearching}
-					<nav class="bg-group rounded-group mt-5 px-4" aria-label="Sections">
+					<div class="mt-5">
+						<FrameStatus
+							{broken}
+							accounts={editor.settings.Accounts ?? []}
+							{liveScreens}
+							{preview}
+							onfix={editAccount}
+							onaddaccount={addAccount}
+							onaddscreen={() => go('screens')}
+						/>
+					</div>
+					<nav class="bg-group rounded-group mt-6 px-4" aria-label="Sections">
 						{#each pages as p (p.id)}
 							<!-- iOS insets the separator to where the text starts, not under the icon. -->
 							<a
@@ -741,6 +794,9 @@
 									class="border-sep flex min-h-11 flex-1 items-center border-t py-2 group-first:border-t-0"
 								>
 									<span class="flex-1 text-[1.0625rem]">{p.title}</span>
+									{#if p.id === 'photos' && broken.length}
+										{@render badge(broken.length)}
+									{/if}
 									<Glyph name="chevronRight" size={16} class="text-label-3" />
 								</span>
 							</a>
@@ -835,7 +891,10 @@
 									}}
 								>
 									{@render tile(p, 24)}
-									{p.title}
+									<span class="flex-1">{p.title}</span>
+									{#if p.id === 'photos' && broken.length}
+										{@render badge(broken.length)}
+									{/if}
 								</a>
 							{/each}
 						</nav>
@@ -883,7 +942,9 @@
 				? 'hidden md:block'
 				: 'pt-4'}"
 		>
-			<div class="mx-auto max-w-[44rem]">
+			<!-- Slideshow & Look gets a second column on a wide window: the preview stays in view while
+			     its settings scroll, as the Lock Screen and watch-face editors keep the face in view. -->
+			<div class="mx-auto max-w-[44rem] {page === 'look' ? 'xl:max-w-[68rem]' : ''}">
 				{#key page}
 					<div in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
 						{#if drill}
@@ -912,55 +973,76 @@
 
 						<div class="flex flex-col gap-7">
 							{#if page === 'photos'}
-								<PagePhotos
-									settings={editor.settings}
-									version={editor.version}
-									onaddaccount={addAccount}
-									oneditaccount={editAccount}
-									bind:selected={photosAccount}
-								/>
-								{#if photosAccount === null}<UpNext {preview} />{/if}
-							{:else if page === 'look'}
-								<LivePreview general={editor.settings.General ?? {}} {preview} />
-								{#key editor.version}
-									<PageLook
-										general={editor.settings.General ?? (editor.settings.General = {})}
-										bind:captions={lookCaptions}
+								{#if photosAccount === null}
+									<FrameStatus
+										{broken}
+										accounts={editor.settings.Accounts ?? []}
+										{liveScreens}
+										{preview}
+										onfix={editAccount}
+										onaddaccount={addAccount}
+										onaddscreen={() => go('screens')}
 									/>
-								{/key}
-							{:else if page === 'screens'}
-								<PageScreens
-									secret={savedSettings.General?.authenticationSecret}
-									ongotoaccess={() => go('access')}
-									onscreens={countLive}
-								/>
-							{:else}
+								{/if}
 								{#key editor.version}
-									<PageAccess
+									<PagePhotos
 										settings={editor.settings}
 										version={editor.version}
 										onaddaccount={(account) =>
 											(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
+										onremoveaccount={removeAccount}
+										bind:selected={photosAccount}
 										startNew={startNewAccount}
 										onstartednew={() => (startNewAccount = false)}
 										openIndex={editAccountIndex}
 										onopened={() => (editAccountIndex = null)}
-										onreturn={returnToPhotos}
-										onaddedelsewhere={(index) => {
-											go('photos');
-											photosAccount = index;
-										}}
-										onremoveaccount={removeAccount}
-										{passwordFromEnvironment}
 									/>
 								{/key}
+								{#if photosAccount === null}<UpNext {preview} />{/if}
+							{:else if page === 'look'}
+								<div
+									class="flex flex-col gap-7 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start xl:gap-10"
+								>
+									<div class="xl:sticky xl:top-10 xl:col-start-2 xl:row-start-1">
+										<LivePreview general={editor.settings.General ?? {}} {preview} />
+									</div>
+									<div class="flex min-w-0 flex-col gap-7 xl:col-start-1 xl:row-start-1">
+										{#key editor.version}
+											<PageLook
+												general={editor.settings.General ?? (editor.settings.General = {})}
+												bind:captions={lookCaptions}
+											/>
+										{/key}
+									</div>
+								</div>
+							{:else if page === 'screens'}
+								<PageScreens
+									secret={savedSettings.General?.authenticationSecret}
+									ongotoaccess={() => go('security')}
+									onscreens={countLive}
+								/>
+							{:else if page === 'security'}
+								{#key editor.version}
+									<PageSecurity
+										settings={editor.settings}
+										{passwordFromEnvironment}
+										bind:advanced={securityAdvanced}
+									/>
+								{/key}
+							{:else}
 								<RecentActivity
 									refreshKey={savedAt}
 									dirty={editor.dirty}
 									accounts={editor.settings.Accounts ?? []}
 									onrestored={(when) => {
+										undoStack.push({ saved: editor.saved, what: 'Restore' });
 										onreload();
-										restoredFrom = when;
+										showToast({
+											text: `Restored the settings from ${when
+												.replace(/^(Today|Yesterday), /, (_, d) => `${d.toLowerCase()} at `)
+												.replace(/, /, ' at ')}`,
+											undo: true
+										});
 									}}
 								/>
 								<SettingsBackup
@@ -977,31 +1059,25 @@
 	</div>
 	<!-- The save bar floats over the content column, in translucent material. It sits outside
 	     the column so it also shows over the phone's root list, where the column is hidden. -->
+	<!-- Only while a change can't be saved: why (a link to the setting), and Revert. -->
 	{#if barVisible}
 		<div
 			class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
 			transition:fly={{ y: 16, duration: 200 }}
 		>
-			<!-- Desktop: rows fade out under the bar instead of showing at full strength behind it. -->
 			<div class="if-savebar-fade p-4 md:ml-[15rem]">
 				<div
 					class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white/97 px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(30_30_30/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 					role="region"
-					aria-label="Unsaved changes"
+					aria-label="Change not saved"
 					aria-live="polite"
 				>
-					{#if saveError}
-						<p
-							class="min-w-0 flex-1 text-[0.875rem] font-medium text-[#d70015] dark:text-[#ff6961]"
-						>
-							{saveError}
-						</p>
-					{:else if editor.dirty}
+					<div class="min-w-0 flex-1">
+						<p class="text-[0.8125rem] font-semibold">Not saved</p>
 						{#if barProblems[0]?.at}
-							<!-- Why Save is off, as a link to the setting to fix. -->
 							<button
 								type="button"
-								class="min-w-0 flex-1 text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
+								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
 								onclick={() => {
 									const at = barProblems[0].at!;
 									jumpTo({ ...at, pageTitle: at.page });
@@ -1011,78 +1087,84 @@
 									: barProblems[0].text}</button
 							>
 						{:else}
-							<p class="text-label-2 min-w-0 flex-1 text-[0.8125rem] [overflow-wrap:anywhere]">
-								{barProblems.length > 0
-									? barProblems[0].text
-									: (unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'unsaved change'))}
+							<p
+								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+							>
+								{barProblems[0]?.text}
 							</p>
 						{/if}
-					{:else}
-						<div class="flex min-w-0 flex-1 flex-col">
-							<span class="flex items-center gap-1.5 text-[0.875rem] font-medium">
-								<span class={saveWarnings.length ? 'text-[#ff9f0a]' : 'text-[#30d158]'}>
-									<Glyph
-										name={saveWarnings.length ? 'triangleAlert' : 'circleCheck'}
-										size={17}
-										stroke={2}
-									/>
-								</span>
-								{restoredFrom
-									? `Restored the settings from ${restoredFrom.replace(/^(Today|Yesterday), /, (_, d) => `${d.toLowerCase()} at `).replace(/, /, ' at ')}`
-									: saveWarnings.length
-										? 'Saved, with a warning'
-										: 'Saved'}
-							</span>
-							<!-- Two lines at most, so it never covers the page; the whole text is in the tooltip
-							     and read out in full. -->
-							<p
-								class="text-label-2 line-clamp-2 text-[0.8125rem]"
-								title={saveWarnings.length ? saveWarnings.join(' ') : undefined}
-							>
-								{saveWarnings.length
-									? saveWarnings.join(' ')
-									: 'Screens in a browser update within a minute.'}
-							</p>
-						</div>
-					{/if}
-					{#if editor.dirty}
-						<div class="flex gap-2">
-							<Btn
-								variant="outline"
-								color="secondary"
-								size="small"
-								disabled={saving}
-								class="if-hit"
-								onclick={discard}
-							>
-								Discard
-							</Btn>
-							<Btn
-								size="small"
-								loading={saving}
-								disabled={!canSave}
-								class="if-hit"
-								onclick={saveNow}
-								title="Save (⌘S)"
-							>
-								Save
-							</Btn>
-						</div>
-					{:else}
-						<Btn
-							variant="ghost"
-							color="secondary"
-							size="small"
-							class="if-hit"
-							onclick={() => {
-								justSaved = false;
-								saveError = '';
-							}}>Dismiss</Btn
-						>
-					{/if}
+					</div>
+					<Btn
+						variant="outline"
+						color="secondary"
+						size="small"
+						disabled={saving}
+						class="if-hit"
+						onclick={revert}
+					>
+						Revert
+					</Btn>
 				</div>
 			</div>
 		</div>
+	{/if}
+
+	<!-- What was just saved, with Undo: a small pill at the bottom, over the content column. -->
+	{#if toast && !barVisible}
+		{#key toast.id}
+			<div
+				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
+				transition:fly={{ y: 12, duration: 200 }}
+			>
+				<div
+					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 rounded-full if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {toast.tone ===
+					'warn'
+						? 'rounded-2xl'
+						: ''}"
+					role={toast.tone === 'error' ? 'alert' : 'status'}
+					aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
+					onpointerenter={() => (toastHeld = true)}
+					onpointerleave={() => (toastHeld = false)}
+					onfocusin={() => (toastHeld = true)}
+					onfocusout={() => (toastHeld = false)}
+				>
+					<span
+						class="shrink-0 {toast.tone === 'error'
+							? 'text-[#ff3b30]'
+							: toast.tone === 'warn'
+								? 'text-[#ff9f0a]'
+								: 'text-[#30d158]'}"
+					>
+						<Glyph name={toast.tone ? 'triangleAlert' : 'circleCheck'} size={17} stroke={2} />
+					</span>
+					<p class="line-clamp-3 min-w-0 py-1 text-[0.875rem]" title={toast.text}>
+						{toast.text}
+					</p>
+					{#if toast.tone === 'error'}
+						<button
+							type="button"
+							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+							onclick={() => {
+								toast = null;
+								autosave(true);
+							}}>Try Again</button
+						>
+					{:else if toast.undo && undoStack.length}
+						<button
+							type="button"
+							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+							title="Undo (⌘Z)"
+							onclick={() => {
+								toast = null;
+								undo();
+							}}>Undo</button
+						>
+					{:else}
+						<span class="w-2"></span>
+					{/if}
+				</div>
+			</div>
+		{/key}
 	{/if}
 </div>
 
