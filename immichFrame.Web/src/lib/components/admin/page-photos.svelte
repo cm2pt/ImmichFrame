@@ -311,10 +311,9 @@
 					<span class="block truncate text-[0.9375rem] md:text-[0.875rem]"
 						>{accountLabel(account, i, libraries[i])}</span
 					>
-					<span
-						class="text-label-2 flex items-center gap-1.5 truncate text-[0.8125rem] md:text-[0.75rem]"
+					<span class="text-label-2 flex items-center gap-1.5 text-[0.8125rem] md:text-[0.75rem]"
 						>{#if unreachable(i)}<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"
-							></span>{/if}{summary(account, i)}</span
+							></span>{/if}<span class="min-w-0 truncate">{summary(account, i)}</span></span
 					>
 				</span>
 				{#if matching[i] != null}

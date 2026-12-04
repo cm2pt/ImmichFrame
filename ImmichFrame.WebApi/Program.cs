@@ -147,7 +147,12 @@ builder.Services.AddAuthentication("ImmichFrameScheme")
     .AddScheme<AuthenticationSchemeOptions, ImmichFrameAuthenticationHandler>("ImmichFrameScheme", options => { })
     .AddScheme<AuthenticationSchemeOptions, ImmichFrameAdminAuthenticationHandler>(ImmichFrameAdminAuthenticationHandler.SchemeName, options => { });
 
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(ProxyForwarding.Configure);
+
 var app = builder.Build();
+
+// Behind a reverse proxy: the screen's own address, not the proxy's (Screens list).
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

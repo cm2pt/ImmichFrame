@@ -7,6 +7,7 @@
 	import * as adminApi from '$lib/services/admin';
 	import { savedAt } from './admin-format';
 	import { humanizeChange } from './admin-history';
+	import { groupByDay } from './history-days';
 	import { accountLabel, peekLibrary } from './admin-library.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
@@ -263,7 +264,6 @@
 		return out;
 	}
 
-	// Rows grouped by the day of their newest save, as Time Machine and Notes group them.
 	const dayLabel = (iso: string) => {
 		const d = new Date(iso);
 		const today = new Date();
@@ -281,13 +281,7 @@
 		new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 	let days = $derived.by(() => {
 		const list = (showAll ? rows : rows.slice(0, 6)).map((row, index) => ({ row, index }));
-		const out: { label: string; items: typeof list }[] = [];
-		for (const item of list) {
-			const label = dayLabel(item.row.latestUtc ?? item.row.savedAtUtc);
-			if (out.at(-1)?.label === label) out.at(-1)!.items.push(item);
-			else out.push({ label, items: [item] });
-		}
-		return out;
+		return groupByDay(list, dayLabel);
 	});
 </script>
 
@@ -320,7 +314,9 @@
 			>
 				{#each day.items as { row, index } (row.version)}
 					{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
-					{@const shownAt = row.latestUtc ?? row.savedAtUtc}
+					{@const setBack = row.latestUtc
+						? inSentence(savedAt(new Date(row.latestUtc).getTime()))
+						: null}
 					{@const open = confirming === row.version}
 					<div
 						class="border-sep border-t outline-none first:border-t-0"
@@ -343,6 +339,13 @@
 								<span class="block text-[0.9375rem] leading-snug md:text-[0.875rem]"
 									>{row.lines[0]}</span
 								>
+								{#if setBack}
+									<!-- Later saves changed something and set it back: said once, quietly,
+									     so the row keeps the date of its own change. -->
+									<span class="text-label-2 block text-[0.8125rem]"
+										>Changed and set back {setBack}</span
+									>
+								{/if}
 								{#if row.lines.length > 1}
 									<!-- The other changes by name (two at most), so nothing is hidden behind a count. -->
 									<span class="text-label-2 block text-[0.8125rem]"
@@ -355,7 +358,8 @@
 							<span
 								class="text-label-2 flex shrink-0 items-center gap-1 text-[0.8125rem] tabular-nums"
 							>
-								{index === 0 ? 'Now' : timeOf(shownAt)}
+								{#if index === 0}<span class="text-label-3">Current ·</span>{/if}
+								{timeOf(row.savedAtUtc)}
 								{#if index !== 0}<Glyph
 										name="chevronRight"
 										size={14}
