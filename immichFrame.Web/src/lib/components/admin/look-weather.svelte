@@ -295,7 +295,7 @@
 {#if confirmTurnOff}
 	<AlertDialog
 		title="Turn off weather?"
-		message="The frame stops showing the weather, and the API key is removed. To turn weather back on, you’ll need to enter the key again."
+		message="Screens will stop showing the weather. To turn it back on, you’ll need to enter the API key again."
 		returnFocusTo={afterTurnOffAlert}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmTurnOff = false) },

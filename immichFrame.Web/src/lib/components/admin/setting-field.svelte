@@ -206,7 +206,7 @@
 					onchange={selectFormat}
 				/>
 				{#if customFormat}<div use:belowRow class="if-pattern pt-1 pb-0.5 text-left">
-						{@render custom('w-full')}
+						{@render custom('w-full pl-4 md:pl-6')}
 					</div>{/if}
 			</div>
 		{/if}
@@ -229,23 +229,27 @@
 </Field>
 
 {#snippet custom(cls: string)}
-	<!-- Indented like a nested row, with its name at a row title's size and the help at a row
-	     note's size: it belongs to the pop-up above it. -->
-	<div class="{cls} pl-4 md:pl-6">
+	<!-- Its name at a row title's size and the help at a row note's size. In a row it's indented
+	     like a nested row (it belongs to the pop-up above it); under a labelled field it isn't. -->
+	<div class={cls}>
 		<!-- Named for its row ("Time format: custom pattern"): three of these can be open at once. -->
 		<span id="{uid}-pattern-name" class="sr-only"
 			>{name || field.label || 'Format'}: custom pattern</span
 		>
 		<div class="flex flex-col gap-1.5">
 			<span aria-hidden="true" class="text-[0.9375rem] md:text-[0.875rem]">Custom pattern</span>
-			<Input
-				placeholder={presets[0] ?? ''}
-				value={customDraft}
-				aria-labelledby="{uid}-pattern-name"
-				aria-invalid={formatPreview === null}
-				aria-describedby="{uid}-format-help"
-				oninput={(e) => updateCustom(e.currentTarget.value)}
-			/>
+			<!-- A Field without a label, for its invalid state: the red ring on a pattern that can't
+			     be read. -->
+			<Field invalid={formatPreview === null}>
+				<Input
+					placeholder={presets[0] ?? ''}
+					value={customDraft}
+					aria-labelledby="{uid}-pattern-name"
+					aria-invalid={formatPreview === null}
+					aria-describedby="{uid}-format-help"
+					oninput={(e) => updateCustom(e.currentTarget.value)}
+				/>
+			</Field>
 			<!-- Plain text, not HelperText: HelperText renders in a Field's slot, outside this live region. -->
 			<div id="{uid}-format-help" aria-live="polite">
 				{#if formatPreview === null}
