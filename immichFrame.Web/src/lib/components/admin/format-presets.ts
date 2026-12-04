@@ -54,15 +54,15 @@ export function formatExample(
 export function formatHint(pattern: string): string {
 	const literal = pattern.replace(/'[^']*'/g, '');
 	if (/[Hh]/.test(literal)) {
-		if (/H/.test(literal)) return '24-hour';
+		if (/H/.test(literal)) return '24-Hour';
 		// The example already shows whether there's an AM/PM ("2:30 PM" or "02:30").
-		return '12-hour';
+		return '12-Hour';
 	}
 	if (/M{3,}/.test(literal)) return '';
 	const day = literal.search(/d/);
 	const month = literal.search(/M/);
 	const year = literal.search(/y/);
 	if (day < 0 || month < 0) return '';
-	if (year >= 0 && year < month && year < day) return 'Year first';
-	return day < month ? 'Day first' : 'Month first';
+	if (year >= 0 && year < month && year < day) return 'Year First';
+	return day < month ? 'Day First' : 'Month First';
 }

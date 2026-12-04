@@ -461,14 +461,14 @@
 				options={[
 					{ value: '0', label: 'Any' },
 					// In words, which VoiceOver reads well; stars on the phone's narrow button.
-					{ value: '1', label: '1 star and up', short: '★ and up' },
-					{ value: '2', label: '2 stars and up', short: '★★ and up' },
-					{ value: '3', label: '3 stars and up', short: '★★★ and up' },
-					{ value: '4', label: '4 stars and up', short: '★★★★ and up' },
-					{ value: '5', label: '5 stars', short: '★★★★★' },
+					{ value: '1', label: '1 Star and Up', short: '★ and Up' },
+					{ value: '2', label: '2 Stars and Up', short: '★★ and Up' },
+					{ value: '3', label: '3 Stars and Up', short: '★★★ and Up' },
+					{ value: '4', label: '4 Stars and Up', short: '★★★★ and Up' },
+					{ value: '5', label: '5 Stars', short: '★★★★★' },
 					// A saved value that isn't one of these (2.5 from a file) shows as itself.
 					...(account.rating != null && ![0, 1, 2, 3, 4, 5].includes(account.rating)
-						? [{ value: String(account.rating), label: `${account.rating} stars` }]
+						? [{ value: String(account.rating), label: `${account.rating} Stars` }]
 						: [])
 				]}
 				value={String(account.rating ?? 0)}

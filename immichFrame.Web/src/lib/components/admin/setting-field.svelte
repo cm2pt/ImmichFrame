@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { generalDefaults } from './admin-defaults';
 	import PopupSelect from './popup-select.svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { AnyFieldDef } from './admin-fields';
 	import {
 		CUSTOM_FORMAT,
@@ -94,7 +94,7 @@
 			const example = formatExample(pattern, target.language, field.localized === true) ?? pattern;
 			const hint = formatHint(pattern);
 			// The phone's button keeps a short hint for times, where "02:30" alone is ambiguous.
-			const shortHint = hint === '24-hour' ? ' · 24h' : hint === '12-hour' ? ' · 12h' : '';
+			const shortHint = hint === '24-Hour' ? ' · 24h' : hint === '12-Hour' ? ' · 12h' : '';
 			return {
 				value: pattern,
 				label: hint ? `${example} · ${hint}` : example,
@@ -128,10 +128,13 @@
 		}
 	});
 
-	function selectFormat(value: string) {
+	async function selectFormat(value: string) {
 		customFormat = value === CUSTOM_FORMAT;
 		if (customFormat) {
 			customDraft = textValue;
+			// Custom… is chosen to type a pattern: the field opens with the cursor in it.
+			await tick();
+			document.querySelector<HTMLInputElement>(`[aria-labelledby="${uid}-pattern-name"]`)?.focus();
 		} else {
 			target[field.key] = value;
 		}

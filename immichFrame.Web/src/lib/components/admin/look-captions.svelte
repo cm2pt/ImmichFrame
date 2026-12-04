@@ -22,8 +22,8 @@
 	const target = $derived(general as Record<string, unknown>);
 
 	const placeFormats = [
-		{ value: 'City,State,Country', label: 'City, region, country' },
-		{ value: 'City,Country', label: 'City, country' },
+		{ value: 'City,State,Country', label: 'City, Region, Country' },
+		{ value: 'City,Country', label: 'City, Country' },
 		{ value: 'City', label: 'City' },
 		{ value: 'Country', label: 'Country' }
 	];
@@ -97,30 +97,34 @@
 	disabled = false
 )}
 	{@const custom = !colors.some((c) => c.value === current.toLowerCase())}
-	<div
-		class="flex items-center gap-3.5 md:gap-2"
-		role="radiogroup"
-		aria-label={label}
-		use:radioGroup
-	>
-		{#each colors as color (color.value)}
-			{@const selected = current.toLowerCase() === color.value}
-			<button
-				type="button"
-				role="radio"
-				aria-checked={selected}
-				aria-label={color.name}
-				title={color.name}
-				{disabled}
-				class="if-hit h-[30px] w-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {selected
-					? 'outline-2 outline-offset-2 outline-primary'
-					: ''}"
-				style="background:{color.value}"
-				onclick={() => set(color.value)}
-			></button>
-		{/each}
+	<!-- The named swatches are a radio group; the custom colour is a colour well beside it (a
+	     colour input can't be a radio). -->
+	<div class="flex items-center gap-3.5 md:gap-2">
+		<div
+			class="flex items-center gap-3.5 md:gap-2"
+			role="radiogroup"
+			aria-label={label}
+			use:radioGroup
+		>
+			{#each colors as color (color.value)}
+				{@const selected = current.toLowerCase() === color.value}
+				<button
+					type="button"
+					role="radio"
+					aria-checked={selected}
+					aria-label={color.name}
+					title={color.name}
+					{disabled}
+					class="if-hit h-[30px] w-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {selected
+						? 'outline-2 outline-offset-2 outline-primary'
+						: ''}"
+					style="background:{color.value}"
+					onclick={() => set(color.value)}
+				></button>
+			{/each}
+		</div>
 		<label
-			class="if-hit relative h-[30px] w-[30px] cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {custom
+			class="if-hit relative h-[30px] w-[30px] cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {custom
 				? 'outline-2 outline-offset-2 outline-primary'
 				: ''} {disabled ? 'pointer-events-none opacity-40' : ''}"
 			style="background:{custom
@@ -130,8 +134,6 @@
 		>
 			<input
 				type="color"
-				role="radio"
-				aria-checked={custom}
 				aria-label="Custom {label.toLowerCase()}"
 				class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
 				value={hexOf(current)}
@@ -205,13 +207,10 @@
 								...placeFormats,
 								{
 									value: get('imageLocationFormat') ?? '',
-									// "Country,City" as words, like the presets: "Country, city".
+									// "Country,City" as words, like the presets: "Country, City".
 									label: (get('imageLocationFormat') ?? '')
 										.split(',')
-										.map((part, i) => {
-											const word = part.trim() === 'State' ? 'region' : part.trim();
-											return i === 0 ? word : word.toLowerCase();
-										})
+										.map((part) => (part.trim() === 'State' ? 'Region' : part.trim()))
 										.join(', ')
 								}
 							]}
