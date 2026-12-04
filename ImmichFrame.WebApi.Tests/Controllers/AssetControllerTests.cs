@@ -165,7 +165,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         // Builds a valid AssetResponseDto from the generated client types. Only the
         // fields required by the schema are set; pass type/duration to reuse this for
         // video assets. Changes to the OpenAPI schema surface here as compile errors.
-        private static AssetResponseDto BuildAssetResponse(
+        internal static AssetResponseDto BuildAssetResponse(
             Guid id,
             AssetTypeEnum type = AssetTypeEnum.IMAGE,
             int? duration = null)

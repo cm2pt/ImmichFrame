@@ -46,15 +46,14 @@ namespace ImmichFrame.WebApi.Helpers
 
         /// <summary>
         /// An account's settings that can't be used as they are (no key, an unreadable key file),
-        /// in the admin page's words rather than the config validator's.
+        /// in the admin page's words rather than the config validator's. A key file problem is
+        /// always <see cref="KeyFile.Problem"/>: never whether the file exists, nor .NET's text.
         /// </summary>
-        public static string DescribeSettings(Exception ex, string? keyFile) => ex switch
+        public static string DescribeSettings(Exception ex) => ex switch
         {
-            FileNotFoundException or DirectoryNotFoundException =>
-                $"There’s no key file at {keyFile} on the ImmichFrame server.",
-            UnauthorizedAccessException => $"The ImmichFrame server isn’t allowed to read {keyFile}.",
+            KeyFileException => KeyFile.Problem,
             _ when ex.Message.StartsWith("Either ApiKey or ApiKeyFile", StringComparison.Ordinal) =>
-                "Enter an API key, or turn on Use Key File and give its path.",
+                "Enter an API key, or choose Use a key file instead and give its path.",
             _ when ex.Message.StartsWith("Cannot specify both", StringComparison.Ordinal) =>
                 "Use an API key or a key file, not both.",
             _ => ex.Message

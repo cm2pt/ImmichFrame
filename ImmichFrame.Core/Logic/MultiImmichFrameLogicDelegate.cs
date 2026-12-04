@@ -58,10 +58,11 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
     public Task<AssetResponse> GetAsset(Guid assetId, AssetTypeEnum? assetType = null, string? rangeHeader = null)
         => _accountSelectionStrategy.ForAsset(assetId, logic => logic.GetAsset(assetId, assetType, rangeHeader));
 
+    /// <summary>The photos of the accounts that can be read; an account that fails is left out (and logged).</summary>
     public async Task<long> GetTotalAssets()
     {
-        var allInts = await Task.WhenAll(_accountToDelegate.Values.Select(account => account.GetTotalAssets()));
-        return allInts.Sum();
+        var totals = await _accountToDelegate.Values.FromEachSkippingFailures(account => account.GetTotalAssets(), _logger);
+        return totals.Sum(t => t.Result);
     }
 
     public Task SendWebhookNotification(IWebhookNotification notification) =>

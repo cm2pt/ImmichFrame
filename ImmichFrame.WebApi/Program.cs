@@ -137,6 +137,7 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddAuthorization(options => { options.AddPolicy("AllowAnonymous", policy => policy.RequireAssertion(context => true)); });
 
 builder.Services.AddSingleton<AdminAuthService>();
+builder.Services.AddSingleton(new AdminSignInThrottle(TimeProvider.System));
 // In file mode no database factory is registered: screens are then kept in memory only.
 builder.Services.AddSingleton(sp => new ScreenRegistry(
     sp.GetService<IDbContextFactory<SettingsDbContext>>(),

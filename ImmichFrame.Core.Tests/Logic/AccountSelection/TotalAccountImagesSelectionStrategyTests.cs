@@ -176,5 +176,131 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             a.Verify(x => x.GetAssets(It.IsAny<int>()), Times.Never);
             a.Verify(x => x.GetAssets(), Times.Never);
         }
+
+        // One account that can't be read: a refused key (401) or a server that doesn't answer.
+        private static Mock<IAccountImmichFrameLogic> CreateBrokenAccount(bool keepsOrder = false)
+        {
+            var broken = new ApiException("Unauthorized", 401, "", new Dictionary<string, IEnumerable<string>>(), null);
+            var mock = new Mock<IAccountImmichFrameLogic>();
+            mock.SetupGet(a => a.KeepsOrder).Returns(keepsOrder);
+            mock.Setup(a => a.GetTotalAssets()).ThrowsAsync(broken);
+            mock.Setup(a => a.GetAssets()).ThrowsAsync(broken);
+            mock.Setup(a => a.GetAssets(It.IsAny<int>())).ThrowsAsync(broken);
+            mock.Setup(a => a.PeekAssets(It.IsAny<int>())).ThrowsAsync(broken);
+            mock.Setup(a => a.GetNextAsset()).ThrowsAsync(broken);
+            return mock;
+        }
+
+        // REGRESSION: one account with a wrong key (or an unreachable server) failed every request:
+        // the frame and the admin page's Up next showed nothing although the other accounts were fine.
+        [Test]
+        public async Task GetAssets_ABrokenAccount_IsSkipped_AndTheOthersStillShow()
+        {
+            var assets = Enumerable.Range(0, 5).Select(_ => CreateAsset()).ToList();
+            var good = CreateAccount(5, assets);
+            var broken = CreateBrokenAccount();
+            var strategy = CreateStrategy(broken.Object, good.Object);
+
+            var result = (await strategy.GetAssets()).ToList();
+            var peeked = (await strategy.PeekAssets()).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Select(t => t.Item2), Is.EquivalentTo(assets));
+                Assert.That(result.Select(t => t.Item1), Is.All.SameAs(good.Object));
+                Assert.That(peeked, Has.Count.EqualTo(5));
+            });
+        }
+
+        [Test]
+        public async Task GetAssets_AnAccountThatFailsFetching_IsSkipped()
+        {
+            var assets = Enumerable.Range(0, 3).Select(_ => CreateAsset()).ToList();
+            var good = CreateAccount(10, assets);
+            var flaky = CreateAccount(10, []);
+            flaky.Setup(a => a.GetAssets()).ThrowsAsync(new HttpRequestException("connection refused"));
+            var strategy = CreateStrategy(flaky.Object, good.Object);
+
+            var result = (await strategy.GetAssets()).ToList();
+
+            Assert.That(result.Select(t => t.Item2), Is.EquivalentTo(assets));
+        }
+
+        [Test]
+        public async Task GetAssets_OrderedAccounts_ABrokenAccount_IsSkipped()
+        {
+            var assets = Enumerable.Range(0, 25).Select(_ => CreateAsset()).ToList();
+            var good = new Mock<IAccountImmichFrameLogic>();
+            good.Setup(x => x.GetTotalAssets()).ReturnsAsync(100);
+            good.SetupGet(x => x.KeepsOrder).Returns(true);
+            good.Setup(x => x.GetAssets(It.IsAny<int>())).ReturnsAsync((int n) => assets.Take(n));
+            good.Setup(x => x.PeekAssets(It.IsAny<int>())).ReturnsAsync((int n) => assets.Take(n));
+            var strategy = CreateStrategy(CreateBrokenAccount(keepsOrder: true).Object, good.Object);
+
+            var peeked = (await strategy.PeekAssets()).Select(t => t.Item2).ToList();
+            var dealt = (await strategy.GetAssets()).Select(t => t.Item2).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(peeked, Is.EqualTo(assets), "the readable account deals the whole batch");
+                Assert.That(dealt, Is.EqualTo(assets));
+            });
+        }
+
+        [Test]
+        public async Task GetNextAsset_ABrokenAccount_IsSkipped()
+        {
+            var asset = CreateAsset();
+            var good = CreateAccount(1, new[] { asset });
+            good.Setup(a => a.GetNextAsset()).ReturnsAsync(asset);
+            var strategy = CreateStrategy(CreateBrokenAccount().Object, good.Object);
+
+            var result = await strategy.GetNextAsset();
+
+            Assert.That(result!.Value.Item2, Is.SameAs(asset));
+        }
+
+        [Test]
+        public async Task GetNextAsset_AnAccountThatFailsFetching_GivesWayToAnother()
+        {
+            var asset = CreateAsset();
+            var good = CreateAccount(1, new[] { asset });
+            good.Setup(a => a.GetNextAsset()).ReturnsAsync(asset);
+            var flaky = CreateAccount(1_000_000, []);
+            flaky.Setup(a => a.GetNextAsset()).ThrowsAsync(new TaskCanceledException("timed out"));
+            var strategy = CreateStrategy(flaky.Object, good.Object);
+
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That((await strategy.GetNextAsset())!.Value.Item2, Is.SameAs(asset));
+            }
+        }
+
+        [Test]
+        public async Task GetNextAsset_NoAccountHasAssets_IsNull()
+        {
+            var strategy = CreateStrategy(CreateAccount(0, []).Object, CreateAccount(0, []).Object);
+            Assert.That(await strategy.GetNextAsset(), Is.Null);
+        }
+
+        [Test]
+        public void EveryAccountBroken_IsAnError()
+        {
+            var strategy = CreateStrategy(CreateBrokenAccount().Object, CreateBrokenAccount().Object);
+
+            Assert.Multiple(() =>
+            {
+                Assert.ThrowsAsync<ApiException>(() => strategy.GetAssets());
+                Assert.ThrowsAsync<ApiException>(() => strategy.PeekAssets());
+                Assert.ThrowsAsync<ApiException>(() => strategy.GetNextAsset());
+            });
+        }
+
+        [Test]
+        public void EveryAccountBroken_Ordered_IsAnError()
+        {
+            var strategy = CreateStrategy(CreateBrokenAccount(keepsOrder: true).Object);
+            Assert.ThrowsAsync<ApiException>(() => strategy.PeekAssets());
+        }
 }
 }

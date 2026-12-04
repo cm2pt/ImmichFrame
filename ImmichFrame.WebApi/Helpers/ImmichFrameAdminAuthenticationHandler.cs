@@ -12,15 +12,18 @@ public class ImmichFrameAdminAuthenticationHandler : AuthenticationHandler<Authe
     public const string SchemeName = "ImmichFrameAdminScheme";
 
     private readonly AdminAuthService _adminAuthService;
+    private readonly AdminSignInThrottle _throttle;
 
     public ImmichFrameAdminAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        AdminAuthService adminAuthService)
+        AdminAuthService adminAuthService,
+        AdminSignInThrottle throttle)
         : base(options, logger, encoder)
     {
         _adminAuthService = adminAuthService;
+        _throttle = throttle;
     }
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -52,12 +55,22 @@ public class ImmichFrameAdminAuthenticationHandler : AuthenticationHandler<Authe
             return Task.FromResult(AuthenticateResult.Fail("Missing Authorization Header"));
         }
 
+        // Too many wrong passwords from this address: refused without looking at this one, so
+        // guessing goes no faster than the waits allow.
+        var address = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (_throttle.RetryAfter(address) is { } wait)
+        {
+            return Task.FromResult(AuthenticateResult.Fail(new AdminSignInThrottledException(wait)));
+        }
+
         var token = authHeader.Substring("Bearer ".Length).Trim();
         if (!_adminAuthService.ValidatePassword(token))
         {
+            _throttle.Failed(address);
             return Task.FromResult(AuthenticateResult.Fail("The admin password was not correct!"));
         }
 
+        _throttle.Succeeded(address);
         return Task.FromResult(AuthenticateResult.Success(CreateTicket("admin")));
     }
 

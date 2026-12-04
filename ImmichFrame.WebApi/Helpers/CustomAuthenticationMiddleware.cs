@@ -18,6 +18,15 @@ public class CustomAuthenticationMiddleware
 
         if (!result.Succeeded)
         {
+            if (result.Failure is AdminSignInThrottledException throttled)
+            {
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                context.Response.Headers.RetryAfter =
+                    Math.Max(1, (int)Math.Ceiling(throttled.RetryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                await context.Response.WriteAsync(throttled.Message);
+                return;
+            }
+
             // File mode fails admin authentication on purpose. That is not a missing
             // password (401): the admin API is turned off (403), even with a bearer token.
             var fileManaged = GetScheme(context) == ImmichFrameAdminAuthenticationHandler.SchemeName
