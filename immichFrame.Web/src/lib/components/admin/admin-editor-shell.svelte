@@ -3,15 +3,17 @@
 	import { resolve } from '$app/paths';
 	import { fade, fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import type { ScreenDto, ServerSettings } from '$lib/immichFrameApi';
+	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import Btn from './btn.svelte';
+	import { poll, type Poller, type PollResult } from './admin-poll';
 	import Glyph from './glyph.svelte';
 	import { hashOf, pages, parsePlace, type PageId, type Place } from './admin-place';
 	import { invalidFormats } from './format-presets';
 	import type { AdminEditor } from './admin-editor.svelte';
 	import { accountLabel, libraryFor, loadLibraries, peekLibrary } from './admin-library.svelte';
 	import { modalInPage, typingInPage, type SaveEngine } from './admin-save.svelte';
+	import { aboutKeyFile } from './account-messages';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
@@ -53,27 +55,33 @@
 	let alert: { title: string; message?: string; buttons: AlertButton[] } | null = $state(null);
 	async function lock() {
 		if (editor.dirty && barVisible) {
-			alert = {
-				title: 'Your last change can’t be saved',
-				message: `${barText} If you lock now, it will be lost.`,
-				buttons: [
-					{
-						label: 'Lock Anyway',
-						role: 'destructive',
-						onclick: () => {
-							alert = null;
-							engine.reset();
-							editor.discard();
-							onlogout();
-						}
-					},
-					{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (alert = null) }
-				]
-			};
+			askLockAnyway();
 			return;
 		}
 		// Waits for a save in flight, then saves what's left: Lock never leaves a change behind.
-		if (await engine.flush()) onlogout();
+		if (await engine.flush()) signOut();
+		// It didn't go through (refused, or the server didn't answer): the same question. (The
+		// conflict asks its own; a signed-out page is already on its way to the sign-in.)
+		else if (editor.dirty && barVisible && engine.conflict !== 'asking') askLockAnyway();
+	}
+	function askLockAnyway() {
+		alert = {
+			title: 'Your last change can’t be saved',
+			message: `${barText} If you lock now, it will be lost.`,
+			buttons: [
+				{
+					label: 'Lock Anyway',
+					role: 'destructive',
+					onclick: () => {
+						alert = null;
+						engine.reset();
+						editor.discard();
+						signOut();
+					}
+				},
+				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (alert = null) }
+			]
+		};
 	}
 	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
 	// the bar goes, so focus lands on the page title rather than on nothing.
@@ -387,20 +395,28 @@
 	const preview = new AdminPreview();
 	let liveScreens: number | null = $state(null);
 	// The screens couldn't be asked (the request failed): the status card says what it knows
-	// without them instead of "Checking…" for ever, and they're asked again every 30 seconds.
+	// without them instead of "Checking…" for ever, and they're asked again every 30 seconds,
+	// while this page is open and signed in (stopped on Lock, on leaving, and on a 401).
 	let screensUnknown = $state(false);
-	function loadScreens() {
-		adminApi
-			.getScreens()
-			.then((res) => {
-				if (res.status !== 200) throw new Error(String(res.status));
-				screensUnknown = false;
-				countLive(res.data);
-			})
-			.catch(() => {
-				screensUnknown = true;
-				setTimeout(loadScreens, 30_000);
-			});
+	let screensPoll: Poller | null = null;
+	async function askScreens(): Promise<PollResult> {
+		try {
+			const res = await adminApi.getScreens();
+			if (res.status === 401) return 'stop';
+			// Typed 200 or 401, but a proxy or a restart can answer anything.
+			if ((res.status as number) !== 200) throw new Error(String(res.status));
+			screensUnknown = false;
+			countLive(res.data);
+			return 'done';
+		} catch {
+			screensUnknown = true;
+			return 'retry';
+		}
+	}
+	/** Signing out (Lock): nothing of this page keeps asking the server afterwards. */
+	function signOut() {
+		screensPoll?.stop();
+		onlogout();
 	}
 	let frameVersion = $state('');
 	let passwordFromEnvironment = $state(false);
@@ -458,8 +474,9 @@
 				passwordFromEnvironment = !!res.data.passwordFromEnvironment;
 			})
 			.catch(() => {});
-		loadScreens();
+		screensPoll = poll(askScreens, 30_000);
 		return () => {
+			screensPoll?.stop();
 			window.removeEventListener('popstate', onHash);
 			window.removeEventListener('beforeunload', onBeforeUnload);
 			window.removeEventListener('keydown', onKey);
@@ -535,6 +552,9 @@
 	}
 	const local = (text: string) => ownWords(text) ?? text;
 	// A refused save about the open account's key file: said at that field (account-detail).
+	let savedAccounts = $derived(
+		((JSON.parse(editor.saved) as ServerSettings).Accounts ?? []) as ServerAccountSettings[]
+	);
 	let accountSaveError = $derived(engine.error ? ownWords(engine.error) : null);
 	let toast = $derived.by(() => {
 		const t = engine.toast;
@@ -544,9 +564,15 @@
 			// The account's page shows its connection (checked as the address or key is committed),
 			// and a key file the server refused, at the fields themselves.
 			const account = editor.settings.Accounts?.[openAccount];
+			// Its key row says how a new key went (Checking…, then Saved or Not Accepted): a toast
+			// saying "API key replaced" there could contradict it, and has no Undo to offer.
+			const keyWords = /^(API key replaced|Key file saved|Server address and API key changed)$/;
 			if (t.tone === 'warn')
-				return t.plain ? { ...t, tone: undefined, text: local(t.plain) } : null;
-			if (t.tone === 'error' && account?.apiKeyFile && /key file|read/i.test(own)) return null;
+				return t.plain && !keyWords.test(local(t.plain))
+					? { ...t, tone: undefined, text: local(t.plain) }
+					: null;
+			if (!t.tone && keyWords.test(own)) return null;
+			if (t.tone === 'error' && aboutKeyFile(own, account?.apiKeyFile)) return null;
 		}
 		return own === null ? t : { ...t, text: own };
 	});
@@ -565,16 +591,22 @@
 	// text is often not read), emptied first so the same words twice are read twice.
 	let spoken = $state('');
 	let spokenAlert = $state('');
+	// Keyed on what is said, not on the toast object: the derived toast is a new object whenever
+	// anything it reads changes (another account's name, the page opened), which would read the
+	// same words again.
+	let toastSaid = $derived(toast ? `${toast.id}\n${toast.tone ?? ''}\n${toast.text}` : '');
 	$effect(() => {
-		const t = toast;
-		if (!t) return;
+		const said = toastSaid;
+		if (!said) return;
+		const [, tone, ...words] = said.split('\n');
+		const text = words.join('\n');
 		untrack(() => {
 			spoken = '';
 			spokenAlert = '';
 		});
 		const frame = requestAnimationFrame(() => {
-			if (t.tone === 'error') spokenAlert = t.text;
-			else spoken = t.text;
+			if (tone === 'error') spokenAlert = text;
+			else spoken = text;
 		});
 		return () => cancelAnimationFrame(frame);
 	});
@@ -636,9 +668,16 @@
 		})
 	]);
 	let paused = $derived(engine.conflict === 'paused');
-	let barVisible = $derived(editor.dirty && (barProblems.length > 0 || paused));
+	// A save that failed or was refused: said in the bar on every page (the open account's own
+	// page included, where the field says it too), with Revert, and Try Again when it may work.
+	let saveFailed = $derived(!paused && barProblems.length === 0 && !!engine.error);
+	let barVisible = $derived(editor.dirty && (barProblems.length > 0 || paused || saveFailed));
 	let barText = $derived(
-		paused ? 'These settings were changed somewhere else.' : local(barProblems[0]?.text ?? '')
+		paused
+			? 'These settings were changed somewhere else.'
+			: barProblems.length
+				? local(barProblems[0].text)
+				: local(engine.error)
 	);
 	let statusText = $derived(
 		liveScreens === null
@@ -979,6 +1018,7 @@
 												(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
 											onremoveaccount={removeAccount}
 											saveError={accountSaveError}
+											{savedAccounts}
 											oneditaccount={(i, patch) => {
 												const account = editor.settings.Accounts?.[i];
 												if (account) Object.assign(account, patch);
@@ -1072,9 +1112,13 @@
 					aria-label="Change not saved"
 					aria-live="polite"
 				>
-					<!-- On a phone the paused bar's words take the whole width, its buttons a row below. -->
-					<div class="min-w-0 flex-1 {paused ? 'max-md:basis-full' : ''}">
-						<p class="text-[0.8125rem] font-semibold">Not saved</p>
+					<!-- On a phone the paused bar's words (and a server's message) take the whole width,
+					     its buttons a row below. -->
+					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-md:basis-full' : ''}">
+						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
+						<p class="text-[0.8125rem] font-semibold">
+							{editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'}
+						</p>
 						{#if paused}
 							<p
 								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
@@ -1097,7 +1141,7 @@
 							<p
 								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 							>
-								{local(barProblems[0]?.text ?? '')}
+								{barText}
 							</p>
 						{/if}
 					</div>
@@ -1125,16 +1169,31 @@
 							</Btn>
 						</span>
 					{:else}
-						<Btn
-							variant="outline"
-							color="secondary"
-							size="small"
-							disabled={engine.saving}
-							class="if-hit"
-							onclick={revert}
-						>
-							Revert
-						</Btn>
+						<span class="flex gap-2 {saveFailed ? 'max-md:w-full max-md:justify-end' : ''}">
+							{#if saveFailed && engine.errorRetry}
+								<Btn
+									variant="outline"
+									color="secondary"
+									size="small"
+									disabled={engine.saving}
+									class="if-hit"
+									title="Try Again (⌘S)"
+									onclick={() => engine.flush()}
+								>
+									Try Again
+								</Btn>
+							{/if}
+							<Btn
+								variant="outline"
+								color="secondary"
+								size="small"
+								disabled={engine.saving}
+								class="if-hit"
+								onclick={revert}
+							>
+								Revert
+							</Btn>
+						</span>
 					{/if}
 				</div>
 			</div>

@@ -2,7 +2,7 @@ import type { GeneralSettings, ServerAccountSettings, ServerSettings } from '$li
 import { accountDefaults, generalDefaults } from './admin-defaults';
 import { flatten, normalize, settingOf } from './admin-editor.svelte';
 import { describeUnsavedChanges, settingLabel, valueLabel } from './admin-history';
-import { cleanName, nameKey } from './admin-rules';
+import { cleanName, nameKey, serverKey } from './admin-rules';
 
 // The words a save and an undo are announced with, worked out from the documents themselves
 // (before and after), so they can be tested without a page.
@@ -44,29 +44,24 @@ export function pairAccounts(from: ServerAccountSettings[], to: ServerAccountSet
 }
 
 /**
- * Whether saving `to` over `from` lets go of a key: an account's API key or key file, or the
- * weather key, changed away from a value it had (replaced, cleared, switched, or its account
- * removed with an API key). The server keeps only the keys it was last given, so nothing can
- * bring the old one back from this page: such a save has no Undo, and neither has any before it.
- * (An account removed with a key file keeps its Undo: the file is still there.)
+ * Whether saving `to` over `from` lets go of a key the server holds: an account's API key (for
+ * the server it belongs to) that no account in `to` still has, or the weather key changed away
+ * from a value it had. The server keeps only the keys it was last given, so nothing can bring the
+ * old one back from this page: such a save has no Undo, and neither has any before it.
+ * Compared as sets, not account by account, so a reorder, a rename or a removed duplicate never
+ * counts as letting go. A key file is a path: changing it can be undone.
  */
 export function letsGoOfKey(fromDoc: ServerSettings, toDoc: ServerSettings): boolean {
 	const from: ServerSettings = JSON.parse(normalize(fromDoc));
 	const to: ServerSettings = JSON.parse(normalize(toDoc));
 	const weather = from.General?.weatherApiKey;
 	if (weather && weather !== to.General?.weatherApiKey) return true;
-	const before = from.Accounts ?? [];
-	const after = to.Accounts ?? [];
-	const pair = pairAccounts(before, after);
-	const kept = new Set(pair);
-	if (before.some((a, j) => !kept.has(j) && !!a.apiKey)) return true;
-	return pair.some((j, i) => {
-		if (j < 0) return false;
-		const [a, b] = [before[j], after[i]];
-		return (
-			(!!a.apiKey && a.apiKey !== b.apiKey) || (!!a.apiKeyFile && a.apiKeyFile !== b.apiKeyFile)
-		);
-	});
+	const keys = (s: ServerSettings) =>
+		(s.Accounts ?? [])
+			.filter((a) => !!a.apiKey)
+			.map((a) => `${serverKey(a.immichServerUrl)} ${a.apiKey}`);
+	const kept = new Set(keys(to));
+	return keys(from).some((k) => !kept.has(k));
 }
 
 type Names = (accounts: ServerAccountSettings[]) => string[];

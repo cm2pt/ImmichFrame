@@ -4,8 +4,9 @@
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
 	import { isWebAddress, withScheme } from './admin-library.svelte';
-	import { nameKey, serverKey } from './admin-rules';
+	import { nameKey, savedKeyBack, serverKey } from './admin-rules';
 	import { SAVED_KEY } from './admin-save-words';
+	import { aboutKeyFile, keyRefused, worthRetrying } from './account-messages';
 	import PageCard from './page-card.svelte';
 
 	export interface AccountStatus {
@@ -42,6 +43,9 @@
 		/** Why the last save of this account was refused, when it's about a field here (a key
 		 * file the server can't use): said at that field instead of in a toast. */
 		saveError?: string | null;
+		/** The account as last saved (its own page): going back from a key file to the API key
+		 * puts the saved key back, so the row says Saved again and the file's error goes. */
+		savedAccount?: ServerAccountSettings | null;
 	}
 
 	let {
@@ -56,7 +60,8 @@
 		inline = false,
 		problem = null,
 		onedit,
-		saveError = null
+		saveError = null,
+		savedAccount = null
 	}: Props = $props();
 	let nameTaken = $derived(
 		!!nameKey(account.name) && otherNames.some((n) => nameKey(n) === nameKey(account.name))
@@ -149,7 +154,13 @@
 	// what it has until the other one is actually entered (then the old one is dropped).
 	async function setUseFile(value: boolean) {
 		useFile = value;
-		if (!value) return;
+		if (!value) {
+			// Back to the API key: an unsaved key file (refused, or not entered yet) gives way to
+			// the key that was saved for this address, so nothing claims to be saved that isn't.
+			const back = savedKeyBack(account, savedAccount);
+			if (back) onedit(back);
+			return;
+		}
 		await tick();
 		document.querySelector<HTMLInputElement>(`[id="${uid}-keyfile"] input`)?.focus();
 	}
@@ -160,15 +171,13 @@
 	}
 	// A key file the server can't read is said at the field itself; trying again won't help until
 	// the file (or the path) is fixed.
-	const aboutKeyFile = (text: string | null | undefined): text is string =>
-		!!text &&
-		(/key file|can.t read|allowed to read/i.test(text) ||
-			(!!account.apiKeyFile && text.includes(account.apiKeyFile)));
+	const onKeyFile = (text: string | null | undefined): text is string =>
+		aboutKeyFile(text, account.apiKeyFile);
 	let keyFileProblem = $derived(
 		inline && useFile
-			? aboutKeyFile(saveError)
+			? onKeyFile(saveError)
 				? saveError
-				: aboutKeyFile(problem)
+				: onKeyFile(problem)
 					? problem
 					: null
 			: null
@@ -176,10 +185,8 @@
 	// What the check found, by what helps: a key Immich refused is replaced (the row says Not
 	// Accepted); a server that can't be reached right now is tried again; anything else (not an
 	// Immich server, an address that doesn't resolve) is fixed at the address.
-	let keyRefused = $derived(!!problem && /didn.t accept the API key/i.test(problem));
-	let canRetry = $derived(
-		!!problem && /can.t connect|didn.t answer|had a problem|couldn.t (reach|talk)/i.test(problem)
-	);
+	let refusedKey = $derived(keyRefused(problem));
+	let canRetry = $derived(worthRetrying(problem));
 	// Switched to a key file that isn't entered yet: the key's problem no longer applies.
 	let shownProblem = $derived(useFile && !account.apiKeyFile?.trim() ? null : problem);
 	// In the new account's sheet, a check that failed is said under the server and key group.
@@ -298,7 +305,7 @@
 		<div class="border-sep flex min-h-11 items-center justify-between gap-4 border-t py-1">
 			<span class="text-[0.9375rem] md:text-[0.875rem]">API key</span>
 			<span class="flex items-center gap-3">
-				{#if keyRefused}
+				{#if refusedKey}
 					<span class="text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 						>Not Accepted</span
 					>

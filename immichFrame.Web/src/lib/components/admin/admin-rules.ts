@@ -145,3 +145,21 @@ export function serverKey(url: string | null | undefined): string {
 	const user = u.username ? `${u.username}${u.password ? `:${u.password}` : ''}` : '';
 	return `${u.protocol}//${user}@${u.hostname}:${port ?? ''}${u.pathname.replace(/\/+$/, '')}${u.search}`;
 }
+
+type KeyFields = {
+	immichServerUrl?: string | null;
+	apiKey?: string | null;
+	apiKeyFile?: string | null;
+};
+/**
+ * Going back from a key file to "Use an API key": the key saved for this address, when there is
+ * one and the page no longer has it (a key file typed, refused or not), so the row can say Saved
+ * truthfully. Null when there's nothing to put back (no saved key, or it was for another address,
+ * which needs the key entered again).
+ */
+export function savedKeyBack(account: KeyFields, saved: KeyFields | null | undefined) {
+	if (!saved?.apiKey || serverKey(saved.immichServerUrl) !== serverKey(account.immichServerUrl))
+		return null;
+	if (account.apiKey === saved.apiKey && !account.apiKeyFile) return null;
+	return { apiKey: saved.apiKey, apiKeyFile: saved.apiKeyFile ?? null };
+}

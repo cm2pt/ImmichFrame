@@ -150,7 +150,6 @@ describe('letsGoOfKey', () => {
 		expect(
 			letsGoOfKey(doc({}, [family('saved-key:1')]), doc({}, [family(undefined, '/run/key')]))
 		).toBe(true);
-		expect(letsGoOfKey(doc({}, [family(undefined, '/a')]), doc({}, [family('typed')]))).toBe(true);
 		expect(letsGoOfKey(doc({ weatherApiKey: 'saved-key:w' }), doc({}))).toBe(true);
 	});
 
@@ -183,5 +182,64 @@ describe('pairAccounts', () => {
 		expect(pairAccounts([a, b], [{ ...b, showVideos: true }, a])).toEqual([1, 0]);
 		expect(pairAccounts([a], [{ ...a, name: 'Renamed' }])).toEqual([0]);
 		expect(pairAccounts([a], [a, b])).toEqual([0, -1]);
+	});
+});
+
+describe('letsGoOfKey compares keys as sets (review round 2 probes)', () => {
+	const acc = (name: string | null, url: string, key?: string, file?: string, extra = {}) =>
+		({
+			name,
+			immichServerUrl: url,
+			apiKey: key,
+			apiKeyFile: file,
+			...extra
+		}) as ServerAccountSettings;
+	const A = acc('A', 'http://a', 'saved-key:a');
+	const B = acc('B', 'http://b', 'saved-key:b');
+	const C = acc('C', 'http://c', 'saved-key:c');
+
+	it('a key really gone is let go, whatever else moved', () => {
+		expect(letsGoOfKey(doc({}, [A, B, C]), doc({}, [C, { ...B, name: 'Bee' }]))).toBe(true);
+		// A removed, B renamed to "A" in the same save
+		expect(letsGoOfKey(doc({}, [A, B]), doc({}, [{ ...B, name: 'A' }]))).toBe(true);
+	});
+
+	// REGRESSION: pairing by place read a swap with renames as each key "changed": Undo was lost
+	// though every key was still there.
+	it('a swap with renames keeps every key', () => {
+		expect(
+			letsGoOfKey(
+				doc({}, [A, B]),
+				doc({}, [
+					{ ...B, name: 'B2' },
+					{ ...A, name: 'A2' }
+				])
+			)
+		).toBe(false);
+	});
+
+	it('removing one of two identical accounts, or one of two sharing a key, keeps the key', () => {
+		const same = acc(null, 'http://a', 'saved-key:a');
+		expect(letsGoOfKey(doc({}, [same, { ...same }]), doc({}, [{ ...same }]))).toBe(false);
+		const fav = acc('Favorites', 'http://a', 'saved-key:a', undefined, { showFavorites: true });
+		expect(letsGoOfKey(doc({}, [A, fav]), doc({}, [fav]))).toBe(false);
+	});
+
+	it('a key for another server is gone; the same server written differently is not', () => {
+		expect(letsGoOfKey(doc({}, [A]), doc({}, [{ ...A, immichServerUrl: 'http://other' }]))).toBe(
+			true
+		);
+		expect(letsGoOfKey(doc({}, [A]), doc({}, [{ ...A, immichServerUrl: 'http://A:80/' }]))).toBe(
+			false
+		);
+	});
+
+	it('a key file path changing can be undone', () => {
+		expect(
+			letsGoOfKey(
+				doc({}, [acc('A', 'http://a', undefined, '/x')]),
+				doc({}, [acc('A', 'http://a', undefined, '/y')])
+			)
+		).toBe(false);
 	});
 });

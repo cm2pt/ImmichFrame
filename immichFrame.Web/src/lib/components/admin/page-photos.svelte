@@ -38,6 +38,8 @@
 		/** Why the last save of the open account was refused, without its name: shown at the
 		 * field it's about. */
 		saveError?: string | null;
+		/** The accounts as last saved, by place (switching back from a key file restores the key). */
+		savedAccounts?: ServerAccountSettings[];
 		/** The account drilled into, or null for the list. The shell titles the page with it. */
 		selected?: number | null;
 		/** Opens the Add sheet straight away (the status card's "Add Account"). */
@@ -55,6 +57,7 @@
 		onremoveaccount,
 		oneditaccount,
 		saveError = null,
+		savedAccounts = [],
 		selected = $bindable(null),
 		startNew = false,
 		onstartednew,
@@ -427,6 +430,7 @@
 				index={i}
 				onedit={(patch) => oneditaccount(i, patch)}
 				{saveError}
+				savedAccount={savedAccounts[i]}
 				immichName={libraries[i]?.userName}
 				{status}
 				problem={unreachable(i)

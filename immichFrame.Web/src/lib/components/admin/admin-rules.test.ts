@@ -16,7 +16,8 @@ import {
 	isLanguage,
 	isTextSize,
 	isWebLink,
-	nameKey
+	nameKey,
+	savedKeyBack
 } from './admin-rules';
 import { languageName } from './language-names';
 import { withScheme } from './admin-library.svelte';
@@ -333,5 +334,41 @@ describe('a saved key asked for again', () => {
 		);
 		editor.settings.Accounts![0].immichServerUrl = 'http://A:2283/';
 		expect(editor.problems[0].text).toBe('Family: add an API key or a key file to save.');
+	});
+});
+
+// REGRESSION: a key file the server refused stayed after "Use an API key instead": the row said
+// the API key was Saved while the page still held (and kept trying to save) the refused file.
+describe('savedKeyBack', () => {
+	const saved = { immichServerUrl: 'http://immich:2283', apiKey: 'saved-key:0', apiKeyFile: null };
+	it('puts the saved key back in place of an unsaved key file', () => {
+		expect(
+			savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKey: null, apiKeyFile: '/k' }, saved)
+		).toEqual({ apiKey: 'saved-key:0', apiKeyFile: null });
+	});
+	it('also when the key file was left empty, and for the same server written differently', () => {
+		expect(savedKeyBack({ immichServerUrl: 'HTTP://Immich:2283/', apiKey: null }, saved)).toEqual({
+			apiKey: 'saved-key:0',
+			apiKeyFile: null
+		});
+	});
+	it('nothing when the saved key is already there', () => {
+		expect(
+			savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKey: 'saved-key:0' }, saved)
+		).toBe(null);
+	});
+	it('nothing for another address (its key is entered again) or without a saved key', () => {
+		expect(savedKeyBack({ immichServerUrl: 'http://other:2283', apiKeyFile: '/k' }, saved)).toBe(
+			null
+		);
+		expect(
+			savedKeyBack(
+				{ immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' },
+				{ immichServerUrl: 'http://immich:2283', apiKeyFile: '/old' }
+			)
+		).toBe(null);
+		expect(savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' }, null)).toBe(
+			null
+		);
 	});
 });

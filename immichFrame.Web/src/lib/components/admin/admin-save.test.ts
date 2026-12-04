@@ -456,6 +456,62 @@ describe('SaveEngine round 1 fixes', () => {
 		expect(engine.error).toBe('');
 	});
 
+	// REGRESSION: a refused save went quiet: ⌘S didn't send it again (it waited for a change),
+	// and its message was dropped as the next try started, so the bar saying it flickered away.
+	it('⌘S sends refused settings again, and the message stays until the answer', async () => {
+		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		editor.settings.General!.interval = 20;
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		server.calls[0].answer({ kind: 'failed', message: 'No key file at /x.', final: true });
+		await flushPromises();
+		expect(engine.error).toBe('No key file at /x.');
+		expect(engine.errorRetry).toBe(false);
+		// The autosave doesn't resend it as it is...
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(server.calls).toHaveLength(1);
+		// ...⌘S does, and the message stays while it's in flight.
+		const flushed = engine.flush();
+		await flushPromises();
+		expect(server.calls).toHaveLength(2);
+		expect(engine.error).toBe('No key file at /x.');
+		server.calls[1].answer({ kind: 'failed', message: 'No key file at /x.', final: true });
+		expect(await flushed).toBe(false);
+		expect(engine.error).toBe('No key file at /x.');
+	});
+
+	it('a failure worth retrying says so, and a save that goes through clears it', async () => {
+		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		editor.settings.General!.interval = 20;
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		server.calls[0].answer({ kind: 'failed', message: 'Couldn’t save.' });
+		await flushPromises();
+		expect(engine.errorRetry).toBe(true);
+		const flushed = engine.flush();
+		await flushPromises();
+		server.calls[1].answer(saved);
+		expect(await flushed).toBe(true);
+		expect(engine.error).toBe('');
+		expect(engine.errorRetry).toBe(false);
+	});
+
+	it('an edit made after a refusal is sent with the refused one', async () => {
+		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		editor.settings.General!.interval = 20;
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		server.calls[0].answer({ kind: 'failed', message: 'Refused.', final: true });
+		await flushPromises();
+		editor.settings.General!.showClock = false;
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		expect(server.calls).toHaveLength(2);
+		expect(server.calls[1].sent.General).toMatchObject({ interval: 20, showClock: false });
+		expect(engine.error).toBe('Refused.');
+	});
+
 	it('a restore that keeps every key can be undone', () => {
 		const { editor, engine } = setup({ General: { interval: 10 }, Accounts: [] });
 		const before = editor.saved;

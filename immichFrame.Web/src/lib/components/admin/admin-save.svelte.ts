@@ -4,6 +4,7 @@ import { normalize } from './admin-editor.svelte';
 import { accountLabel, peekLibrary } from './admin-library.svelte';
 import { invalidFormats } from './format-presets';
 import { letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
+import { keyRefused } from './account-messages';
 
 /** How the server answered a save. */
 export type PutResult =
@@ -107,8 +108,11 @@ export class SaveEngine {
 	saving = $state(false);
 	/** "Changed somewhere else": none, the alert asking, or paused after Cancel. */
 	conflict: 'none' | 'asking' | 'paused' = $state('none');
-	/** Why the last save failed (cleared once the edits are saved or reverted). */
+	/** Why the last save failed (cleared once the edits are saved or reverted; kept while the
+	 * next try is in flight, so the bar saying it doesn't flicker away and back). */
 	error = $state('');
+	/** The failure may go through if tried again (not one the server refused as it is). */
+	errorRetry = $state(false);
 	/** The connection warnings the last save came back with. */
 	warnings: string[] = $state([]);
 	/** When the last save went through (0 before any). */
@@ -200,10 +204,12 @@ export class SaveEngine {
 		return this.save();
 	}
 
-	/** Saves now whatever is waiting (⌘S, Lock): after the save in flight, if anything is still
-	 * unsaved. True once nothing is. */
+	/** Saves now whatever is waiting (⌘S, Try Again, Lock): after the save in flight, if anything
+	 * is still unsaved. Asked for by hand, settings the server refused are sent again too. True
+	 * once nothing is unsaved. */
 	async flush(): Promise<boolean> {
 		clearTimeout(this.timer);
+		this.refused = null;
 		await this.save();
 		return !this.editor.dirty;
 	}
@@ -261,12 +267,14 @@ export class SaveEngine {
 		this.pausedAt = null;
 		this.note = null;
 		this.error = '';
+		this.errorRetry = false;
 		if (this.toast?.undo || this.toast?.tone === 'error') this.toast = null;
 	}
 
 	/** A failed save's message goes once its edits are saved or set back. */
 	private clearError() {
 		this.error = '';
+		this.errorRetry = false;
 		if (this.toast?.tone === 'error') this.toast = null;
 	}
 
@@ -354,7 +362,6 @@ export class SaveEngine {
 		});
 
 		this.saving = true;
-		this.error = '';
 		let result: PutResult;
 		try {
 			result = await this.env.put(sent, overwrite);
@@ -379,6 +386,7 @@ export class SaveEngine {
 		if (result.kind === 'failed') {
 			if (result.final) this.refused = normalize(sent);
 			this.error = result.message || COULD_NOT_SAVE;
+			this.errorRetry = !result.final;
 			if (note) this.note = note;
 			this.show({ text: this.error, tone: 'error', retry: !result.final });
 			return 'failed';
@@ -400,14 +408,17 @@ export class SaveEngine {
 		const whose = (w: string) => w.slice(0, Math.max(0, w.indexOf(': '))).split(/, | and /);
 		const own = this.warnings.filter((w) => reconnected.some((n) => n && whose(w).includes(n)));
 		// A refused key is fixed by entering it again, not by Undo.
-		const refusedKey = own.some((w) => /API key/i.test(w));
+		const refusedKey = own.some(keyRefused);
 		const undoable = !undoText && !dropsKey && !refusedKey;
 		if (own.length)
 			this.show({
 				text: own.join(' '),
 				tone: 'warn',
 				undo: undoable,
-				plain: undoText ?? (words.weighty || dropsKey ? words.text : undefined)
+				// A refused key isn't a success to announce: the row says Not Accepted.
+				plain: refusedKey
+					? undefined
+					: (undoText ?? (words.weighty || dropsKey ? words.text : undefined))
 			});
 		else if (undoText) this.show({ text: undoText });
 		else if (words.weighty || dropsKey) this.show({ text: words.text, undo: undoable });
