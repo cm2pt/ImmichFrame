@@ -297,7 +297,7 @@
 	{#if row}
 		<AlertDialog
 			title={restoreTitle(savedAt(new Date(row.savedAtUtc).getTime()))}
-			message={restoreMessage(undoneBy(index), dirty)}
+			message={restoreMessage(undoneBy(index), { unsaved: dirty, accountsNow: accounts.length })}
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirming = null) },
 				{ label: 'Restore', onclick: () => restore(row) }

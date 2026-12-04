@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { describeHistoryChange, describeHistoryEntry, restoreMessage } from './history-words';
+
+// Reviewer's tests for P4 (history wording). Each fails on r1-p4-pages at e861b59.
+const names = ['Family', 'Grandma'];
+const c = (line: string) => describeHistoryChange(line, names)!;
+
+describe('restoreMessage: grammar', () => {
+	// "Family’s videos turns back on", "Units goes back to Metric": a plural setting can't take
+	// "turns"/"goes". A subject-free sentence ("Turns … back on.") reads right for every setting.
+	it('agrees with plural settings', () => {
+		for (const line of [
+			'Account 1 "Family": ShowVideos: true → false',
+			'ShowTagsDesc: false → true',
+			'UnitSystem: metric → imperial',
+			'Account 1 "Family": ImagesFromDays: (empty) → 365'
+		]) {
+			expect(restoreMessage([c(line)])).not.toMatch(/(s|People) (turns|goes) back/);
+		}
+	});
+});
+
+describe('restoreMessage: what matters', () => {
+	// Restoring to before an account was added (or after it was removed) takes that account's
+	// server and key with it: the alert must say so, as it does for a changed address or key.
+	it('warns when an account comes or goes', () => {
+		const undone = [c('ShowClock: true → false'), c('Account 2 "Grandma" added')];
+		expect(restoreMessage(undone)).toMatch(/Grandma|server addresses and API keys/);
+		const back = [c('ShowClock: true → false'), c('Account 2 "Grandma" removed')];
+		expect(restoreMessage(back)).toMatch(/Grandma|server addresses and API keys/);
+	});
+
+	// A restore's own "Went back to an earlier version" line isn't a change of its own: one
+	// setting changed by a restore is one change.
+	it('counts a restore by what it changed', () => {
+		const restore = describeHistoryEntry(['Restored version 3', 'Interval: 30 → 45'], names);
+		expect(restoreMessage(restore)).not.toMatch(/The 2 changes/);
+	});
+
+	// The frame secret going back stops screens set up since then: a lone secret change says so.
+	it('says what a restored frame secret does', () => {
+		expect(restoreMessage([c('AuthenticationSecret changed')])).toMatch(/screen/i);
+	});
+});
