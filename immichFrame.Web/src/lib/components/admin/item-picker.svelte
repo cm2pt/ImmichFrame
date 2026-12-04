@@ -7,6 +7,7 @@
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import Thumbnail from './thumbnail.svelte';
+	import { comboboxState } from './picker-aria';
 	import { placePopover } from './picker-place';
 	import type { ThumbnailKind } from '$lib/services/admin';
 
@@ -74,6 +75,17 @@
 	// A phone gets an iOS sheet from the bottom; a computer a popover that points at the row,
 	// below it or above it, wherever there's room in the window (picker-place.ts).
 	const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 47.99rem)').matches;
+	// What the search field tells VoiceOver, and which result is drawn highlighted.
+	const combo = $derived(
+		comboboxState({
+			uid,
+			count: matches.length,
+			active,
+			activePickable: !!matches[active] && pickable(matches[active]),
+			phone,
+			keyed
+		})
+	);
 	// Opened from inside a sheet on a phone: it slides in over that sheet like a pushed page
 	// (with Back), instead of stacking a second sheet on top.
 	const pushed = $derived(phone && !!anchor?.closest('[role="dialog"]'));
@@ -200,7 +212,7 @@
 
 {#snippet body()}
 	{#if loading}
-		<p class="text-label-2 px-2 py-3 text-[0.8125rem]">Loading from Immich…</p>
+		<p class="text-label-2 px-2 py-3 text-[0.8125rem] mac:text-[11px]!">Loading from Immich…</p>
 	{:else if items}
 		<div class="bg-fill rounded-control flex items-center gap-1.5 px-2.5 py-1.5">
 			<Glyph name="search" size={15} class="text-label-2" />
@@ -210,16 +222,14 @@
 				use:focusOnMount
 				bind:value={query}
 				role="combobox"
-				aria-expanded={matches.length > 0}
+				aria-expanded={combo.expanded}
 				aria-autocomplete="list"
 				placeholder="Search"
 				aria-label="Search {noun.toLowerCase()}s"
 				aria-controls="{uid}-results"
-				aria-activedescendant={(!phone || keyed) && matches[active] && pickable(matches[active])
-					? `${uid}-option-${active}`
-					: undefined}
+				aria-activedescendant={combo.activeDescendant}
 				onkeydown={onSearchKey}
-				class="w-full bg-transparent text-[1rem] outline-none placeholder:text-[#6e6e73] md:text-[0.875rem] dark:placeholder:text-[#a1a1a6]"
+				class="w-full bg-transparent text-[1rem] mac:text-[13px]! outline-none placeholder:text-[#6e6e73] md:text-[0.875rem] dark:placeholder:text-[#a1a1a6]"
 			/>
 		</div>
 		<ul
@@ -234,7 +244,7 @@
 		>
 			{#each matches as item, i (item.id)}
 				{@const elsewhere = usedElsewhere?.get(item.id.toLowerCase())}
-				{@const highlighted = (!phone || keyed) && i === active && !elsewhere}
+				{@const highlighted = i === combo.highlighted && !elsewhere}
 				<!-- An option is the row itself (no button inside it): picked with a click or tap, or
 				     with Return from the search field. Nothing listed is chosen yet (chosen ones
 				     are left out), so no option is aria-selected; the highlight is the field's
@@ -249,8 +259,8 @@
 					class="flex w-full items-center justify-between gap-3 rounded-md px-2.5 text-left {elsewhere
 						? 'cursor-not-allowed opacity-45'
 						: 'cursor-default'} {phone
-						? 'min-h-11 py-1.5 text-[1rem]'
-						: 'py-1.5 text-[0.875rem]'} {highlighted
+						? 'min-h-11 py-1.5 text-[1rem] mac:text-[13px]!'
+						: 'py-1.5 text-[0.875rem] mac:text-[13px]!'} {highlighted
 						? 'bg-accent text-white'
 						: elsewhere
 							? ''
@@ -270,7 +280,7 @@
 						<span class="min-w-0 truncate">{item.name}</span>
 					</span>
 					<span
-						class="shrink-0 text-[0.75rem] tabular-nums {highlighted
+						class="shrink-0 text-[0.75rem] mac:text-[11px]! tabular-nums {highlighted
 							? 'text-white'
 							: 'text-label-2'}">{elsewhere ?? item.detail ?? ''}</span
 					>
@@ -279,13 +289,15 @@
 		</ul>
 		<!-- One live region, there from the start, so "No matches" is announced when it appears. -->
 		<p
-			class={matches.length ? 'sr-only' : 'text-label-2 px-2.5 py-2 text-[0.8125rem]'}
+			class={matches.length
+				? 'sr-only'
+				: 'text-label-2 px-2.5 py-2 text-[0.8125rem] mac:text-[11px]!'}
 			role="status"
 		>
 			{matches.length ? '' : 'No matches'}
 		</p>
 	{:else}
-		<p class="text-label-2 px-1 pb-2 text-[0.8125rem]">
+		<p class="text-label-2 px-1 pb-2 text-[0.8125rem] mac:text-[11px]!">
 			Immich can’t be reached, so there’s no list to choose from. Open it in Immich and paste its
 			link here instead.
 		</p>
@@ -315,13 +327,13 @@
 					)
 						manualError = 'That doesn’t look like an ID or an Immich address with one.';
 				}}
-				class="bg-fill rounded-control w-full px-2.5 py-1.5 text-[1rem] outline-none md:text-[0.875rem]"
+				class="bg-fill rounded-control w-full px-2.5 py-1.5 text-[1rem] mac:text-[13px]! outline-none md:text-[0.875rem]"
 			/>
 			<Btn type="submit" size="small" disabled={!manual.trim()}>Add</Btn>
 		</form>
 		{#if manualError}<p
 				id="{uid}-manual-error"
-				class="mt-1 px-1 text-[0.75rem] text-[#d70015] dark:text-[#ff6961]"
+				class="mt-1 px-1 text-[0.75rem] mac:text-[11px]! text-[#d70015] dark:text-[#ff6961]"
 				role="alert"
 			>
 				{manualError}
@@ -361,17 +373,17 @@
 					{#if pushed}
 						<button
 							type="button"
-							class="-ml-1 flex items-center gap-0.5 justify-self-start text-[1.0625rem] text-primary"
+							class="-ml-1 flex items-center gap-0.5 justify-self-start text-[1.0625rem] mac:text-[13px]! text-primary"
 							onclick={onclose}><Glyph name="chevronLeft" size={22} stroke={2.2} />Back</button
 						>
 					{:else}
 						<button
 							type="button"
-							class="justify-self-start text-[1.0625rem] text-primary"
+							class="justify-self-start text-[1.0625rem] mac:text-[13px]! text-primary"
 							onclick={onclose}>Cancel</button
 						>
 					{/if}
-					<h2 class="text-[1.0625rem] font-semibold">Add {noun}</h2>
+					<h2 class="text-[1.0625rem] mac:text-[13px]! font-semibold">Add {noun}</h2>
 					<span></span>
 				</div>
 				<div class="bg-group rounded-group flex min-h-0 flex-1 flex-col p-2">

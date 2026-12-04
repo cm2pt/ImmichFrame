@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { middleTruncate } from './middle-truncate';
+import { fontOf, middleTruncate } from './middle-truncate';
 
 // One unit per character: easy to reason about.
 const w = (s: string) => s.length;
@@ -23,5 +23,35 @@ describe('middleTruncate', () => {
 
 	it('gives up gracefully when there is almost no room', () => {
 		expect(middleTruncate('/run/secrets/key', 1, w)).toBe('…');
+	});
+
+	it('REGRESSION: finds the cut by halving, not one measurement per character (N3)', () => {
+		// Each render of a long path measured it once per character dropped.
+		let calls = 0;
+		const counting = (t: string) => (calls++, t.length);
+		const path = `/volume1/${'very-long-folder-name/'.repeat(10)}${'a'.repeat(200)}.key`;
+		const out = middleTruncate(path, 40, counting);
+		expect(out.length).toBeLessThanOrEqual(40);
+		expect(out.startsWith('/vol')).toBe(true);
+		expect(calls).toBeLessThan(40);
+	});
+
+	it('keeps the same cuts as measuring every length would', () => {
+		const path = '/run/secrets/immich-api-key-for-the-family-frame';
+		for (let room = 3; room <= path.length; room++) {
+			const out = middleTruncate(path, room, w);
+			expect(out.length).toBeLessThanOrEqual(room);
+			// One more character would not have fitted.
+			expect(out === path || out.length >= room - 1).toBe(true);
+		}
+	});
+});
+
+describe('fontOf', () => {
+	it('REGRESSION: builds the canvas font from longhands (N3)', () => {
+		// WebKit serialises the `font` shorthand as "", so the canvas measured in its default font.
+		expect(
+			fontOf({ fontStyle: 'normal', fontWeight: '400', fontSize: '13px', fontFamily: 'Inter' })
+		).toBe('normal 400 13px Inter');
 	});
 });

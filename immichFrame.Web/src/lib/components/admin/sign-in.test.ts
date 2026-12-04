@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { newPasswordProblem, serverMessage, signInError } from './sign-in';
+import {
+	newPasswordProblem,
+	serverErrorFor,
+	serverMessage,
+	setupReturn,
+	signInError
+} from './sign-in';
 
 describe('signInError', () => {
 	it('says a 401 is a wrong password', () => {
@@ -51,9 +57,55 @@ describe('newPasswordProblem', () => {
 		);
 	});
 
-	it('accepts spaces inside, and leaves an empty field and the length to the other checks', () => {
+	it('refuses accented letters and other characters a request header cannot carry', () => {
+		const msg = 'A password can only use unaccented letters, numbers, spaces and symbols.';
+		expect(newPasswordProblem('palavra-passe-ção')).toBe(msg);
+		expect(newPasswordProblem('emoji-🙂-password')).toBe(msg);
+		expect(newPasswordProblem('tab\tinside-it')).toBe(msg);
+	});
+
+	it("refuses a short password at once, with the server's words", () => {
+		expect(newPasswordProblem('short')).toBe('Use at least 8 characters.');
+		expect(newPasswordProblem('1234567')).toBe('Use at least 8 characters.');
+		expect(newPasswordProblem('12345678')).toBeNull();
+	});
+
+	it("checks in the server's order: the space, then the characters, then the length", () => {
+		expect(newPasswordProblem(' é')).toBe('A password can’t start or end with a space.');
+		expect(newPasswordProblem('é')).toBe(
+			'A password can only use unaccented letters, numbers, spaces and symbols.'
+		);
+	});
+
+	it('accepts spaces and symbols inside, and leaves an empty field to the form', () => {
 		expect(newPasswordProblem('correct horse battery')).toBeNull();
+		expect(newPasswordProblem('P@ss w0rd!~{}')).toBeNull();
 		expect(newPasswordProblem('')).toBeNull();
-		expect(newPasswordProblem('short')).toBeNull();
+	});
+});
+
+describe('setupReturn', () => {
+	it('REGRESSION: Return in Password with Repeat empty moves on to Repeat (N4)', () => {
+		// It checked the form instead, and said "The passwords don't match." before Repeat was typed.
+		expect(setupReturn('long-enough-1', '')).toBe('repeat');
+	});
+
+	it('checks the form otherwise: a problem to show, or both fields filled', () => {
+		expect(setupReturn('', '')).toBe('check');
+		expect(setupReturn('short', '')).toBe('check');
+		expect(setupReturn(' spaced-out', '')).toBe('check');
+		expect(setupReturn('long-enough-1', 'long-enough-1')).toBe('check');
+	});
+});
+
+describe('serverErrorFor', () => {
+	it("REGRESSION: the server's refusal goes once the password is edited (N4)", () => {
+		// "Use at least 8 characters." stayed under the field while a new password was typed.
+		expect(serverErrorFor('Use at least 8 characters.', 'abcdefgh', 'abcdefgh')).toBe(
+			'Use at least 8 characters.'
+		);
+		expect(serverErrorFor('Use at least 8 characters.', 'abcdefghi', 'abcdefgh')).toBe('');
+		expect(serverErrorFor('', 'abcdefgh', 'abcdefgh')).toBe('');
+		expect(serverErrorFor('Refused.', 'abcdefgh', null)).toBe('');
 	});
 });

@@ -29,12 +29,32 @@ export function serverMessage(data: unknown): string | null {
 }
 
 /**
- * What's wrong with a password being chosen, said before it's sent: the server refuses one that
- * starts or ends with a space (it would be invisible when typed), in the same words. The length
- * is left to the server, whose message shows the same way.
+ * What's wrong with a password being chosen, said before it's sent, in the server's order and
+ * words (SettingsService.AdminPasswordProblem): a space at either end (sign-in trims it, so it
+ * could never sign in), then characters outside printable ASCII (the page sends the password
+ * in the Authorization header, which can't carry accented letters), then the length. An empty
+ * field is left to the form ("Choose a password.").
  */
 export function newPasswordProblem(password: string): string | null {
-	return password && password !== password.trim()
-		? 'A password can’t start or end with a space.'
-		: null;
+	if (!password) return null;
+	if (/^\s|\s$/.test(password)) return 'A password can’t start or end with a space.';
+	if (/[^\x20-\x7e]/.test(password))
+		return 'A password can only use unaccented letters, numbers, spaces and symbols.';
+	return password.length < 8 ? 'Use at least 8 characters.' : null;
+}
+
+/**
+ * What Return does on the setup screen: with a usable password and Repeat still empty it moves
+ * on to Repeat, as iOS does; otherwise the form is checked (and sent if it's right).
+ */
+export function setupReturn(password: string, confirmation: string): 'repeat' | 'check' {
+	return password && !newPasswordProblem(password) && !confirmation ? 'repeat' : 'check';
+}
+
+/**
+ * The server's refusal, while it still applies: it is about the password that was sent, so it
+ * goes as soon as that password is edited.
+ */
+export function serverErrorFor(error: string, password: string, sent: string | null): string {
+	return error && password === sent ? error : '';
 }

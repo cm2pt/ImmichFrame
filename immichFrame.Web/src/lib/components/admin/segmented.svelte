@@ -57,6 +57,8 @@
 	}
 </script>
 
+<!-- One focus ring goes round the whole control (as macOS draws it: the page's ring for a
+     .bg-fill holding the focus), not round a segment; the arrow keys move the selection inside. -->
 <!-- A row of mutually exclusive choices on desktop; on phones a pop-up button, as iOS Settings
      shows choices. -->
 {#if true}
@@ -102,7 +104,7 @@
 			aria-checked={selected}
 			tabindex={index === focusIndex ? 0 : -1}
 			bind:this={buttons[index]}
-			class="relative z-[1] rounded-[7px] px-3 py-[3px] text-[0.8125rem] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary {selected
+			class="relative z-[1] rounded-[7px] px-3 py-[3px] text-[0.8125rem] whitespace-nowrap transition-colors focus-visible:outline-none! mac:py-[2px] mac:text-[13px]! mac:leading-[18px] {selected
 				? 'font-semibold'
 				: 'font-medium opacity-80 hover:opacity-100'}"
 			onclick={() => onchange(option.value)}

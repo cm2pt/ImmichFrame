@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fieldCommitter } from './field-commit';
+import { fieldCommitter, sizerText } from './field-commit';
+import fieldRowSource from './field-row.svelte?raw';
 
 const field = (value: string) => ({ value, dataset: {} as DOMStringMap });
 
@@ -49,5 +50,20 @@ describe('fieldCommitter', () => {
 		f.value = 'xyz';
 		c.input(f);
 		expect('committed' in f.dataset).toBe(false);
+	});
+});
+
+describe('sizerText', () => {
+	it('holds the text as drawn: a password as dots, the placeholder when empty', () => {
+		expect(sizerText('text', 'http://immich:2283', 'Required')).toBe('http://immich:2283');
+		expect(sizerText('password', 'secret', '')).toBe('••••••');
+		expect(sizerText('text', '', 'Required')).toBe('Required');
+	});
+
+	it('REGRESSION: a Mac field grows with what is typed, not with the saved value (N1)', () => {
+		// Rows that keep typed text to themselves until it's committed (the server address, a
+		// key entered again) passed the old value, so the field stayed its old width while typing.
+		expect(fieldRowSource).toMatch(/oninput=\{\(e\) => \{\s*live = e\.currentTarget\.value;/);
+		expect(fieldRowSource).toMatch(/sizerText\(type, live, placeholder\)/);
 	});
 });

@@ -7,6 +7,10 @@
 */
 @source '../node_modules/@immich/ui';
 
+/* `mac:` — a Mac (a wide window and a fine pointer): System Settings' sizes, 13 px text and
+   compact rows. Phones and touch iPads keep iOS's. Components set their own Mac sizes with it. */
+@custom-variant mac (@media (min-width: 1024px) and (pointer: fine));
+
 /*
   The user-configurable slideshow palette. Kept under its own `frame-` prefix
   so it never collides with the @immich/ui tokens the admin UI is built on —
@@ -282,6 +286,7 @@ img.icon-weather {
 	background: var(--if-accent-strong);
 	color: #fff;
 }
+/* moves into admin-editor-shell.svelte (P2's sidebar) at integration */
 /* The selected sidebar row: macOS's own selected-row blue (selectedContentBackgroundColor),
    5.4:1 with white in light, 6.4:1 in dark. */
 .if-admin aside .bg-accent {
@@ -352,6 +357,7 @@ img.icon-weather {
 	outline-offset: 2px;
 	border-radius: 6px;
 }
+/* moves into look-slideshow.svelte (P4's layout tiles) at integration */
 /* A picture tile chosen as a radio (Layout): the ring goes round the picture, following its
    corners, outside the selection ring, and not round its caption. */
 .if-admin button.group[role='radio']:focus-visible {
@@ -527,6 +533,7 @@ body.if-sheet-open .if-savebar {
 	box-shadow: 0 0 0 3px var(--if-accent-fill);
 	pointer-events: none;
 }
+/* moves into admin-editor-shell.svelte (P2's sidebar) at integration */
 /* Sidebar rows sit 2 px apart: their ring goes inside them, and in white on the blue of the
    selected row. */
 .if-admin aside :is(a, button).rounded-\[6px\]:focus-visible {
@@ -571,10 +578,14 @@ html.dark.if-admin-root {
    a dark-grey window (not iOS's black) with lighter groups. Phones and touch iPads keep iOS's
    44 pt rows and full-size switches. */
 @media (min-width: 1024px) and (pointer: fine) {
+	/* moves into the pages' own markup at integration (P2: account-*, page-photos, add-screen,
+	   frame-status, settings-search, setting-field, sheets' bodies; P4: look-*, page-screens,
+	   page-security, page-advanced, recent-activity, settings-backup) as mac: utilities, as
+	   P3's components already set theirs (mac:text-[13px]!, which wins over this). */
 	/* Two text sizes, as System Settings has: 13 px for everything a row says or does (labels,
 	   values, pop-ups, links, buttons, counts, list options) and 11 px for secondary small print
-	   (subtitles, times, notes). The phone sizes the components carry map onto them here, in
-	   the pages and in sheets and popovers; the preview's sample slide keeps its own sizes. */
+	   (subtitles, times, notes). The phone sizes the pages carry map onto them here, in the
+	   pages and in sheets' bodies; the preview's sample slide keeps its own sizes. */
 	.if-admin
 		:is(.if-shell main, [role='dialog'])
 		:is(
@@ -601,6 +612,7 @@ html.dark.if-admin-root {
 		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header) {
 		font-size: 11px;
 	}
+	/* moves into recent-activity.svelte (P4) at integration */
 	/* History's rows measure like the other rows: 40 px for one line (centred), and a title with
 	   a subtitle as tall as Favorites' two lines (the same 2 px gap and 11 px line). */
 	.if-admin [data-history-row] > button {
@@ -616,14 +628,10 @@ html.dark.if-admin-root {
 	.if-admin [data-history-row] > button > span:first-child > span.block + span.block {
 		line-height: 1.375;
 	}
-	/* A pop-up alone in a plain block sat on that block's text line, a pixel low: laid out as a
-	   flex item instead, it centres like the label beside it. */
-	.if-admin .bg-group div:has(> .if-popup:only-child):not([class*='hidden']) {
-		display: flex;
-	}
 	.if-admin [data-history-row] > button > span:first-child > span.block:nth-child(2) {
 		margin-top: 0.125rem;
 	}
+	/* moves into add-screen.svelte (P2) at integration */
 	/* The device tiles in Add a Screen are labels a row would say: 13 px, not small print. */
 	.if-admin .if-shell main [role='radiogroup'] > button[role='radio'].text-\[0\.75rem\] {
 		font-size: 13px;
@@ -636,34 +644,13 @@ html.dark.if-admin-root {
 	.if-admin .if-mac-only .text-\[0\.9375rem\] {
 		font-size: 15px;
 	}
-	/* A group's header is no larger than the rows' labels (13 px semibold) and its footer is
-	   small print (11 px, secondary), as System Settings sets them. */
-	.if-admin .if-group-header {
-		font-size: 13px;
-	}
-	.if-admin .if-group-footer {
-		font-size: 11px;
-		line-height: 1.4;
-	}
+	/* Every row in every package (the pages' own rows carry min-h-11 too): a shared rule,
+	   tightened here from the 2.25 rem it had. */
 	/* Every single-line row is the same 40 px, whatever its control: pop-up buttons, segmented
 	   controls and small buttons are sized to sit inside it, not to stretch it. */
 	.if-admin .bg-group .min-h-11,
 	.if-admin .bg-group .min-h-14 {
 		min-height: 40px;
-	}
-	/* The label's own line height, so a pop-up's value sits on the row label's baseline. */
-	.if-admin .bg-group .if-popup {
-		height: 24px;
-		line-height: 1.375;
-	}
-	.if-admin .if-seg > button {
-		padding-top: 2px;
-		padding-bottom: 2px;
-		font-size: 13px;
-		line-height: 18px;
-	}
-	.if-admin .bg-group [data-size='small'] {
-		height: 24px;
 	}
 	.if-admin .bg-group .py-2\.5 {
 		padding-top: 0.375rem;

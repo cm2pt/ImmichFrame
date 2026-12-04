@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { newPasswordProblem } from './sign-in';
+	import { newPasswordProblem, serverErrorFor, setupReturn } from './sign-in';
 
 	interface Props {
 		error?: string;
@@ -20,6 +20,10 @@
 	let missing = $derived(checked && password.length === 0);
 	// Said at once on Return, before anything is sent (the server refuses it in the same words).
 	let problem = $derived(checked ? newPasswordProblem(password) : null);
+	// The server's refusal is about the password that was sent: it goes once that's changed.
+	let sent = $state<string | null>(null);
+	let serverError = $derived(serverErrorFor(error, password, sent));
+	let repeatField: HTMLInputElement | undefined = $state();
 	let canSubmit = $derived(
 		password.length > 0 && confirmation === password && !newPasswordProblem(password)
 	);
@@ -27,7 +31,13 @@
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		checked = true;
+		// Return in the first field with the second still empty goes on to it, as iOS does.
+		if (setupReturn(password, confirmation) === 'repeat') {
+			repeatField?.focus();
+			return;
+		}
 		if (!canSubmit || working) return;
+		sent = password;
 		working = true;
 		try {
 			await onsetup(password);
@@ -74,6 +84,7 @@
 				<label for="{uid}-repeat" class="w-24 shrink-0 text-[0.9375rem]">Repeat</label>
 				<input
 					id="{uid}-repeat"
+					bind:this={repeatField}
 					type="password"
 					autocomplete="new-password"
 					placeholder="Same password"
@@ -91,13 +102,13 @@
 		</div>
 		<p
 			id="{uid}-message"
-			class="mt-2 min-h-5 px-4 text-[0.8125rem] {mismatch || missing || problem || error
+			class="mt-2 min-h-5 px-4 text-[0.8125rem] {mismatch || missing || problem || serverError
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: 'text-label-2'}"
 			role="alert"
 		>
 			{problem ||
-				error ||
+				serverError ||
 				(missing ? 'Choose a password.' : mismatch ? 'The passwords don’t match.' : '')}
 		</p>
 

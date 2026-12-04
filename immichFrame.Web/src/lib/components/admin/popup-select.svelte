@@ -25,28 +25,35 @@
 
 <!-- Apple's pop-up button: the current value and an up-down chevron. A native <select>
      underneath opens the system's own menu (and its picker wheel on iPhone). It is clipped to
-     the button: unclipped, its width (that of the longest option) widened the page on phones. -->
-<label
-	class="if-popup relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:pl-2 text-[0.875rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary md:text-[0.8125rem] {disabled
-		? 'pointer-events-none opacity-40'
-		: ''}"
->
-	{#if short !== current}
-		<span class="truncate sm:hidden">{short}</span>
-		<span class="hidden truncate sm:inline">{current}</span>
-	{:else}
-		<span class="truncate">{current}</span>
-	{/if}
-	<Glyph name="chevronsUpDown" size={13} stroke={2} class="text-label-2" />
-	<select
-		class="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0"
-		aria-label={label}
-		{disabled}
-		{value}
-		onchange={(e) => onchange(e.currentTarget.value)}
+     the button: unclipped, its width (that of the longest option) widened the page on phones.
+     The wrapper is a flex box, so the button never sits on a surrounding line of text (it sat a
+     pixel below the row label's baseline). On a Mac it is 24 px with the label's line height and
+     shows a soft rounded fill under the pointer, as fields do; it is drawn shifted right by its
+     own padding (a translate, which leaves the layout alone), so the chevron ends on the row's
+     trailing edge. -->
+<span class="flex max-w-full min-w-0 mac:translate-x-2">
+	<label
+		class="if-popup relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:pl-2 text-[0.875rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary md:text-[0.8125rem] mac:h-6 mac:pr-2 mac:text-[13px]! mac:leading-[1.375] transition-colors pointer-fine:hover:bg-black/5 dark:pointer-fine:hover:bg-white/8 {disabled
+			? 'pointer-events-none opacity-40'
+			: ''}"
 	>
-		{#each options as option (option.value)}
-			<option value={option.value}>{option.label}</option>
-		{/each}
-	</select>
-</label>
+		{#if short !== current}
+			<span class="truncate sm:hidden">{short}</span>
+			<span class="hidden truncate sm:inline">{current}</span>
+		{:else}
+			<span class="truncate">{current}</span>
+		{/if}
+		<Glyph name="chevronsUpDown" size={13} stroke={2} class="text-label-2" />
+		<select
+			class="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0"
+			aria-label={label}
+			{disabled}
+			{value}
+			onchange={(e) => onchange(e.currentTarget.value)}
+		>
+			{#each options as option (option.value)}
+				<option value={option.value}>{option.label}</option>
+			{/each}
+		</select>
+	</label>
+</span>

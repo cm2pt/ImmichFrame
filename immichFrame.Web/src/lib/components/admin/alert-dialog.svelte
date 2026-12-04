@@ -15,7 +15,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { holdFocus } from './modal-focus';
 	import { alertOrder } from './alert-order';
-	import { measureButton, mustStack } from './alert-fit';
+	import { measureButton, mustStack, resizeGuard } from './alert-fit';
 
 	interface Props {
 		title: string;
@@ -55,19 +55,15 @@
 			(el) => el.getClientRects().length > 0
 		);
 
-	// Measuring stacks or unstacks the row, which resizes it: the ResizeObserver ignores what it
-	// reports until two frames later, or each measure would set off the next.
-	let measuring = false;
-
 	/** Whether a button's label is cut off in the row shown on this device. */
 	async function measure() {
 		if (buttons.length !== 2) return;
-		measuring = true;
-		requestAnimationFrame(() => requestAnimationFrame(() => (measuring = false)));
 		tooLong = false;
 		await tick();
 		tooLong = mustStack(
-			[...(visibleRow()?.querySelectorAll<HTMLElement>('button') ?? [])].map(measureButton)
+			[...(visibleRow()?.querySelectorAll<HTMLElement>('button') ?? [])].map((b) =>
+				measureButton(b)
+			)
 		);
 		await tick();
 		// Focus may still sit on a button the breakpoint just hid (browsers move it to the page
@@ -81,15 +77,17 @@
 	}
 	$effect(() => {
 		void buttons.map((b) => b.label).join();
-		untrack(measure);
+		// Held for two frames after each measure (stacking resizes the row), never dropped.
+		const guard = resizeGuard(
+			() => void measure(),
+			(callback) => requestAnimationFrame(callback)
+		);
+		untrack(guard.run);
 		const onFocus = (e: FocusEvent) => (lastFocused = (e.target as HTMLElement).textContent);
 		panel?.addEventListener('focusin', onFocus);
 		// A ResizeObserver also catches what fires no resize event: a larger text size, the font
 		// loading, the breakpoint flipping which row is shown.
-		// (In the next frame: changing the row inside the observer's own callback is a loop.)
-		const observer = new ResizeObserver(() => {
-			if (!measuring) requestAnimationFrame(measure);
-		});
+		const observer = new ResizeObserver(() => guard.resized());
 		for (const row of panel?.querySelectorAll('[data-alert-row]') ?? []) observer.observe(row);
 		return () => {
 			observer.disconnect();
@@ -159,12 +157,12 @@
 			<img src="/logo.svg" alt="" class="mx-auto mb-2.5 hidden h-12 w-12 md:block" />
 			<h2
 				id="{uid}-title"
-				class="text-[1.0625rem] leading-snug font-semibold md:text-[13px] md:font-bold"
+				class="text-[17px] leading-snug font-semibold md:text-[13px] md:font-bold"
 			>
 				{title}
 			</h2>
 			{#if message}
-				<p id="{uid}-message" class="mt-1 text-[0.8125rem] leading-snug md:text-[11px]">
+				<p id="{uid}-message" class="mt-1 text-[13px] leading-snug md:text-[11px]">
 					{message}
 				</p>
 			{/if}
@@ -182,7 +180,7 @@
 				<button
 					type="button"
 					data-preferred={button.preferred ? '' : undefined}
-					class="min-h-11 px-3 text-[1.0625rem] focus-visible:bg-black/10 focus-visible:!outline-none dark:focus-visible:bg-white/15 border-sep {stacked
+					class="min-h-11 px-3 text-[17px] focus-visible:bg-black/10 focus-visible:!outline-none dark:focus-visible:bg-white/15 border-sep {stacked
 						? 'border-t py-2 leading-snug first:border-t-0'
 						: 'overflow-hidden border-l whitespace-nowrap first:border-l-0'} {button.preferred
 						? 'font-semibold'

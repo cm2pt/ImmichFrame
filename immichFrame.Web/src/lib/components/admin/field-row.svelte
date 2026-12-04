@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { fieldCommitter } from './field-commit';
-	import { middleTruncate } from './middle-truncate';
+	import { fieldCommitter, sizerText } from './field-commit';
+	import { fontOf, middleTruncate, textWidth } from './middle-truncate';
 
 	interface Props {
 		title: string;
@@ -42,29 +42,27 @@
 	// Long paths, while not being edited: cut in the middle to the room there is, like Finder
 	// ("/private/tmp/c…/immich.key", or "/run/secr…mily-frame" when the file name alone is too
 	// long), measured in the field's own font and again whenever the column resizes.
+	// The text as typed: some rows keep it to themselves until it's committed (an account's
+	// server address, a key entered again), so `value` alone would leave the field its old width.
+	let live = $derived(value ?? '');
 	let room = $state(0);
 	let font = $state('');
 	const shown = $derived.by(() => {
-		const v = value ?? '';
-		if (truncate !== 'middle' || focused || !v || !room || !font) return null;
-		const ctx = document.createElement('canvas').getContext('2d');
-		if (!ctx) return null;
-		ctx.font = font;
-		return middleTruncate(v, room, (t) => ctx.measureText(t).width);
+		if (truncate !== 'middle' || focused || !live || !room || !font) return null;
+		const width = textWidth(font);
+		return width ? middleTruncate(live, room, width) : null;
 	});
 	function measureRoom(node: HTMLElement) {
 		const update = () => {
 			room = node.clientWidth;
-			font = getComputedStyle(node).font;
+			font = fontOf(getComputedStyle(node));
 		};
 		const observer = new ResizeObserver(update);
 		observer.observe(node);
 		return { destroy: () => observer.disconnect() };
 	}
-	// What the invisible sizer holds: the text as drawn (a password as its dots).
-	const sizer = $derived(
-		type === 'password' && value ? '•'.repeat(value.length) : value || placeholder
-	);
+	// What the invisible sizer holds: the text as typed, as drawn (sizerText).
+	const sizer = $derived(sizerText(type, live, placeholder));
 </script>
 
 <!-- A label on the left and a borderless, right-aligned field: iOS Settings' text rows. -->
@@ -73,7 +71,9 @@
 	data-setting={title}
 	{id}
 >
-	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] md:text-[0.875rem]">{title}</label>
+	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] mac:text-[13px]! md:text-[0.875rem]"
+		>{title}</label
+	>
 	<!-- The value column. On a Mac the field (and its hover fill) is as wide as its text, with a
 	     minimum, and its text ends on the row's trailing edge (the negative margin takes back
 	     the fill's padding); on a phone the whole column is the field, an easy tap. -->
@@ -84,7 +84,7 @@
 			<!-- Sizes the field to its text on a Mac (invisible; the field draws the text). -->
 			<span
 				aria-hidden="true"
-				class="invisible col-start-1 row-start-1 hidden overflow-hidden px-2 text-[0.875rem] whitespace-pre md:block"
+				class="invisible col-start-1 row-start-1 hidden overflow-hidden px-2 text-[0.875rem] mac:text-[13px]! whitespace-pre md:block"
 				>{sizer}</span
 			>
 			<input
@@ -101,6 +101,7 @@
 				}}
 				onblur={() => (focused = false)}
 				oninput={(e) => {
+					live = e.currentTarget.value;
 					committer.input(e.currentTarget);
 					oninput(e.currentTarget.value);
 				}}
@@ -111,21 +112,18 @@
 				aria-invalid={invalid || undefined}
 				aria-describedby={describedby}
 				{maxlength}
-				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {truncate ===
-					'middle' &&
-				!focused &&
-				value
+				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] mac:text-[13px]! outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {shown
 					? 'text-transparent'
 					: ''}"
 			/>
 		</span>
-		{#if truncate === 'middle' && !focused && value}
+		{#if truncate === 'middle' && !focused && live}
 			<!-- Drawn over the field (whose own text is transparent meanwhile) and clipped to the
 			     column, so a long path never runs over the label. -->
 			<span
 				aria-hidden="true"
 				use:measureRoom
-				class="pointer-events-none absolute inset-0 overflow-hidden text-right text-[1rem] leading-[inherit] whitespace-pre md:text-[0.875rem] {shown
+				class="pointer-events-none absolute inset-0 overflow-hidden text-right text-[1rem] mac:text-[13px]! leading-[inherit] whitespace-pre md:text-[0.875rem] {shown
 					? 'flex items-center justify-end'
 					: 'invisible'}">{shown ?? ''}</span
 			>
