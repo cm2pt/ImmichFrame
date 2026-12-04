@@ -347,6 +347,34 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             Assert.That(finished, Is.SameAs(work), "GetNextAsset waited for the silent account");
         }
 
+        // REGRESSION (re-review of F1): an ordered slideshow's deck for a big library takes longer
+        // than the deadline to build. With one account it was cut off (502), and the account then
+        // rested for 2 minutes although the deck was ready. Nobody can stand in, so it's waited for.
+        [Test]
+        public async Task GetAssets_OneAccountBuildingAShuffleDeck_IsWaitedFor()
+        {
+            var assets = Enumerable.Range(0, 3).Select(_ => CreateAsset()).ToList();
+            var only = new Mock<IAccountImmichFrameLogic>();
+            only.SetupGet(a => a.KeepsOrder).Returns(true);
+            only.Setup(a => a.GetTotalAssets()).ReturnsAsync(3);
+            only.Setup(a => a.GetAssets(It.IsAny<int>())).Returns(async () =>
+            {
+                await Task.Delay(400);
+                return (IEnumerable<AssetResponseDto>)assets;
+            });
+            var health = new AccountHealth(NullLogger.Instance) { Deadline = TimeSpan.FromMilliseconds(50) };
+            var strategy = new TotalAccountImagesSelectionStrategy(
+                NullLogger<TotalAccountImagesSelectionStrategy>.Instance, _mockTracker.Object, [only.Object], health);
+
+            var dealt = (await strategy.GetAssets()).Select(t => t.Item2).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(dealt, Is.EqualTo(assets));
+                Assert.That(health.IsResting(only.Object, out _), Is.False);
+            });
+        }
+
         // REGRESSION (review of Q-F1): after missing the deadline once, the silent account was asked
         // again by the next request, so every photo still waited the deadline. It rests instead.
         [Test]

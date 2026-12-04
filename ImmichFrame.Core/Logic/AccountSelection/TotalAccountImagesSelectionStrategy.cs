@@ -7,9 +7,9 @@ namespace ImmichFrame.Core.Logic.AccountSelection;
 
 /// <summary>
 /// Shares the slideshow between accounts by their photo counts. An account that can't be read
-/// (a refused key, a server that doesn't answer in time) is left out for a while and then asked
-/// again (see <see cref="AccountHealth"/>), so the others keep the frame going; only when every
-/// account fails does a request fail.
+/// (a refused key, a server that doesn't answer in time) is left out for a while when another
+/// can stand in (see <see cref="AccountHealth"/>), so the others keep the frame going; only when
+/// every account fails does a request fail.
 /// </summary>
 public class TotalAccountImagesSelectionStrategy(
     ILogger<TotalAccountImagesSelectionStrategy> _logger,
@@ -28,7 +28,7 @@ public class TotalAccountImagesSelectionStrategy(
             return null;
         }
 
-        var candidates = await _health.FromEach(_accounts, logic => logic.GetTotalAssets());
+        var candidates = await _health.FromEach(_accounts, logic => logic.GetTotalAssets(), "total");
         while (true)
         {
             var chosen = await candidates.ChooseOne(c => Task.FromResult(c.Result));
@@ -41,7 +41,9 @@ public class TotalAccountImagesSelectionStrategy(
             AssetResponseDto? asset;
             try
             {
-                asset = await _health.Ask(chosen.Account, () => chosen.Account.GetNextAsset());
+                // Without another account to stand in, there's no reason to stop waiting.
+                var others = candidates.Count(c => c.Result > 0 && !ReferenceEquals(c.Account, chosen.Account)) > 0;
+                asset = await _health.Ask(chosen.Account, "next", () => chosen.Account.GetNextAsset(), withDeadline: others);
             }
             catch (Exception) when (candidates.Count(c => c.Result > 0) > 1)
             {
@@ -67,7 +69,7 @@ public class TotalAccountImagesSelectionStrategy(
     /// </summary>
     private async Task<List<(IAccountImmichFrameLogic Account, double Proportion)>> GetProportions()
     {
-        var totals = await _health.FromEach(_accounts, logic => logic.GetTotalAssets());
+        var totals = await _health.FromEach(_accounts, logic => logic.GetTotalAssets(), "total");
         var sum = totals.Sum(t => t.Result);
         // No account reported any assets: avoid 0/0 NaN proportions; uniform weights keep the
         // (empty) batches intact.
@@ -127,7 +129,7 @@ public class TotalAccountImagesSelectionStrategy(
             }
 
             return assets.Select(asset => (d.Account, asset)).ToList();
-        });
+        }, peek ? "peek" : "deal");
 
         return lists.Select(l => l.Result).Interleave().ToList();
     }
@@ -154,7 +156,7 @@ public class TotalAccountImagesSelectionStrategy(
             var proportion = p.Proportion / maxAccount;
             _logger.LogDebug("Retrieved {total} asset(s) for account [{account}], will take {proportion}%", assets.Count, p.Account, proportion * 100);
             return assets.Shuffle().TakeProportional(proportion).ToList();
-        });
+        }, "batch");
 
         _logger.LogDebug("Processing {} list(s) of asset(s) of length {}", accountAssetTupleList.Count, string.Join(",", accountAssetTupleList.Select(a => a.Result.Count)));
 

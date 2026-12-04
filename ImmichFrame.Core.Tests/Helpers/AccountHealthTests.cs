@@ -95,8 +95,10 @@ public class AccountHealthTests
         Assert.That(good.Asked, Is.EqualTo(4));
     }
 
+    // Resting only skips an account when another can stand in: a lone broken account is asked
+    // every time (and fails every time), instead of failing without being asked.
     [Test]
-    public async Task EveryAccountResting_FailsWithItsErrorWithoutAsking()
+    public void EveryAccountResting_IsAskedAnyway()
     {
         var broken = Broken();
         var health = Health();
@@ -107,9 +109,66 @@ public class AccountHealthTests
         Assert.Multiple(() =>
         {
             Assert.That(again!.Message, Is.EqualTo("refused"));
-            Assert.That(broken.Asked, Is.EqualTo(1));
+            Assert.That(broken.Asked, Is.EqualTo(2));
         });
-        await Task.CompletedTask;
+    }
+
+    // REGRESSION (re-review of F1): with one account, a slow answer (an 8-second hiccup, a deck
+    // for a big library) was cut off at the deadline. Nobody can stand in, so it's waited for.
+    [Test]
+    public async Task TheOnlyAccount_IsWaitedForPastTheDeadline()
+    {
+        var slow = new Account("slow", async () => { await Task.Delay(300); return 5; });
+        var health = Health(TimeSpan.FromMilliseconds(50));
+
+        var answers = await health.FromEach([slow], a => a.Total());
+
+        Assert.That(answers.Select(a => a.Result), Is.EqualTo(new[] { 5 }));
+    }
+
+    // REGRESSION (re-review of F1): an answer that came after the deadline was thrown away, so the
+    // next request asked again (and an ordered slideshow skipped the photos it had dealt).
+    [Test]
+    public async Task ALateAnswer_IsGivenToTheNextRequest_WithoutAskingAgain()
+    {
+        var late = new TaskCompletionSource<int>();
+        var slow = new Account("slow", () => late.Task);
+        var health = Health(TimeSpan.FromMilliseconds(50));
+
+        await health.FromEach([slow, Good("other")], a => a.Total(), "deal");
+        late.SetResult(7);
+        var answers = await health.FromEach([slow, Good("other")], a => a.Total(), "deal");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answers.Single(a => a.Account == slow).Result, Is.EqualTo(7));
+            Assert.That(slow.Asked, Is.EqualTo(1));
+        });
+    }
+
+    // REGRESSION (re-review, R4): requests that came while a call to a hung account was in progress
+    // each asked it again, piling up calls that ran until the HTTP client's timeout.
+    [Test]
+    public async Task RequestsAtOnce_ShareTheCallInProgress()
+    {
+        var hung = Silent();
+        var health = Health(TimeSpan.FromMilliseconds(100));
+
+        await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => health.FromEach([hung, Good()], a => a.Total(), "total")));
+
+        Assert.That(hung.Asked, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task AnAnswerSomeoneGot_IsNotGivenAgain()
+    {
+        var good = Good();
+        var health = Health();
+
+        await health.FromEach([good], a => a.Total(), "deal");
+        await health.FromEach([good], a => a.Total(), "deal");
+
+        Assert.That(good.Asked, Is.EqualTo(2));
     }
 
     [Test]
@@ -117,7 +176,7 @@ public class AccountHealthTests
     {
         var health = Health(TimeSpan.FromMilliseconds(100));
 
-        var ex = Assert.ThrowsAsync<TimeoutException>(() => health.Ask("silent", () => new TaskCompletionSource<int>().Task));
+        var ex = Assert.ThrowsAsync<TimeoutException>(() => health.Ask("silent", "total", () => new TaskCompletionSource<int>().Task, withDeadline: true));
 
         Assert.That(health.IsResting("silent", out var error), Is.True);
         Assert.That(error, Is.SameAs(ex));
@@ -154,5 +213,43 @@ public class AccountHealthTests
             Assert.That(lines[0].Message, Does.Contain("immich-family.local"));
             Assert.That(lines[3].Message, Does.Contain("can be read again"));
         });
+    }
+
+    // REGRESSION (re-review of F1): with one account, a single slow or failed call (an Immich
+    // restart, an 8-second hiccup) made the frame and Up next fail for the whole 2-minute rest,
+    // without asking Immich again although it was back. Resting only helps when another account
+    // can stand in: when every account is resting, ask them anyway.
+    [Test]
+    public async Task TheOnlyAccount_IsAskedAgain_EvenWhileResting()
+    {
+        var fail = true;
+        var only = new Account("only", () => fail ? Task.FromException<int>(new HttpRequestException("reset")) : Task.FromResult(5));
+        var health = Health();
+
+        Assert.ThrowsAsync<HttpRequestException>(() => health.FromEach([only], a => a.Total()));
+        fail = false; // Immich answers again a moment later
+        var answers = await health.FromEach([only], a => a.Total());
+
+        Assert.That(answers.Select(a => a.Result), Is.EqualTo(new[] { 5 }));
+    }
+
+    // REGRESSION (re-review of F1): a call that missed the deadline but then finished (an ordered
+    // slideshow's deck for a big library takes longer than 8 s to build) still left the account
+    // out for 2 minutes, although it had answered. A late success ends the rest.
+    [Test]
+    public async Task ACallThatFinishesAfterTheDeadline_EndsTheRest()
+    {
+        var late = new TaskCompletionSource<int>();
+        var calls = 0;
+        var slow = new Account("slow", () => ++calls == 1 ? late.Task : Task.FromResult(5));
+        var other = Good("other");
+        var health = Health(TimeSpan.FromMilliseconds(50));
+
+        await health.FromEach(new[] { slow, other }, a => a.Total()); // slow misses the deadline
+        late.SetResult(5);                                           // ...and answers soon after
+        await Task.Delay(50);
+        var answers = await health.FromEach(new[] { slow, other }, a => a.Total());
+
+        Assert.That(answers.Select(a => a.Account.ToString()), Does.Contain("slow"));
     }
 }

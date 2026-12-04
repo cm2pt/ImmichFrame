@@ -17,16 +17,19 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
 
     public MultiImmichFrameLogicDelegate(IServerSettings serverSettings,
         Func<IAccountSettings, IAccountImmichFrameLogic> logicFactory, ILogger<MultiImmichFrameLogicDelegate> logger,
-        Func<IList<IAccountImmichFrameLogic>, IAccountSelectionStrategy> strategyFactory)
+        Func<IList<IAccountImmichFrameLogic>, AccountHealth, IAccountSelectionStrategy> strategyFactory,
+        AccountHealth? health = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _health = new AccountHealth(_logger);
+        _health = health ?? new AccountHealth(_logger);
         _serverSettings = serverSettings;
         _accountToDelegate = serverSettings.Accounts.ToFrozenDictionary(
             keySelector: a => a,
             elementSelector: logicFactory
         );
-        _accountSelectionStrategy = strategyFactory(_accountToDelegate.Values.ToList());
+        // One record of the accounts' health for everything asking them, so a call in progress is
+        // shared and a failure seen by one is known to the other.
+        _accountSelectionStrategy = strategyFactory(_accountToDelegate.Values.ToList(), _health);
     }
 
     public async Task<AssetResponseDto?> GetNextAsset() => (await _accountSelectionStrategy.GetNextAsset())?.ToAsset();
@@ -66,7 +69,7 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
     /// </summary>
     public async Task<long> GetTotalAssets()
     {
-        var totals = await _health.FromEach(_accountToDelegate.Values, account => account.GetTotalAssets());
+        var totals = await _health.FromEach(_accountToDelegate.Values, account => account.GetTotalAssets(), "total");
         return totals.Sum(t => t.Result);
     }
 

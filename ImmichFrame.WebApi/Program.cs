@@ -103,8 +103,8 @@ builder.Services.AddSingleton<IServerBehaviorSettings>(srv => srv.GetRequiredSer
 builder.Services.AddSingleton<IWeatherService, OpenWeatherMapService>();
 builder.Services.AddSingleton<ICalendarService, IcalCalendarService>();
 builder.Services.AddSingleton<IAssetAccountTracker, BloomFilterAssetAccountTracker>();
-builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, IAccountSelectionStrategy>>(srv =>
-    accounts => ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts));
+builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, AccountHealth, IAccountSelectionStrategy>>(srv =>
+    (accounts, health) => ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts, health));
 builder.Services.AddHttpClient(); // Ensures IHttpClientFactory is available
 builder.Services.AddImmichApiHttpClient(); // Client carrying the Immich API key; must not follow redirects
 
