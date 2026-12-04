@@ -7,14 +7,17 @@ namespace ImmichFrame.Core.Logic.AccountSelection;
 
 /// <summary>
 /// Shares the slideshow between accounts by their photo counts. An account that can't be read
-/// (a refused key, a server that doesn't answer) is skipped and asked again next time, so the
-/// others keep the frame going; only when every account fails does a request fail.
+/// (a refused key, a server that doesn't answer in time) is left out for a while and then asked
+/// again (see <see cref="AccountHealth"/>), so the others keep the frame going; only when every
+/// account fails does a request fail.
 /// </summary>
 public class TotalAccountImagesSelectionStrategy(
     ILogger<TotalAccountImagesSelectionStrategy> _logger,
     IAssetAccountTracker _tracker,
-    IList<IAccountImmichFrameLogic> _accounts) : IAccountSelectionStrategy
+    IList<IAccountImmichFrameLogic> _accounts,
+    AccountHealth? health = null) : IAccountSelectionStrategy
 {
+    private readonly AccountHealth _health = health ?? new AccountHealth(_logger);
     private readonly Dictionary<IAccountImmichFrameLogic, double> _carry = new(ReferenceEqualityComparer.Instance);
 
     public async Task<(IAccountImmichFrameLogic, AssetResponseDto)?> GetNextAsset()
@@ -25,7 +28,7 @@ public class TotalAccountImagesSelectionStrategy(
             return null;
         }
 
-        var candidates = await _accounts.FromEachSkippingFailures(logic => logic.GetTotalAssets(), _logger);
+        var candidates = await _health.FromEach(_accounts, logic => logic.GetTotalAssets());
         while (true)
         {
             var chosen = await candidates.ChooseOne(c => Task.FromResult(c.Result));
@@ -38,12 +41,11 @@ public class TotalAccountImagesSelectionStrategy(
             AssetResponseDto? asset;
             try
             {
-                asset = await chosen.Account.GetNextAsset();
+                asset = await _health.Ask(chosen.Account, () => chosen.Account.GetNextAsset());
             }
-            catch (Exception ex) when (candidates.Count(c => c.Result > 0) > 1)
+            catch (Exception) when (candidates.Count(c => c.Result > 0) > 1)
             {
-                // Another account has photos: show one of those instead.
-                _logger.LogWarning("Skipping {account} for now, it couldn't be read: {message}", chosen.Account, ex.Message);
+                // Another account has photos: show one of those instead (the failure is logged).
                 candidates.Remove(chosen);
                 continue;
             }
@@ -65,7 +67,7 @@ public class TotalAccountImagesSelectionStrategy(
     /// </summary>
     private async Task<List<(IAccountImmichFrameLogic Account, double Proportion)>> GetProportions()
     {
-        var totals = await _accounts.FromEachSkippingFailures(logic => logic.GetTotalAssets(), _logger);
+        var totals = await _health.FromEach(_accounts, logic => logic.GetTotalAssets());
         var sum = totals.Sum(t => t.Result);
         // No account reported any assets: avoid 0/0 NaN proportions; uniform weights keep the
         // (empty) batches intact.
@@ -116,7 +118,7 @@ public class TotalAccountImagesSelectionStrategy(
             }
         }
 
-        var lists = await due.FromEachSkippingFailures(async d =>
+        var lists = await _health.FromEach(due, d => d.Account, async d =>
         {
             var assets = (peek ? await d.Account.PeekAssets(d.Count) : await d.Account.GetAssets(d.Count)).ToList();
             foreach (var asset in assets)
@@ -125,7 +127,7 @@ public class TotalAccountImagesSelectionStrategy(
             }
 
             return assets.Select(asset => (d.Account, asset)).ToList();
-        }, _logger);
+        });
 
         return lists.Select(l => l.Result).Interleave().ToList();
     }
@@ -146,13 +148,13 @@ public class TotalAccountImagesSelectionStrategy(
         var proportions = await GetProportions();
         var maxAccount = proportions.Max(p => p.Proportion);
 
-        var accountAssetTupleList = await proportions.FromEachSkippingFailures(async p =>
+        var accountAssetTupleList = await _health.FromEach(proportions, p => p.Account, async p =>
         {
             var assets = (await p.Account.GetAssets()).ToList();
             var proportion = p.Proportion / maxAccount;
             _logger.LogDebug("Retrieved {total} asset(s) for account [{account}], will take {proportion}%", assets.Count, p.Account, proportion * 100);
             return assets.Shuffle().TakeProportional(proportion).ToList();
-        }, _logger);
+        });
 
         _logger.LogDebug("Processing {} list(s) of asset(s) of length {}", accountAssetTupleList.Count, string.Join(",", accountAssetTupleList.Select(a => a.Result.Count)));
 
@@ -164,7 +166,7 @@ public class TotalAccountImagesSelectionStrategy(
             }
         }
 
-        var all = accountAssetTupleList.SelectMany(tuple => tuple.Result.Select(asset => (tuple.Account.Account, asset))).ToList();
+        var all = accountAssetTupleList.SelectMany(tuple => tuple.Result.Select(asset => (tuple.Item.Account, asset))).ToList();
 
         _logger.LogDebug("Returning {count} asset(s)", all.Count);
 

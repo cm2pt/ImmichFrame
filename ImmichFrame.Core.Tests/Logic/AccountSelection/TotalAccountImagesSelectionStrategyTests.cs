@@ -1,6 +1,7 @@
 using Moq;
 using NUnit.Framework;
 using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.AccountSelection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -111,7 +112,7 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             Assert.That(result!.Value.Item2.Id, Is.EqualTo(asset.Id));
             _mockTracker.Verify(t => t.RecordAssetLocation(account.Object, asset.Id), Times.Once);
         }
-    
+
         [Test]
         public async Task GetAssets_OrderedAccounts_DealTheirShare_WithoutDroppingOrShuffling()
         {
@@ -302,5 +303,75 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             var strategy = CreateStrategy(CreateBrokenAccount(keepsOrder: true).Object);
             Assert.ThrowsAsync<ApiException>(() => strategy.PeekAssets());
         }
-}
+
+        // One account whose server never answers (a powered-off NAS, a blackholed address): the
+        // Immich client's own timeout is HttpClient's default 100 s, and nothing remembers the failure.
+        private static Mock<IAccountImmichFrameLogic> CreateSilentAccount()
+        {
+            var never = new TaskCompletionSource<long>();
+            var mock = new Mock<IAccountImmichFrameLogic>();
+            mock.Setup(a => a.GetTotalAssets()).Returns(never.Task);
+            mock.Setup(a => a.GetAssets()).Returns(new TaskCompletionSource<IEnumerable<AssetResponseDto>>().Task);
+            mock.Setup(a => a.GetNextAsset()).Returns(new TaskCompletionSource<AssetResponseDto?>().Task);
+            return mock;
+        }
+
+        // REGRESSION (review of Q-F1): an unreachable account still stopped the frame. Each request
+        // waited for it (75 s on macOS, up to 100 s on Linux, every time) before using the others.
+        // A slow account must be given up on after a short deadline and left out of that request.
+        [Test]
+        public async Task GetAssets_AnAccountThatNeverAnswers_DoesntHoldUpTheOthers()
+        {
+            var assets = Enumerable.Range(0, 5).Select(_ => CreateAsset()).ToList();
+            var good = CreateAccount(5, assets);
+            var strategy = CreateStrategy(CreateSilentAccount().Object, good.Object);
+
+            var work = strategy.GetAssets();
+            var finished = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(15)));
+
+            Assert.That(finished, Is.SameAs(work), "GetAssets waited for the silent account");
+            Assert.That((await work).Select(t => t.Item2), Is.EquivalentTo(assets));
+        }
+
+        [Test]
+        public async Task GetNextAsset_AnAccountThatNeverAnswers_DoesntHoldUpTheOthers()
+        {
+            var asset = CreateAsset();
+            var good = CreateAccount(1, new[] { asset });
+            good.Setup(a => a.GetNextAsset()).ReturnsAsync(asset);
+            var strategy = CreateStrategy(CreateSilentAccount().Object, good.Object);
+
+            var work = strategy.GetNextAsset();
+            var finished = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(15)));
+
+            Assert.That(finished, Is.SameAs(work), "GetNextAsset waited for the silent account");
+        }
+
+        // REGRESSION (review of Q-F1): after missing the deadline once, the silent account was asked
+        // again by the next request, so every photo still waited the deadline. It rests instead.
+        [Test]
+        public async Task GetNextAsset_ASilentAccount_IsNotWaitedForAgain()
+        {
+            var asset = CreateAsset();
+            var good = CreateAccount(1, new[] { asset });
+            good.Setup(a => a.GetNextAsset()).ReturnsAsync(asset);
+            var silent = CreateSilentAccount();
+            var health = new AccountHealth(NullLogger.Instance) { Deadline = TimeSpan.FromMilliseconds(200) };
+            var strategy = new TotalAccountImagesSelectionStrategy(
+                NullLogger<TotalAccountImagesSelectionStrategy>.Instance, _mockTracker.Object,
+                [silent.Object, good.Object], health);
+
+            await strategy.GetNextAsset();
+            var second = System.Diagnostics.Stopwatch.StartNew();
+            var result = await strategy.GetNextAsset();
+            second.Stop();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result!.Value.Item2, Is.SameAs(asset));
+                Assert.That(second.Elapsed, Is.LessThan(TimeSpan.FromMilliseconds(150)));
+                silent.Verify(a => a.GetTotalAssets(), Times.Once);
+            });
+        }
+    }
 }

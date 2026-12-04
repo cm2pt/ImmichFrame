@@ -13,12 +13,14 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
     private readonly IServerSettings _serverSettings;
     private readonly IAccountSelectionStrategy _accountSelectionStrategy;
     private readonly ILogger<MultiImmichFrameLogicDelegate> _logger;
+    private readonly AccountHealth _health;
 
     public MultiImmichFrameLogicDelegate(IServerSettings serverSettings,
         Func<IAccountSettings, IAccountImmichFrameLogic> logicFactory, ILogger<MultiImmichFrameLogicDelegate> logger,
         Func<IList<IAccountImmichFrameLogic>, IAccountSelectionStrategy> strategyFactory)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _health = new AccountHealth(_logger);
         _serverSettings = serverSettings;
         _accountToDelegate = serverSettings.Accounts.ToFrozenDictionary(
             keySelector: a => a,
@@ -58,10 +60,13 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
     public Task<AssetResponse> GetAsset(Guid assetId, AssetTypeEnum? assetType = null, string? rangeHeader = null)
         => _accountSelectionStrategy.ForAsset(assetId, logic => logic.GetAsset(assetId, assetType, rangeHeader));
 
-    /// <summary>The photos of the accounts that can be read; an account that fails is left out (and logged).</summary>
+    /// <summary>
+    /// The photos of the accounts that can be read; an account that fails or doesn't answer in
+    /// time is left out for a while (and logged).
+    /// </summary>
     public async Task<long> GetTotalAssets()
     {
-        var totals = await _accountToDelegate.Values.FromEachSkippingFailures(account => account.GetTotalAssets(), _logger);
+        var totals = await _health.FromEach(_accountToDelegate.Values, account => account.GetTotalAssets());
         return totals.Sum(t => t.Result);
     }
 
