@@ -21,28 +21,18 @@ public class AdminSignInThrottle(TimeProvider time)
     /// <summary>A cap on remembered addresses, so a flood of them can't fill memory.</summary>
     public const int MaxTracked = 1000;
 
-    internal sealed class Failures
+    private sealed class Failures
     {
         public int Count;
-
-        /// <summary>Tries begun and not yet ended: each counts as a failure until it ends.</summary>
-        public int InFlight;
-
         public DateTimeOffset Last;
     }
 
-    /// <summary>A try reserved by <see cref="TryBegin"/>; pass it to <see cref="End"/>.</summary>
-    public sealed class SignInTry
+    /// <summary>How a sign-in went.</summary>
+    public enum Outcome
     {
-        internal SignInTry(string address, Failures entry)
-        {
-            Address = address;
-            Entry = entry;
-        }
-
-        internal string Address { get; }
-        internal Failures Entry { get; }
-        internal bool Ended { get; set; }
+        Right,
+        Wrong,
+        Throttled
     }
 
     private readonly ConcurrentDictionary<string, Failures> _failures = new(StringComparer.Ordinal);
@@ -63,11 +53,13 @@ public class AdminSignInThrottle(TimeProvider time)
     }
 
     /// <summary>
-    /// Checks and reserves a try for this address in one step, so requests sent at the same
-    /// moment can't all pass the check before any of them is counted: a try counts as a failure
-    /// until <see cref="End"/> says how it went. Returns how long to wait when it may not try now.
+    /// One sign-in from this address: refused while it must wait, otherwise the password is
+    /// checked and the outcome counted, all under the address's lock. Requests sent at the same
+    /// moment take turns, so they can't all pass the check before any wrong one is counted, and
+    /// a right password is never refused for tries that were still in progress.
     /// </summary>
-    public TimeSpan? TryBegin(string address, out SignInTry? attempt)
+    /// <param name="isRight">Checks the password (a constant-time comparison); runs at most once.</param>
+    public Outcome Attempt(string address, Func<bool> isRight, out TimeSpan retryAfter)
     {
         var now = time.GetUtcNow();
         var failures = EntryFor(address, now);
@@ -75,57 +67,37 @@ public class AdminSignInThrottle(TimeProvider time)
         {
             if (WaitLeft(failures, now) is { } wait)
             {
-                attempt = null;
-                return wait;
+                retryAfter = wait;
+                return Outcome.Throttled;
             }
 
-            if (failures.InFlight == 0 && now - failures.Last >= ForgetAfter)
+            retryAfter = TimeSpan.Zero;
+            if (isRight())
+            {
+                failures.Count = 0;
+                return Outcome.Right;
+            }
+
+            if (now - failures.Last >= ForgetAfter)
             {
                 failures.Count = 0;
             }
 
-            failures.InFlight++;
+            failures.Count++;
             failures.Last = now;
-            attempt = new SignInTry(address, failures);
-            return null;
+            return Outcome.Wrong;
         }
     }
 
-    /// <summary>Ends a try begun with <see cref="TryBegin"/>: a wrong password counts, a right one starts afresh.</summary>
-    public void End(SignInTry attempt, bool rightPassword)
+    /// <summary>The wait left for an entry; null when none. Caller holds its lock.</summary>
+    private static TimeSpan? WaitLeft(Failures failures, DateTimeOffset now)
     {
-        var failures = attempt.Entry;
-        lock (failures)
-        {
-            if (attempt.Ended)
-            {
-                return;
-            }
-
-            attempt.Ended = true;
-            failures.InFlight--;
-            if (!rightPassword)
-            {
-                failures.Count++;
-                failures.Last = time.GetUtcNow();
-            }
-        }
-
-        if (rightPassword)
-        {
-            _failures.TryRemove(KeyValuePair.Create(attempt.Address, failures));
-        }
-    }
-
-    /// <summary>The wait left for an entry (its tries in flight counted as failures); null when none. Caller holds its lock.</summary>
-    private TimeSpan? WaitLeft(Failures failures, DateTimeOffset now)
-    {
-        if (failures.InFlight == 0 && now - failures.Last >= ForgetAfter)
+        if (now - failures.Last >= ForgetAfter)
         {
             return null;
         }
 
-        var wait = Wait(failures.Count + failures.InFlight) - (now - failures.Last);
+        var wait = Wait(failures.Count) - (now - failures.Last);
         return wait > TimeSpan.Zero ? wait : null;
     }
 
@@ -140,13 +112,13 @@ public class AdminSignInThrottle(TimeProvider time)
     }
 
     /// <summary>Counts a wrong password from this address.</summary>
-    public void Failed(string address)
+    internal void Failed(string address)
     {
         var now = time.GetUtcNow();
         var failures = EntryFor(address, now);
         lock (failures)
         {
-            if (failures.InFlight == 0 && now - failures.Last >= ForgetAfter)
+            if (now - failures.Last >= ForgetAfter)
             {
                 failures.Count = 0;
             }
@@ -157,7 +129,7 @@ public class AdminSignInThrottle(TimeProvider time)
     }
 
     /// <summary>A right password: this address starts afresh.</summary>
-    public void Succeeded(string address) => _failures.TryRemove(address, out _);
+    internal void Succeeded(string address) => _failures.TryRemove(address, out _);
 
     /// <summary>The wait after this many failures in a row.</summary>
     internal static TimeSpan Wait(int failures)
@@ -179,19 +151,18 @@ public class AdminSignInThrottle(TimeProvider time)
             {
                 lock (e.Value)
                 {
-                    return (Address: e.Key, e.Value.Last, e.Value.InFlight);
+                    return (Address: e.Key, e.Value.Last);
                 }
             })
-            .Where(e => e.InFlight == 0) // a try in progress keeps its address
             .ToList();
-        foreach (var (address, _, _) in lastFailures.Where(e => now - e.Last >= ForgetAfter))
+        foreach (var (address, _) in lastFailures.Where(e => now - e.Last >= ForgetAfter))
         {
             _failures.TryRemove(address, out _);
         }
 
         // Still full: forget the addresses that failed longest ago, so new ones are counted.
         var excess = _failures.Count - MaxTracked + 1;
-        foreach (var (address, _, _) in lastFailures.Where(e => now - e.Last < ForgetAfter).OrderBy(e => e.Last).Take(Math.Max(excess, 0)))
+        foreach (var (address, _) in lastFailures.Where(e => now - e.Last < ForgetAfter).OrderBy(e => e.Last).Take(Math.Max(excess, 0)))
         {
             _failures.TryRemove(address, out _);
         }

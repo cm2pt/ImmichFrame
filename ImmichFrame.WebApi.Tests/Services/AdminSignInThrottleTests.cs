@@ -86,44 +86,71 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
-        // REGRESSION (review F4): the check and the count were separate steps, so wrong passwords sent
-        // at the same moment all passed the check before any was counted: far more than the free
-        // tries got through.
-        [Test]
-        public void TriesSentTogether_OnlyTheFreeOnesGetThrough()
+        private int[] AttemptAtOnce(int threads, bool right, string address = "192.168.1.20")
         {
-            const int threads = 64;
-            var attempts = new AdminSignInThrottle.SignInTry?[threads];
+            var outcomes = new AdminSignInThrottle.Outcome[threads];
             using var start = new Barrier(threads);
             var workers = Enumerable.Range(0, threads).Select(i => new Thread(() =>
             {
                 start.SignalAndWait();
-                _throttle.TryBegin("192.168.1.20", out attempts[i]);
+                outcomes[i] = _throttle.Attempt(address, () => right, out _);
             })).ToList();
             workers.ForEach(t => t.Start());
             workers.ForEach(t => t.Join());
+            return Enum.GetValues<AdminSignInThrottle.Outcome>().Select(o => outcomes.Count(x => x == o)).ToArray();
+        }
 
-            var through = attempts.Where(a => a != null).ToList();
-            through.ForEach(a => _throttle.End(a!, rightPassword: false));
+        // REGRESSION (review F4): the check and the count were separate steps, so wrong passwords sent
+        // at the same moment all passed the check before any was counted: far more than the free
+        // tries got through.
+        [Test]
+        public void WrongTriesSentTogether_OnlyTheFreeOnesGetThrough()
+        {
+            var counts = AttemptAtOnce(64, right: false);
 
             Assert.Multiple(() =>
             {
-                Assert.That(through, Has.Count.EqualTo(AdminSignInThrottle.FreeFailures));
+                Assert.That(counts[(int)AdminSignInThrottle.Outcome.Wrong], Is.EqualTo(AdminSignInThrottle.FreeFailures));
+                Assert.That(counts[(int)AdminSignInThrottle.Outcome.Throttled], Is.EqualTo(64 - AdminSignInThrottle.FreeFailures));
                 Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.EqualTo(AdminSignInThrottle.FirstWait));
             });
         }
 
+        // REGRESSION (re-review, R2): right passwords sent together (the admin page loads several
+        // things at once) were counted as tries in progress, and some were answered "Too many tries".
         [Test]
-        public void ATryInProgress_CountsUntilItEnds()
+        public void RightTriesSentTogether_AreNeverThrottled()
+        {
+            for (var burst = 0; burst < 10; burst++)
+            {
+                var counts = AttemptAtOnce(400, right: true);
+                Assert.That(counts[(int)AdminSignInThrottle.Outcome.Right], Is.EqualTo(400), $"burst {burst + 1}");
+            }
+        }
+
+        [Test]
+        public void DuringTheWait_EvenTheRightPasswordWaits_AndIsntChecked()
+        {
+            Fail(AdminSignInThrottle.FreeFailures);
+            var checkedIt = false;
+
+            var outcome = _throttle.Attempt("192.168.1.20", () => checkedIt = true, out var wait);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome, Is.EqualTo(AdminSignInThrottle.Outcome.Throttled));
+                Assert.That(wait, Is.EqualTo(AdminSignInThrottle.FirstWait));
+                Assert.That(checkedIt, Is.False);
+            });
+        }
+
+        [Test]
+        public void ARightPassword_StartsTheCountAfresh()
         {
             Fail(AdminSignInThrottle.FreeFailures - 1);
-            Assert.That(_throttle.TryBegin("192.168.1.20", out var last), Is.Null);
-
-            Assert.That(_throttle.TryBegin("192.168.1.20", out var refused), Is.EqualTo(AdminSignInThrottle.FirstWait));
-            Assert.That(refused, Is.Null);
-
-            _throttle.End(last!, rightPassword: true);
-            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null, "the right password starts afresh");
+            Assert.That(_throttle.Attempt("192.168.1.20", () => true, out _), Is.EqualTo(AdminSignInThrottle.Outcome.Right));
+            Fail(AdminSignInThrottle.FreeFailures - 1);
+            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null);
         }
 
         [TestCase(0.2, "Too many tries. Try again in a second.")]

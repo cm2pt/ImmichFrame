@@ -56,28 +56,16 @@ public class ImmichFrameAdminAuthenticationHandler : AuthenticationHandler<Authe
         }
 
         // Too many wrong passwords from this address: refused without looking at this one, so
-        // guessing goes no faster than the waits allow. The check also reserves the try, so
-        // requests sent together can't all slip through before any is counted.
+        // guessing goes no faster than the waits allow. The check, the comparison and the count
+        // happen in one step per address, so requests sent together can't slip through.
         var address = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        if (_throttle.TryBegin(address, out var attempt) is { } wait)
+        var token = authHeader.Substring("Bearer ".Length).Trim();
+        switch (_throttle.Attempt(address, () => _adminAuthService.ValidatePassword(token), out var wait))
         {
-            return Task.FromResult(AuthenticateResult.Fail(new AdminSignInThrottledException(wait)));
-        }
-
-        var right = false;
-        try
-        {
-            var token = authHeader.Substring("Bearer ".Length).Trim();
-            right = _adminAuthService.ValidatePassword(token);
-        }
-        finally
-        {
-            _throttle.End(attempt!, right);
-        }
-
-        if (!right)
-        {
-            return Task.FromResult(AuthenticateResult.Fail("The admin password was not correct!"));
+            case AdminSignInThrottle.Outcome.Throttled:
+                return Task.FromResult(AuthenticateResult.Fail(new AdminSignInThrottledException(wait)));
+            case AdminSignInThrottle.Outcome.Wrong:
+                return Task.FromResult(AuthenticateResult.Fail("The admin password was not correct!"));
         }
 
         return Task.FromResult(AuthenticateResult.Success(CreateTicket("admin")));
