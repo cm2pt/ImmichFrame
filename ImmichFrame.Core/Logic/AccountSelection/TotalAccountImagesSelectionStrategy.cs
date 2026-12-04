@@ -175,6 +175,10 @@ public class TotalAccountImagesSelectionStrategy(
         return all;
     }
 
+    /// <summary>
+    /// The account that holds the asset; when two might, a resting one is tried last, so a photo
+    /// both accounts can show comes from the one that answers.
+    /// </summary>
     public T ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, T> f)
-        => _tracker.ForAsset(assetId, f);
+        => _tracker.ForAsset(assetId, f, account => _health.IsResting(account, out _));
 }

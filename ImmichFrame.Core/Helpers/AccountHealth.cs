@@ -8,13 +8,19 @@ namespace ImmichFrame.Core.Helpers;
 /// <list type="bullet">
 /// <item>When another account can stand in, a call gets a short deadline; past it, the others go
 /// ahead without that account. The call itself isn't cut off: when it finishes later, its answer
-/// is kept for the next request, which gets it at once.</item>
-/// <item>An account that fails or misses the deadline rests for a while: it's left out while
-/// another account can stand in. When none can, it's asked anyway, without a deadline, since
-/// there is nothing else to show (a large library can take a while to list).</item>
+/// is kept for the next request of that kind, which gets it at once (so a dealt batch of an
+/// ordered slideshow isn't lost).</item>
+/// <item>An account is resting while a call to it has missed its deadline and is still running
+/// (it hangs), and for a while after it failed. A resting account is left out while another can
+/// stand in. When none can, it's asked anyway, without a deadline, since there is nothing else to
+/// show (a large library can take a while to list).</item>
+/// <item>Calls to one account go one at a time: a request waits for the call in progress (until
+/// its deadline, when it has one) before making its own. So requests that come at the same
+/// moment never pile up on an account that hangs: it is reached once.</item>
 /// <item>A call that finishes after all, even late, ends the rest.</item>
-/// <item>One call per account and kind at a time: requests that come while one is in progress
-/// wait for that one instead of asking again.</item>
+/// <item>Only reads that give every asker the same answer ("total", "peek") are shared between
+/// requests that come at the same moment. Every other call (dealing photos) is a request's own,
+/// so two screens never get the same batch.</item>
 /// </list>
 /// One instance serves one set of accounts; everything asking those accounts shares it.
 /// </summary>
@@ -26,11 +32,17 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// <summary>How long an account that failed is left out (while another can stand in).</summary>
     public static readonly TimeSpan DefaultRest = TimeSpan.FromMinutes(2);
 
+    /// <summary>Kinds of call that read without changing anything, so one answer serves every asker.</summary>
+    private static readonly HashSet<string> SharedKinds = ["total", "peek"];
+
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _lock = new();
     private readonly Dictionary<object, Failure> _failures = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<CallKey, Pending> _pending = new();
+    private readonly Dictionary<object, HashSet<Task>> _hanging = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, HashSet<Task>> _running = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<CallKey, Pending> _shared = new();
     private readonly Dictionary<CallKey, Leftover> _leftovers = new();
+    private int _generation;
 
     public TimeSpan Deadline { get; init; } = DefaultDeadline;
     public TimeSpan Rest { get; init; } = DefaultRest;
@@ -47,9 +59,13 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         public Exception Error = null!;
     }
 
-    private sealed class Pending(Task task)
+    private sealed class Pending(Task task, int generation, bool standIn)
     {
         public Task Task { get; } = task;
+        public int Generation { get; } = generation;
+
+        /// <summary>Whether another account could stand in when it was asked (for the log's words).</summary>
+        public bool StandIn { get; } = standIn;
 
         /// <summary>Requests still waiting for it; when none are, a late answer is kept as a leftover.</summary>
         public int Waiting;
@@ -64,7 +80,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// Asks every account that isn't resting (or all of them, when every one is), at once, and
     /// returns the answers that came. Throws when every account asked failed.
     /// </summary>
-    /// <param name="kind">What is asked ("total", "deal"…): calls of the same kind to the same account are shared.</param>
+    /// <param name="kind">What is asked ("total", "deal"…): late answers are kept per kind, and the read-only kinds are shared.</param>
     public Task<List<(TAccount Account, TResult Result)>> FromEach<TAccount, TResult>(
         IEnumerable<TAccount> accounts, Func<TAccount, Task<TResult>> call, string kind = "") where TAccount : notnull
         => FromEach(accounts, account => account, call, kind);
@@ -105,50 +121,80 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     }
 
     /// <summary>
-    /// Asks one account. Joins a call of the same kind already in progress, or takes the answer
-    /// of one that finished after its requests stopped waiting. With a deadline, gives up waiting
-    /// (a <see cref="TimeoutException"/>) after <see cref="Deadline"/>; the call goes on.
+    /// Asks one account. Takes the answer of an earlier call of this kind that finished after its
+    /// request stopped waiting; joins a read-only call of this kind already in progress; otherwise
+    /// makes its own call, once the call in progress to that account (if any) has ended. With a
+    /// deadline, gives up waiting (a <see cref="TimeoutException"/>) after <see cref="Deadline"/>;
+    /// the call goes on.
     /// </summary>
+    /// <param name="withDeadline">Whether another account can stand in, so waiting may stop.</param>
     public async Task<TResult> Ask<TResult>(object account, string kind, Func<Task<TResult>> call, bool withDeadline)
     {
         var key = new CallKey(account, kind);
+        var stopAt = withDeadline ? _time.GetUtcNow() + Deadline : (DateTimeOffset?)null;
         Pending pending;
-        TaskCompletionSource<TResult>? started = null;
-        lock (_lock)
+        while (true)
         {
-            if (_leftovers.Remove(key, out var leftover) && _time.GetUtcNow() - leftover.At < Rest)
+            Task[] busy;
+            TaskCompletionSource<TResult>? started = null;
+            lock (_lock)
             {
-                return (TResult)leftover.Value!;
+                if (_leftovers.Remove(key, out var leftover) && _time.GetUtcNow() - leftover.At < Rest)
+                {
+                    return (TResult)leftover.Value!;
+                }
+
+                if (SharedKinds.Contains(kind) && _shared.TryGetValue(key, out var existing) && existing.Task is Task<TResult>)
+                {
+                    pending = existing;
+                    pending.Waiting++;
+                    break;
+                }
+
+                busy = _running.TryGetValue(account, out var calls) ? calls.ToArray() : [];
+                if (busy.Length == 0)
+                {
+                    pending = Register(key, withDeadline, out started);
+                }
+                else
+                {
+                    pending = null!;
+                }
             }
 
-            if (_pending.TryGetValue(key, out var existing) && existing.Task is Task<TResult>)
+            if (started != null)
             {
-                pending = existing;
-            }
-            else
-            {
-                started = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-                pending = new Pending(started.Task);
-                _pending[key] = pending;
+                // Outside the lock: the call may do work before its first await.
+                Run(key, pending, started, call);
+                break;
             }
 
-            pending.Waiting++;
-        }
-
-        if (started != null)
-        {
-            // Outside the lock: the call may do work before its first await.
-            _ = Start(call).ContinueWith(t =>
+            // One call at a time per account: wait for the one in progress, then look again (its
+            // answer, when it is of this kind and nobody waits for it, is then taken as a leftover).
+            var ended = Task.WhenAny(busy).ContinueWith(static _ => true, CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            try
             {
-                Finished(key, pending, t);
-                started.TrySetFromTask(t);
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                await WaitUntil(ended, stopAt);
+            }
+            catch (TimeoutException)
+            {
+                bool hangs;
+                lock (_lock)
+                {
+                    hangs = _hanging.ContainsKey(account);
+                }
+
+                // A call that hangs is the account's failure; a slow one that is still within its
+                // own deadline isn't: this request just goes ahead without the account.
+                throw hangs ? TimedOut(account, standIn: true) : NoAnswer();
+            }
         }
 
         var task = (Task<TResult>)pending.Task;
         try
         {
-            return withDeadline ? await task.WaitAsync(Deadline, _time) : await task;
+            return await WaitUntil(task, stopAt);
         }
         catch (TimeoutException) when (!task.IsCompleted)
         {
@@ -157,7 +203,11 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
             {
                 // Finished decides under this lock whether a late answer is kept for later.
                 gaveUp = !pending.Finished;
-                if (gaveUp) pending.Waiting--;
+                if (gaveUp)
+                {
+                    pending.Waiting--;
+                    Add(_hanging, account, task);
+                }
             }
 
             if (!gaveUp)
@@ -166,9 +216,134 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                 return await task;
             }
 
-            var late = new TimeoutException($"No answer within {Deadline.TotalSeconds:0.#} seconds.");
-            Failed(account, late);
-            throw late;
+            throw TimedOut(account, standIn: true);
+        }
+    }
+
+    /// <summary>Registers a new call (under the lock); <see cref="Run"/> starts it.</summary>
+    private Pending Register<TResult>(CallKey key, bool standIn, out TaskCompletionSource<TResult> started)
+    {
+        started = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new Pending(started.Task, _generation, standIn) { Waiting = 1 };
+        if (SharedKinds.Contains(key.Kind))
+        {
+            _shared[key] = pending;
+        }
+
+        Add(_running, key.Account, pending.Task);
+        return pending;
+    }
+
+    private void Run<TResult>(CallKey key, Pending pending, TaskCompletionSource<TResult> started, Func<Task<TResult>> call)
+    {
+        _ = Start(call).ContinueWith(t =>
+        {
+            Finished(key, pending, t);
+            started.TrySetFromTask(t);
+            if (t.IsFaulted)
+            {
+                // Every asker may have stopped waiting: don't leave the failure unobserved.
+                _ = started.Task.Exception;
+            }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private static void Add(Dictionary<object, HashSet<Task>> calls, object account, Task task)
+    {
+        if (!calls.TryGetValue(account, out var tasks))
+        {
+            calls[account] = tasks = [];
+        }
+
+        tasks.Add(task);
+    }
+
+    private static void Remove(Dictionary<object, HashSet<Task>> calls, object account, Task task)
+    {
+        if (calls.TryGetValue(account, out var tasks) && tasks.Remove(task) && tasks.Count == 0)
+        {
+            calls.Remove(account);
+        }
+    }
+
+    /// <summary>Waits for the task, until <paramref name="stopAt"/> when there is one.</summary>
+    private async Task<T> WaitUntil<T>(Task<T> task, DateTimeOffset? stopAt)
+    {
+        if (stopAt is not { } at)
+        {
+            return await task;
+        }
+
+        var left = at - _time.GetUtcNow();
+        if (left <= TimeSpan.Zero && !task.IsCompleted)
+        {
+            throw new TimeoutException();
+        }
+
+        return await task.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, _time);
+    }
+
+    private TimeoutException NoAnswer() => new($"No answer within {Deadline.TotalSeconds:0.#} seconds.");
+
+    private TimeoutException TimedOut(object account, bool standIn)
+    {
+        var late = NoAnswer();
+        Failed(account, late, standIn);
+        return late;
+    }
+
+    /// <summary>
+    /// Loads something from an account that isn't dealt by the slideshow (a photo's image). An
+    /// account that is resting gets the short deadline, so a request fails fast instead of waiting
+    /// for the HTTP client's timeout; a late answer is handed to <paramref name="discardLate"/>.
+    /// </summary>
+    public async Task<T> Load<T>(object account, Func<Task<T>> call, Action<T>? discardLate = null)
+    {
+        if (!IsResting(account, out _))
+        {
+            return await call();
+        }
+
+        var task = Start(call);
+        try
+        {
+            var result = await task.WaitAsync(Deadline, _time);
+            Answered(account);
+            return result;
+        }
+        catch (TimeoutException) when (!task.IsCompleted)
+        {
+            _ = task.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                {
+                    discardLate?.Invoke(t.Result);
+                    Answered(account);
+                }
+                else
+                {
+                    _ = t.Exception;
+                }
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw TimedOut(account, standIn: false);
+        }
+        catch (Exception ex) when (ex is not TimeoutException)
+        {
+            Failed(account, ex, standIn: false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The settings changed (the slideshow's order, say): answers kept from before, and those of
+    /// calls still running, no longer fit and are dropped.
+    /// </summary>
+    public void ForgetLateAnswers()
+    {
+        lock (_lock)
+        {
+            _generation++;
+            _leftovers.Clear();
         }
     }
 
@@ -190,12 +365,15 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         lock (_lock)
         {
             pending.Finished = true;
-            if (_pending.TryGetValue(key, out var current) && ReferenceEquals(current, pending))
+            if (_shared.TryGetValue(key, out var current) && ReferenceEquals(current, pending))
             {
-                _pending.Remove(key);
+                _shared.Remove(key);
             }
 
-            if (task.IsCompletedSuccessfully && pending.Waiting == 0)
+            Remove(_running, key.Account, pending.Task);
+            Remove(_hanging, key.Account, pending.Task);
+
+            if (task.IsCompletedSuccessfully && pending.Waiting == 0 && pending.Generation == _generation)
             {
                 _leftovers[key] = new Leftover(task.Result, _time.GetUtcNow());
             }
@@ -207,18 +385,22 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         }
         else
         {
-            Failed(key.Account, task.Exception?.InnerException ?? new OperationCanceledException());
+            Failed(key.Account, task.Exception?.InnerException ?? new OperationCanceledException(), pending.StandIn);
         }
     }
 
-    /// <summary>Whether the account failed lately and should be left out while another can stand in.</summary>
+    /// <summary>
+    /// Whether the account should be left out while another can stand in: a call to it hangs past
+    /// its deadline, or it failed lately.
+    /// </summary>
     public bool IsResting(object account, out Exception? error)
     {
         lock (_lock)
         {
-            if (_failures.TryGetValue(account, out var failure) && _time.GetUtcNow() < failure.RestUntil)
+            _failures.TryGetValue(account, out var failure);
+            if (_hanging.ContainsKey(account) || (failure != null && _time.GetUtcNow() < failure.RestUntil))
             {
-                error = failure.Error;
+                error = failure?.Error;
                 return true;
             }
         }
@@ -227,7 +409,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         return false;
     }
 
-    private void Failed(object account, Exception error)
+    private void Failed(object account, Exception error, bool standIn)
     {
         bool first;
         lock (_lock)
@@ -237,10 +419,14 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         }
 
         // Once per failure streak at Warning, with the details; then quieter until it recovers.
-        if (first)
+        if (first && standIn)
         {
-            logger.LogWarning(error, "{account} couldn't be read, so it's left out for {minutes} minutes while another account can stand in: {message}",
+            logger.LogWarning(error, "{account} couldn't be read, so it's left out for {minutes} minutes while another account stands in: {message}",
                 account, Rest.TotalMinutes, error.Message);
+        }
+        else if (first)
+        {
+            logger.LogWarning(error, "{account} couldn't be read: {message}", account, error.Message);
         }
         else
         {

@@ -122,4 +122,32 @@ public class ReloadingImmichFrameLogicTests
             await Task.Delay(10);
         }
     }
+
+    // REGRESSION (re-review round 2, S2): a photo batch dealt in the old slideshow order, kept
+    // because it came late, was shown after the order changed. A settings change that leaves the
+    // accounts alone keeps the logic but drops what was kept.
+    [Test]
+    public async Task ASettingsChangeWithoutAccounts_DropsLateAnswers()
+    {
+        var provider = new FakeSettingsProvider();
+        var account = new Mock<IAccountImmichFrameLogic>();
+        var accountSettings = new Mock<IAccountSettings>().Object;
+        var settings = new Mock<IServerSettings>();
+        settings.SetupGet(s => s.Accounts).Returns([accountSettings]);
+        var health = new ImmichFrame.Core.Helpers.AccountHealth(NullLogger.Instance) { Deadline = TimeSpan.FromMilliseconds(50) };
+        var inner = new MultiImmichFrameLogicDelegate(settings.Object, _ => account.Object,
+            NullLogger<MultiImmichFrameLogicDelegate>.Instance, (_, _) => Mock.Of<IAccountSelectionStrategy>(), health);
+        using var logic = new ReloadingImmichFrameLogic(provider, () => inner, NullLogger<ReloadingImmichFrameLogic>.Instance);
+
+        var late = new TaskCompletionSource<int>();
+        var calls = 0;
+        Func<Task<int>> deal = () => ++calls == 1 ? late.Task : Task.FromResult(2);
+        Assert.ThrowsAsync<TimeoutException>(() => health.Ask(account.Object, "deal", deal, withDeadline: true));
+        late.SetResult(1);
+        await Task.Delay(20);
+
+        provider.Raise(accountsChanged: false);
+
+        Assert.That(await health.Ask(account.Object, "deal", deal, withDeadline: true), Is.EqualTo(2));
+    }
 }

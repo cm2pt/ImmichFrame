@@ -401,5 +401,39 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
                 silent.Verify(a => a.GetTotalAssets(), Times.Once);
             });
         }
+
+        // REGRESSION (re-review round 2): two screens asking at the same moment joined one shared
+        // "deal" call and got the very same batch, so in an ordered slideshow they showed the same
+        // photos at the same time (and, finishing together, kept joining). Each request must get
+        // its own batch: the next photos of the deck.
+        [Test]
+        public async Task GetAssets_Ordered_TwoScreensAtOnce_GetDifferentBatches()
+        {
+            var deck = Enumerable.Range(0, 100).Select(_ => CreateAsset()).ToList();
+            var position = 0;
+            var gate = new TaskCompletionSource();
+            var account = new Mock<IAccountImmichFrameLogic>();
+            account.Setup(a => a.GetTotalAssets()).ReturnsAsync(100);
+            account.SetupGet(a => a.KeepsOrder).Returns(true);
+            account.Setup(a => a.GetAssets(It.IsAny<int>())).Returns(async (int n) =>
+            {
+                await gate.Task; // the deck is being dealt: a moment on a real server
+                lock (deck)
+                {
+                    var batch = deck.Skip(position).Take(n).ToList();
+                    position += n;
+                    return (IEnumerable<AssetResponseDto>)batch;
+                }
+            });
+            var strategy = CreateStrategy(account.Object);
+
+            var kitchen = strategy.GetAssets();
+            var bedroom = strategy.GetAssets();
+            gate.SetResult();
+            var a = (await kitchen).Select(t => t.Item2.Id).ToList();
+            var b = (await bedroom).Select(t => t.Item2.Id).ToList();
+
+            Assert.That(a.Intersect(b), Is.Empty, "both screens got the same photos");
+        }
     }
 }

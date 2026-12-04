@@ -212,6 +212,8 @@ public class AccountHealthTests
             Assert.That(lines[0].Error, Is.TypeOf<HttpRequestException>());
             Assert.That(lines[0].Message, Does.Contain("immich-family.local"));
             Assert.That(lines[3].Message, Does.Contain("can be read again"));
+            // One account: nobody stands in, so the line doesn't say so.
+            Assert.That(lines[0].Message, Does.Not.Contain("stand"));
         });
     }
 
@@ -251,5 +253,172 @@ public class AccountHealthTests
         var answers = await health.FromEach(new[] { slow, other }, a => a.Total());
 
         Assert.That(answers.Select(a => a.Account.ToString()), Does.Contain("slow"));
+    }
+
+    // REGRESSION (re-review round 2, S1): two requests at the same moment shared one "deal" call,
+    // so two screens got the very same photos. Only read-only kinds are shared.
+    [Test]
+    public async Task DealingCalls_AreNeverShared()
+    {
+        var gate = new TaskCompletionSource<int>();
+        var account = new Account("only", () => gate.Task);
+        var health = Health();
+
+        var first = health.FromEach([account], a => a.Total(), "deal");
+        var second = health.FromEach([account], a => a.Total(), "deal");
+        gate.SetResult(1);
+        await Task.WhenAll(first, second);
+
+        Assert.That(account.Asked, Is.EqualTo(2));
+    }
+
+    // REGRESSION (re-review round 2, S1): instead of sharing, a hanging account rests: while its
+    // call runs past the deadline, other requests leave it out (another account stands in).
+    [Test]
+    public async Task AHangingAccount_IsLeftOut_NotAskedAgain()
+    {
+        var hung = Silent();
+        var health = Health(TimeSpan.FromMilliseconds(50));
+
+        await health.FromEach([hung, Good()], a => a.Total(), "deal");
+        var later = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => health.FromEach([hung, Good()], a => a.Total(), "deal")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hung.Asked, Is.EqualTo(1));
+            Assert.That(later.All(answers => answers.Single().Account.ToString() == "good"), Is.True);
+        });
+    }
+
+    // REGRESSION (re-review round 2, S1): 30 frame requests that come at the same moment, before
+    // anyone knows the account hangs, each made their own call to it. Calls to one account now go
+    // one at a time: the others wait for the call in progress, and past the deadline go ahead
+    // without the account. Each request still makes its own call (nothing dealt is shared).
+    [Test]
+    public async Task RequestsAtOnce_ToAHangingAccount_ReachItOnce()
+    {
+        var hung = Silent();
+        var health = Health(TimeSpan.FromMilliseconds(100));
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => health.FromEach([hung, Good()], a => a.Total(), "deal")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hung.Asked, Is.EqualTo(1));
+            Assert.That(answers.All(a => a.Single().Account.ToString() == "good"), Is.True);
+        });
+    }
+
+    // Requests at once to a healthy account each get their own call, one after the other.
+    [Test]
+    public async Task RequestsAtOnce_ToAHealthyAccount_EachMakeTheirOwnCall()
+    {
+        var calls = 0;
+        var account = new Account("only", async () => { await Task.Delay(5); return Interlocked.Increment(ref calls); });
+        var health = Health(TimeSpan.FromSeconds(5));
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => health.FromEach([account, Good("other")], a => a.Total(), "deal")));
+
+        Assert.That(answers.Select(a => a.Single(x => x.Account == account).Result).Order(), Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
+    }
+
+    // REGRESSION (re-review round 2, S1): with nobody to stand in, a hanging account is asked
+    // anyway, but never a second time while its call still runs: the request waits for that call
+    // and, when it brings an answer of this kind, takes it.
+    [Test]
+    public async Task AHangingAccount_WithNobodyToStandIn_GetsNoSecondCall()
+    {
+        var late = new TaskCompletionSource<int>();
+        var slow = new Account("slow", () => late.Task);
+        var health = Health(TimeSpan.FromMilliseconds(50));
+        await health.FromEach([slow, Good("other")], a => a.Total(), "deal"); // slow misses the deadline
+
+        var alone = health.FromEach([slow], a => a.Total(), "deal");
+        await Task.Delay(100);
+        Assert.That(slow.Asked, Is.EqualTo(1), "asked a second time while hanging");
+        late.SetResult(7);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That((await alone).Single().Result, Is.EqualTo(7));
+            Assert.That(slow.Asked, Is.EqualTo(1));
+        });
+    }
+
+    // REGRESSION (re-review round 2, S2): a dealt batch kept from before a settings change (the
+    // slideshow's order) was shown after it. A change drops kept answers, and those still on the way.
+    [Test]
+    public async Task ASettingsChange_DropsLateAnswers()
+    {
+        var calls = 0;
+        var late = new TaskCompletionSource<int>();
+        var slow = new Account("slow", () => ++calls == 1 ? late.Task : Task.FromResult(2));
+        var health = Health(TimeSpan.FromMilliseconds(50));
+
+        await health.FromEach([slow, Good("other")], a => a.Total(), "deal");
+        health.ForgetLateAnswers();
+        late.SetResult(1); // the old order's batch arrives after the change
+        await Task.Delay(20);
+        var answers = await health.FromEach([slow, Good("other")], a => a.Total(), "deal");
+
+        Assert.That(answers.Single(a => a.Account == slow).Result, Is.EqualTo(2));
+    }
+
+    // REGRESSION (re-review round 2, S3): a photo of a hanging account waited for the HTTP client's
+    // 100-second timeout. A resting account's loads get the short deadline; a late one is closed.
+    [Test]
+    public async Task Load_FromARestingAccount_FailsFast_AndClosesALateAnswer()
+    {
+        var hung = Silent("hung");
+        var health = Health(TimeSpan.FromMilliseconds(50));
+        await health.FromEach([hung, Good()], a => a.Total(), "deal"); // hung now rests
+        var image = new TaskCompletionSource<string>();
+        string? closed = null;
+
+        var load = health.Load(hung, () => image.Task, late => closed = late);
+        var finished = await Task.WhenAny(load, Task.Delay(TimeSpan.FromSeconds(5)));
+        image.SetResult("photo");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(finished, Is.SameAs(load), "waited for the hanging account");
+            Assert.That(load.Exception?.InnerException, Is.TypeOf<TimeoutException>());
+            Assert.That(closed, Is.EqualTo("photo"));
+        });
+    }
+
+    [Test]
+    public async Task Load_FromAHealthyAccount_HasNoDeadline()
+    {
+        var health = Health(TimeSpan.FromMilliseconds(50));
+        var load = health.Load("healthy", async () => { await Task.Delay(200); return "photo"; });
+        Assert.That(await load, Is.EqualTo("photo"));
+    }
+
+    // A call every asker stopped waiting for, which then fails, must not surface as an
+    // unobserved task exception.
+    [Test]
+    public async Task AFailureNobodyWaitsFor_IsObserved()
+    {
+        var unobserved = 0;
+        EventHandler<UnobservedTaskExceptionEventArgs> count = (_, _) => Interlocked.Increment(ref unobserved);
+        TaskScheduler.UnobservedTaskException += count;
+        try
+        {
+            var late = new TaskCompletionSource<int>();
+            var health = Health(TimeSpan.FromMilliseconds(20));
+            await health.FromEach([new Account("slow", () => late.Task), Good()], a => a.Total(), "deal");
+            late.SetException(new HttpRequestException("reset"));
+            await Task.Delay(50);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= count;
+        }
+
+        Assert.That(unobserved, Is.Zero);
     }
 }

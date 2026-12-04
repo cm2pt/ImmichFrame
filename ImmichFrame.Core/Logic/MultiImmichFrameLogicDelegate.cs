@@ -61,7 +61,17 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
 
 
     public Task<AssetResponse> GetAsset(Guid assetId, AssetTypeEnum? assetType = null, string? rangeHeader = null)
-        => _accountSelectionStrategy.ForAsset(assetId, logic => logic.GetAsset(assetId, assetType, rangeHeader));
+        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+            // A resting account gets a short deadline: fail fast rather than wait for the HTTP
+            // client's timeout. A photo that arrives too late is closed.
+            _health.Load(logic, () => logic.GetAsset(assetId, assetType, rangeHeader), late =>
+            {
+                late.FileStream.Dispose();
+                late.Owner?.Dispose();
+            }));
+
+    /// <summary>The settings changed without touching the accounts (the slideshow's order, say).</summary>
+    public void SettingsChanged() => _health.ForgetLateAnswers();
 
     /// <summary>
     /// The photos of the accounts that can be read; an account that fails or doesn't answer in

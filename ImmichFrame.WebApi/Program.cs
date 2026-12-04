@@ -102,7 +102,9 @@ builder.Services.AddSingleton<IServerBehaviorSettings>(srv => srv.GetRequiredSer
 // Register services
 builder.Services.AddSingleton<IWeatherService, OpenWeatherMapService>();
 builder.Services.AddSingleton<ICalendarService, IcalCalendarService>();
-builder.Services.AddSingleton<IAssetAccountTracker, BloomFilterAssetAccountTracker>();
+// One per build of the accounts (each strategy gets its own): a record kept across builds would
+// still list removed accounts and send a photo request to one of them.
+builder.Services.AddTransient<IAssetAccountTracker, BloomFilterAssetAccountTracker>();
 builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, AccountHealth, IAccountSelectionStrategy>>(srv =>
     (accounts, health) => ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts, health));
 builder.Services.AddHttpClient(); // Ensures IHttpClientFactory is available

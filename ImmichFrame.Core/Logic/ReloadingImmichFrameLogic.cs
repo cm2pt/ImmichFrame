@@ -36,7 +36,12 @@ public class ReloadingImmichFrameLogic : IImmichFrameLogic, IDisposable
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
         if (!args.AccountsChanged)
+        {
+            // Same accounts, so the same logic; but photos dealt before the change (in the old
+            // order, say) must not be shown after it.
+            (_inner as MultiImmichFrameLogicDelegate)?.SettingsChanged();
             return;
+        }
 
         IImmichFrameLogic? old;
         lock (_swapLock)

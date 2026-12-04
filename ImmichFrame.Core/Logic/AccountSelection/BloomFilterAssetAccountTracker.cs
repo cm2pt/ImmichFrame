@@ -36,9 +36,10 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
         return FilterBuilder.Build(await account.GetTotalAssets());
     }
 
-    public T ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, T> f)
+    public T ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, T> f, Func<IAccountImmichFrameLogic, bool>? last = null)
     {
-        foreach (var entry in logicToFilter)
+        var entries = last == null ? logicToFilter.ToList() : logicToFilter.OrderBy(e => last(e.Key)).ToList();
+        foreach (var entry in entries)
         {
             var filterTask = entry.Value.Value;
             // A filter still being built cannot have recorded this asset yet.

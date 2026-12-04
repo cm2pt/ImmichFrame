@@ -9,6 +9,7 @@ using ImmichFrame.Core.Api;
 using ImmichFrame.WebApi.Models;
 using ImmichFrame.WebApi.Tests.Mocks;
 using ImmichFrame.Core.Interfaces; // Added this back
+using ImmichFrame.Core.Logic.AccountSelection;
 using System.Text.Json;
 using NUnit.Framework;
 
@@ -266,5 +267,32 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         //     var resultBytes = await response.Content.ReadAsByteArrayAsync();
         //     Assert.That(resultBytes, Is.EqualTo(videoBytes));
         // }
+
+        // REGRESSION (re-review round 2, S3, found live): the record of which account holds which
+        // photo was one for the whole server, so after the accounts changed it still listed the
+        // accounts of earlier builds. A photo was then loaded through a removed account (one the
+        // current build couldn't see resting), and the frame waited for its server's timeout.
+        // Each build of the accounts now gets its own record.
+        [Test]
+        public async Task EachBuildOfTheAccounts_HasItsOwnRecordOfWhereEachPhotoIs()
+        {
+            var make = _factory.Services.GetRequiredService<Func<IList<IAccountImmichFrameLogic>, ImmichFrame.Core.Helpers.AccountHealth, IAccountSelectionStrategy>>();
+            var photo = new AssetResponseDto { Id = Guid.NewGuid(), Type = AssetTypeEnum.IMAGE };
+            var old = new Mock<IAccountImmichFrameLogic>();
+            old.Setup(a => a.GetTotalAssets()).ReturnsAsync(10);
+            old.Setup(a => a.GetNextAsset()).ReturnsAsync(photo);
+            var health = new ImmichFrame.Core.Helpers.AccountHealth(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+            var before = make([old.Object], health);
+            await before.GetNextAsset(); // the old build records where the photo is
+            var after = make([new Mock<IAccountImmichFrameLogic>().Object], health);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(before.ForAsset(photo.Id, a => a), Is.SameAs(old.Object));
+                Assert.Throws<ImmichFrame.Core.Exceptions.AssetNotFoundException>(() => after.ForAsset(photo.Id, a => a),
+                    "the new build was routed to an account it doesn't have");
+            });
+        }
     }
 }
