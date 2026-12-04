@@ -8,7 +8,7 @@ import { accountDefaults, generalDefaults } from './admin-defaults';
 // changed") into the words the admin pages use ("Layout: One photo → Two portraits",
 // "Alex: Never-show albums changed").
 
-const labels: Record<string, string> = {
+export const labels: Record<string, string> = {
 	Interval: 'Time on each photo',
 	TransitionDuration: 'Change between photos',
 	Layout: 'Layout',
@@ -105,7 +105,8 @@ const values: Record<string, Record<string, string>> = {
 	}
 };
 
-function value(key: string, raw: string): string {
+/** A saved value as the page shows it ("45" → "45 s", "splitview" → "Two Portraits"). */
+export function value(key: string, raw: string): string {
 	const named = values[key]?.[raw.toLowerCase()] ?? values[key]?.[raw];
 	if (named) return named;
 	// Seconds as the slider says them ("1 min", not "60 s").
@@ -139,22 +140,26 @@ function value(key: string, raw: string): string {
 	if (raw === 'true') return 'on';
 	if (raw === 'false') return 'off';
 	if (key === 'Interval' || key === 'TransitionDuration') return `${raw} s`;
-	if (key === 'Rating') return raw === '0' ? 'Any' : `${raw} star${raw === '1' ? '' : 's'} and up`;
+	// As the pop-ups name them (title case, as macOS menus do).
+	if (key === 'Rating')
+		return raw === '0'
+			? 'Any'
+			: raw === '5'
+				? '5 Stars'
+				: `${raw} Star${raw === '1' ? '' : 's'} and Up`;
 	if (key === 'Language') return languageName(raw);
 	// Patterns as what they show ("Thu, Dec 25"), the way the pop-ups list them.
 	if (key === 'ClockFormat' || key === 'ClockDateFormat' || key === 'PhotoDateFormat')
 		return formatExample(raw, 'en', key !== 'ClockFormat') ?? raw;
 	if (key === 'ImageLocationFormat')
-		return (
-			{ 'City,State,Country': 'city, region, country', 'City,Country': 'city, country' }[raw] ??
-			raw
-				.split(',')
-				.map((p) => (p.trim() === 'State' ? 'region' : p.trim().toLowerCase()))
-				.join(', ')
-		);
+		return raw
+			.split(',')
+			.map((p) => (p.trim() === 'State' ? 'Region' : p.trim()))
+			.join(', ');
 	if (key === 'RefreshAlbumPeopleInterval') return raw === '1' ? '1 hour' : `${raw} hours`;
 	// As the rows show them: the frame reads 0 days ahead as today, and 0 days kept as none.
-	if (key === 'CalendarDaysAhead') return Number(raw) <= 1 ? 'Today' : `Next ${raw} days`;
+	if (key === 'CalendarDaysAhead')
+		return Number(raw) <= 1 ? 'Today' : raw === '2' ? 'Today and Tomorrow' : `Next ${raw} Days`;
 	if (key === 'RenewImagesDuration')
 		return raw === '0' ? 'every time' : raw === '1' ? '1 day' : `${raw} days`;
 	// Non-breaking hyphens: a date never splits across lines ("2024-01-" / "01").

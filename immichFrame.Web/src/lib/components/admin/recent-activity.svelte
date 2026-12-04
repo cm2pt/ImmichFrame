@@ -6,7 +6,13 @@
 	import type { ServerAccountSettings, SettingsHistoryEntryDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import { savedAt } from './admin-format';
-	import { humanizeChange } from './admin-history';
+	import {
+		describeHistoryChange,
+		describeHistoryEntry,
+		restoreMessage,
+		restoreTitle,
+		type HistoryChange
+	} from './history-words';
 	import { groupByDay } from './history-days';
 	import { accountLabel, peekLibrary } from './admin-library.svelte';
 	import AlertDialog from './alert-dialog.svelte';
@@ -55,7 +61,7 @@
 	interface Row {
 		version: number;
 		savedAtUtc: string;
-		lines: string[];
+		changes: HistoryChange[];
 		saves: number;
 		/** The newest save this row stands for, when it's newer than the row's own (saves that
 		 * changed nothing in the end count with it). */
@@ -63,7 +69,13 @@
 	}
 	const arrow = /^(.*): (.*) → (.*)$/;
 	let rows: Row[] = $derived.by(() => {
-		const out: (Row & { key?: string; from?: string; to?: string; changed?: string })[] = [];
+		const out: (Row & {
+			key?: string;
+			from?: string;
+			to?: string;
+			changed?: string;
+			setBack?: boolean;
+		})[] = [];
 		for (const entry of entries ?? []) {
 			const changes = entry.changes ?? [];
 			const m = changes.length === 1 ? arrow.exec(changes[0]) : null;
@@ -72,14 +84,10 @@
 				// Older save of the same setting: the run now starts from its "from" value.
 				last.from = m[2];
 				last.saves += 1;
-				const line = `${m[1]}: ${last.from} → ${last.to}`;
-				// Changed and changed back: say so in plain words ("Full resolution: changed, then
-				// set back to off"), not "off → off".
-				last.lines = [
-					last.from === last.to
-						? `${humanizeChange(`${m[1]}: x → ${last.to}`, names).replace(/: x → (.*)$/, ': changed, then set back to $1')}`
-						: sentence(humanizeChange(line, names))
-				];
+				const run = describeHistoryChange(`${m[1]}: ${last.from} → ${last.to}`, names);
+				// Changed and changed back: nothing to show (the row goes, below).
+				last.setBack = !run;
+				if (run) last.changes = [run];
 				continue;
 			}
 			// Saves that each changed the same list ("Calendars changed", "Family: Albums changed") are
@@ -91,11 +99,12 @@
 				continue;
 			}
 			// A save with nothing you'd see isn't a row of its own, nor counted in "saved N times".
-			if (last && summary(entry)[0] === noChange) continue;
+			const said = summary(entry);
+			if (last && said[0].title === noChange) continue;
 			out.push({
 				version: entry.version!,
 				savedAtUtc: entry.savedAtUtc!,
-				lines: summary(entry),
+				changes: said,
 				saves: 1,
 				...(m ? { key: m[1], from: m[2], to: m[3] } : {}),
 				...(listChange ? { changed: listChange } : {})
@@ -108,10 +117,10 @@
 		let carried = 0;
 		let latestUtc: string | undefined;
 		for (const row of out) {
-			const empty = shown.length === 0 && row.lines.length === 1 && row.lines[0] === noChange;
+			const empty = shown.length === 0 && row.changes[0].title === noChange;
 			// A newest save that changed nothing isn't counted, nor named as the last save.
 			if (empty && out.length > 1) continue;
-			if (row.key !== undefined && row.from === row.to) {
+			if (row.setBack) {
 				carried += row.saves;
 				latestUtc ??= row.savedAtUtc;
 				continue;
@@ -147,121 +156,19 @@
 		when
 			.replace(/^(Today|Yesterday), /, (_, day: string) => `${day.toLowerCase()} at `)
 			.replace(/, /, ' at ');
-	// Each row can stand for several saves (repeated toggles of one setting), so count saves.
-	// What a restore does, as an outcome: that row's change stays, the later ones are undone
-	// (named, the first two), plus who-can-see-the-photos warnings.
-	function restoreMessage(index: number) {
-		const later = rows.slice(0, index);
-		const lines = later.flatMap((r) => r.lines);
-		const named = lines.slice(0, 2).map((l) => `“${l}”`);
-		const more = lines.length - named.length;
-		const undoneText = !lines.length
-			? ''
-			: `${named.join(lines.length === 2 && !more ? ' and ' : ', ')}${more ? ` and ${more} more change${more === 1 ? '' : 's'}` : ''} ${lines.length === 1 ? 'is' : 'are'} undone.`;
-		const secret = lines.some((l) => /Frame secret/.test(l));
-		const access = lines.some((l) => /API key|Key file|Server address/.test(l));
-		return (
-			`“${rows[index]?.lines[0] ?? ''}” stays. ${undoneText}` +
-			(secret
-				? ' The frame secret changes back too, so screens set up since then need it again.'
-				: '') +
-			(access ? ' Server addresses and API keys change back too.' : '') +
-			(dirty ? ' Your unsaved changes are lost too.' : '')
-		);
-	}
+
+	// What a restore undoes: every change in the rows above the one restored.
+	const undoneBy = (index: number) =>
+		rows
+			.slice(0, index)
+			.flatMap((r) => r.changes)
+			.filter((c) => c.title !== noChange);
 
 	// A setting going from "not set" to its own default ("off → off") changes nothing you'd see.
 	const noChange = 'No changes';
-	const noOp = (line: string) => /: (.+) → \1$/.test(line);
-	function summary(entry: SettingsHistoryEntryDto) {
-		const lines = joinTaken(
-			(entry.changes ?? []).map((c) => humanizeChange(c, names)).filter((l) => !noOp(l))
-		)
-			.map(sentence)
-			.map((l) =>
-				/^Weather location: /.test(l)
-					? 'Weather location changed'
-					: l === 'Weather key removed'
-						? 'Weather turned off'
-						: l === 'Weather key added'
-							? 'Weather set up'
-							: l
-			);
-		return lines.length ? lines : [noChange];
-	}
-
-	// History in sentences, as Apple writes it: "Renamed Grandma to Granny", "Turned off video
-	// sound" (with the account in brackets when it's one account's setting).
-	function sentence(line: string): string {
-		const named = /^(?:.*?: )?Name: (.*) → (.*)$/.exec(line);
-		if (named && named[1] !== 'not set') return `Renamed ${named[1]} to ${named[2]}`;
-		const onOff = /^(?:(.*?): )?([^:]+): (on|off) → (on|off)$/.exec(line);
-		if (onOff) {
-			const [, who, label, , to] = onOff;
-			const what = label.charAt(0).toLowerCase() + label.slice(1);
-			return `Turned ${to} ${what}${who ? ` (${who})` : ''}`;
-		}
-		// "Family: API key changed" → "Changed Family’s API key"; "Calendars changed" → "Changed calendars".
-		const verb = /^(?:(.+?): )?(.+) (changed|added|removed)$/.exec(line);
-		if (verb) {
-			const [, who, label, did] = verb;
-			const what = who ? label : label.charAt(0).toLowerCase() + label.slice(1);
-			return `${did.charAt(0).toUpperCase()}${did.slice(1)} ${who ? `${who}’s ` : ''}${what}`;
-		}
-		return line;
-	}
-
-	// "2024‑01‑01" (non-breaking hyphens) → "1 Jan 2024"; "not set" stays as it is.
-	function dayOf(value: string) {
-		const iso = value.replace(/\u2011/g, '-').trim();
-		const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-		if (!m) return value;
-		return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(undefined, {
-			day: 'numeric',
-			month: 'short',
-			year: 'numeric'
-		});
-	}
-	function range(from: string, until: string) {
-		const f = from === 'not set' ? '' : dayOf(from);
-		const u = until === 'not set' ? '' : dayOf(until);
-		return f && u ? `${f} – ${u}` : f ? `since ${f}` : u ? `until ${u}` : 'any time';
-	}
-	/** "Family: Taken from: a → b" + "Family: Taken until: c → d" → "Family: taken any time
-	 * (was 1 Jan – 30 Jun 2024)". A lone one keeps its own line. */
-	function joinTaken(lines: string[]) {
-		const re = /^(.*?)Taken (from|until): (.*) → (.*)$/;
-		// "Taken" is one control that stores a day count or dates: when its own line is there, the
-		// dates it set or cleared along with it say nothing more.
-		const plain = new Set(
-			lines.map((l) => /^(.*?)Taken: /.exec(l)?.[1]).filter((w): w is string => w !== undefined)
-		);
-		lines = lines.filter((l) => {
-			const m = re.exec(l);
-			return !m || !plain.has(m[1]);
-		});
-		const out: string[] = [];
-		const seen: Record<string, number> = {};
-		for (const line of lines) {
-			const m = re.exec(line);
-			if (!m) {
-				out.push(line);
-				continue;
-			}
-			const [, who, which, was, now] = m;
-			const at = seen[who];
-			if (at === undefined) {
-				seen[who] = out.length;
-				out.push(line);
-				continue;
-			}
-			const other = re.exec(out[at])!;
-			const [fromWas, fromNow, untilWas, untilNow] =
-				which === 'until' ? [other[3], other[4], was, now] : [was, now, other[3], other[4]];
-			const label = who ? `${who}photos taken` : 'Photos taken';
-			out[at] = `${label} ${range(fromNow, untilNow)} (was ${range(fromWas, untilWas)})`;
-		}
-		return out;
+	function summary(entry: SettingsHistoryEntryDto): HistoryChange[] {
+		const said = describeHistoryEntry(entry.changes ?? [], names);
+		return said.length ? said : [{ title: noChange }];
 	}
 
 	const dayLabel = (iso: string) => {
@@ -313,7 +220,7 @@
 					: undefined}
 			>
 				{#each day.items as { row, index } (row.version)}
-					{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
+					{@const lines = row.changes.map((c) => c.title)}
 					{@const setBack = row.latestUtc
 						? inSentence(savedAt(new Date(row.latestUtc).getTime()))
 						: null}
@@ -329,15 +236,12 @@
 							id={`history-${row.version}`}
 							class="flex w-full items-start gap-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
 							disabled={index === 0 || busy !== null}
-							aria-expanded={index === 0 ? undefined : open}
-							aria-label={index === 0
-								? undefined
-								: `${row.lines[0]}, ${when}. Restore the settings from then`}
+							aria-haspopup={index === 0 ? undefined : 'dialog'}
 							onclick={() => (confirming = open ? null : row.version)}
 						>
 							<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
 								<span class="block text-[0.9375rem] leading-snug md:text-[0.875rem]"
-									>{row.lines[0]}</span
+									>{lines[0]}</span
 								>
 								{#if setBack}
 									<!-- Later saves changed something and set it back: said once, quietly,
@@ -346,11 +250,11 @@
 										>Changed and set back {setBack}</span
 									>
 								{/if}
-								{#if row.lines.length > 1}
+								{#if lines.length > 1}
 									<!-- The other changes by name (two at most), so nothing is hidden behind a count. -->
 									<span class="text-label-2 block text-[0.8125rem]"
-										>{row.lines.slice(1, 3).join(' · ')}{row.lines.length > 3
-											? ` and ${row.lines.length - 3} more`
+										>{lines.slice(1, 3).join(' · ')}{lines.length > 3
+											? ` and ${lines.length - 3} more`
 											: ''}</span
 									>
 								{/if}
@@ -391,10 +295,9 @@
 	{@const index = rows.findIndex((r) => r.version === confirming)}
 	{@const row = rows[index]}
 	{#if row}
-		{@const when = savedAt(new Date(row.savedAtUtc).getTime())}
 		<AlertDialog
-			title={`Restore Settings from ${inSentence(when)}?`}
-			message={restoreMessage(index)}
+			title={restoreTitle(savedAt(new Date(row.savedAtUtc).getTime()))}
+			message={restoreMessage(undoneBy(index), dirty)}
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirming = null) },
 				{ label: 'Restore', onclick: () => restore(row) }
