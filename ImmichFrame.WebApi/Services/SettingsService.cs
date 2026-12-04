@@ -288,6 +288,12 @@ public class SettingsService : ISettingsProvider
         {
             if (expectedVersion is { } expected && expected != _version)
                 throw new SettingsConflictException(_version);
+            // Only a new password is checked: one saved before this rule (or sent back unchanged
+            // by the page) must not block every other save.
+            var password = raw.GeneralSettingsImpl?.AdminPassword;
+            if (!string.IsNullOrEmpty(password) && password != _raw.GeneralSettingsImpl?.AdminPassword
+                && !IsLongEnoughAdminPassword(password))
+                throw new SettingsNotValidException(AdminPasswordTooShortChangeMessage);
             return await PersistAsync(raw, validated);
         }
         finally
@@ -295,6 +301,22 @@ public class SettingsService : ISettingsProvider
             _updateLock.Release();
         }
     }
+
+    /// <summary>The fewest characters an admin password set here may have (an environment password isn't checked).</summary>
+    public const int MinAdminPasswordLength = 8;
+
+    /// <summary>The setup screen's answer to a password that's too short.</summary>
+    public const string AdminPasswordTooShortMessage = "Use at least 8 characters.";
+
+    /// <summary>A settings save's answer to a new admin password that's too short.</summary>
+    public const string AdminPasswordTooShortChangeMessage = "The admin password is too short. Use at least 8 characters.";
+
+    /// <summary>
+    /// At least <see cref="MinAdminPasswordLength"/> characters as a person counts them: an
+    /// emoji or an accented letter made of several code points is one.
+    /// </summary>
+    internal static bool IsLongEnoughAdminPassword(string? password) =>
+        password != null && new System.Globalization.StringInfo(password).LengthInTextElements >= MinAdminPasswordLength;
 
     /// <summary>
     /// Claims a never-configured instance by writing the initial admin password. The
@@ -311,6 +333,11 @@ public class SettingsService : ISettingsProvider
             if (!setupRequired())
             {
                 return SetupResult.AlreadyClaimed;
+            }
+
+            if (!IsLongEnoughAdminPassword(adminPassword))
+            {
+                throw new SettingsNotValidException(AdminPasswordTooShortMessage);
             }
 
             var raw = Clone(_raw);

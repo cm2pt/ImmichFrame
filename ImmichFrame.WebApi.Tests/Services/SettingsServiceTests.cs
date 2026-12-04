@@ -486,6 +486,39 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
+        // A short password saved before the minimum existed (or sent back unchanged by the page)
+        // must not block other saves; only a new password is checked.
+        [Test]
+        public async Task UpdateAsync_OnlyANewAdminPasswordIsChecked()
+        {
+            WriteSettingsJson("""
+                {
+                    "General": { "Interval": 10, "AdminPassword": "old" },
+                    "Accounts": [ { "ImmichServerUrl": "http://immich.local", "ApiKey": "key123" } ]
+                }
+                """);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var unchanged = service.GetRawSettings();
+            unchanged.GeneralSettingsImpl!.Interval = 20;
+            await service.UpdateAsync(unchanged);
+
+            var shorter = service.GetRawSettings();
+            shorter.GeneralSettingsImpl!.AdminPassword = "new";
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(shorter));
+
+            var longer = service.GetRawSettings();
+            longer.GeneralSettingsImpl!.AdminPassword = "long-enough";
+            await service.UpdateAsync(longer);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(ex!.Message, Is.EqualTo(SettingsService.AdminPasswordTooShortChangeMessage));
+                Assert.That(service.Current.GeneralSettings.AdminPassword, Is.EqualTo("long-enough"));
+            });
+        }
+
         // REGRESSION: "Hello" saved as the clock format and the frame went blank.
         [TestCase("HH:mm", true)]
         [TestCase("eee, MMM d", true)]

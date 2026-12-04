@@ -200,6 +200,57 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
 
+        // REGRESSION: first-time setup accepted a 3-character admin password. Eight characters as a
+        // person counts them: seven accented letters made of two code points each are still seven.
+        [TestCase("abc")]
+        [TestCase("seven77")]
+        [TestCase("e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301")]
+        public async Task Setup_WithAShortPassword_Returns400AndStaysOpen(string password)
+        {
+            Environment.SetEnvironmentVariable("IMMICHFRAME_ADMIN_PASSWORD", null);
+            var client = _factory.CreateClient();
+
+            var response = await client.PostAsJsonAsync("/api/Admin/Setup", new { AdminPassword = password });
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+            var status = JsonNode.Parse(await client.GetStringAsync("/api/Admin/Status"))!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo("Use at least 8 characters."));
+                Assert.That((string)status["state"]!, Is.EqualTo("setup"), "a refused password doesn't claim the instance");
+            });
+        }
+
+        [Test]
+        public async Task Setup_WithEightCharacters_IsAccepted()
+        {
+            Environment.SetEnvironmentVariable("IMMICHFRAME_ADMIN_PASSWORD", null);
+            var client = _factory.CreateClient();
+
+            var response = await client.PostAsJsonAsync("/api/Admin/Setup", new { AdminPassword = "eight888" });
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // REGRESSION: a settings save could change the admin password to a short one.
+        [Test]
+        public async Task PutSettings_ANewShortAdminPassword_Returns400()
+        {
+            var client = CreateAdminClient();
+            var body = ValidSettingsBody();
+            body["General"]!["AdminPassword"] = "abc";
+
+            var response = await client.PutAsJsonAsync("/api/Admin/Settings", body);
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo("The admin password is too short. Use at least 8 characters."));
+            });
+        }
+
         [Test]
         public async Task PutAndGetSettings_RoundTrips()
         {
