@@ -18,7 +18,6 @@
 		NumberInput,
 		PasswordInput,
 		Select,
-		Text,
 		Textarea
 	} from '@immich/ui';
 
@@ -230,12 +229,15 @@
 </Field>
 
 {#snippet custom(cls: string)}
-	<div class={cls}>
+	<!-- Indented like a nested row, with its name at a row title's size and the help at a row
+	     note's size: it belongs to the pop-up above it. -->
+	<div class="{cls} pl-4 md:pl-6">
 		<!-- Named for its row ("Time format: custom pattern"): three of these can be open at once. -->
 		<span id="{uid}-pattern-name" class="sr-only"
 			>{name || field.label || 'Format'}: custom pattern</span
 		>
-		<Field label="Custom pattern" invalid={formatPreview === null}>
+		<div class="flex flex-col gap-1.5">
+			<span aria-hidden="true" class="text-[0.9375rem] md:text-[0.875rem]">Custom pattern</span>
 			<Input
 				placeholder={presets[0] ?? ''}
 				value={customDraft}
@@ -244,15 +246,15 @@
 				aria-describedby="{uid}-format-help"
 				oninput={(e) => updateCustom(e.currentTarget.value)}
 			/>
-			<!-- Text, not HelperText: HelperText renders in the Field's slot, outside this live region. -->
+			<!-- Plain text, not HelperText: HelperText renders in a Field's slot, outside this live region. -->
 			<div id="{uid}-format-help" aria-live="polite">
 				{#if formatPreview === null}
-					<Text color="danger" size="small" class="pt-1">
+					<p class="text-[0.8125rem] text-[#d70015] md:text-[0.75rem] dark:text-[#ff6961]">
 						That pattern can’t be read: letters must be date codes (like HH:mm), other text in
 						'quotes'. It isn’t used until it can be read.
-					</Text>
+					</p>
 				{:else}
-					<Text size="small" class="text-label-2 pt-1">
+					<p class="text-label-2 text-[0.8125rem] md:text-[0.75rem]">
 						{formatPreview
 							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
 							: defaultExample
@@ -263,9 +265,9 @@
 							target="_blank"
 							rel="noopener noreferrer">date-fns.org/docs/format</a
 						>).
-					</Text>
+					</p>
 				{/if}
 			</div>
-		</Field>
+		</div>
 	</div>
 {/snippet}

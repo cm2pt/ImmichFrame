@@ -234,7 +234,9 @@
 				class="flex items-center justify-between gap-3 pt-3 text-sm text-white/80"
 				style="height:{ROW}px"
 			>
-				<span class="truncate">{summary}</span>
+				<!-- Two lines when it needs them (a phone turned sideways): the whole sentence, never
+				     cut mid-word. -->
+				<span class="line-clamp-2 min-w-0 leading-snug">{summary}</span>
 				{@render done()}
 			</div>
 		</div>

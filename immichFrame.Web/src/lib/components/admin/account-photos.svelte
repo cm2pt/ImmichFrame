@@ -360,7 +360,7 @@
 					{ value: 'any', label: 'Any Time' },
 					{ value: '365', label: 'Past Year' },
 					{ value: '1825', label: 'Past 5 Years' },
-					{ value: 'custom', label: 'Custom' }
+					{ value: 'custom', label: 'Custom…' }
 				]}
 				onchange={setTaken}
 			/>

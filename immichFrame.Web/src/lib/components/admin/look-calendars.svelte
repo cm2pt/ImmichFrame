@@ -87,6 +87,11 @@
 		await tick();
 		document.getElementById('add-calendar')?.focus();
 	}
+	// Escape and Cancel throw the half-typed address away, so Add Calendar… starts empty again.
+	function cancelCalendar() {
+		newCalendar = '';
+		closeCalendarField();
+	}
 	async function removeCalendar(i: number) {
 		general.webcalendars = (general.webcalendars ?? []).filter((_, j) => j !== i);
 		await tick();
@@ -138,12 +143,10 @@
 					aria-invalid={!!calendarProblem}
 					aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
 					class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
-					onkeydown={(e) => e.key === 'Escape' && closeCalendarField()}
+					onkeydown={(e) => e.key === 'Escape' && cancelCalendar()}
 				/>
-				<button
-					type="button"
-					class="if-hit text-label-2 text-[0.875rem]"
-					onclick={closeCalendarField}>Cancel</button
+				<button type="button" class="if-hit text-label-2 text-[0.875rem]" onclick={cancelCalendar}
+					>Cancel</button
 				>
 				<button
 					type="submit"
