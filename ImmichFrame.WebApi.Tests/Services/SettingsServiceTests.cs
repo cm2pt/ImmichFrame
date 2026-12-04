@@ -412,6 +412,80 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.EndWith(ImmichFrame.WebApi.Helpers.KeyFile.Problem).And.Not.Contain("/no/such/dir"));
         }
 
+        private sealed class LogLines : ILoggerProvider
+        {
+            public List<(LogLevel Level, string Text)> Lines { get; } = new();
+            public ILogger CreateLogger(string categoryName) => new Logger(this);
+            public void Dispose() { }
+
+            private sealed class Logger(LogLines owner) : ILogger
+            {
+                public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+                public bool IsEnabled(LogLevel logLevel) => true;
+                public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                    Func<TState, Exception?, string> formatter)
+                {
+                    lock (owner.Lines) owner.Lines.Add((logLevel, formatter(state, exception)));
+                }
+            }
+        }
+
+        private LogLines CaptureLogs()
+        {
+            var lines = new LogLines();
+            _loggerFactory.Dispose();
+            _loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(lines).SetMinimumLevel(LogLevel.Trace));
+            return lines;
+        }
+
+        // REGRESSION (review F2): the admin page rightly says only "can't read the key file", but the
+        // server log said no more, so whoever runs the server couldn't tell which account or file.
+        [Test]
+        public async Task UpdateAsync_MissingKeyFile_LogsTheAccountAndFile()
+        {
+            var logs = CaptureLogs();
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetRawSettings();
+            var account = settings.AccountsImpl.First();
+            account.Name = "Family";
+            account.ApiKey = "";
+            account.ApiKeyFile = "/no/such/dir/family.key";
+
+            Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(logs.Lines, Has.Some.Matches<(LogLevel Level, string Text)>(l =>
+                l.Level == LogLevel.Warning && l.Text.Contains("Family") && l.Text.Contains("/no/such/dir/family.key")));
+        }
+
+        // REGRESSION (review F2): at startup an unreadable key file was logged as "…on one line.. Starting
+        // with the valid subset", without the account or the file.
+        [Test]
+        public async Task Startup_UnreadableKeyFile_LogsTheAccountAndFile_WithoutADoublePeriod()
+        {
+            var logs = CaptureLogs();
+            WriteSettingsJson("""
+                {
+                    "General": { "Interval": 10, "AuthenticationSecret": "secret" },
+                    "Accounts": [
+                        { "Name": "Family", "ImmichServerUrl": "http://immich.local", "ApiKeyFile": "/no/such/dir/family.key" },
+                        { "ImmichServerUrl": "http://immich-two.local", "ApiKey": "key123" }
+                    ]
+                }
+                """);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(logs.Lines, Has.Some.Matches<(LogLevel Level, string Text)>(l =>
+                    l.Text.Contains("Skipping account Family") && l.Text.Contains("/no/such/dir/family.key")));
+                Assert.That(logs.Lines.Select(l => l.Text), Has.None.Contains(".."));
+                Assert.That(service.Current.Accounts.Count(), Is.EqualTo(1));
+            });
+        }
+
         // REGRESSION: "Hello" saved as the clock format and the frame went blank.
         [TestCase("HH:mm", true)]
         [TestCase("eee, MMM d", true)]

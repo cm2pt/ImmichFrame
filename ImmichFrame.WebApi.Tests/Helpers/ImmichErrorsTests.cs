@@ -44,7 +44,7 @@ namespace ImmichFrame.WebApi.Tests.Helpers
         // REGRESSION: a key file problem named the path and said whether it existed.
         [Test]
         public void KeyFileProblem_IsThePlainSentence() => Assert.That(
-            ImmichErrors.DescribeSettings(new KeyFileException()), Is.EqualTo(KeyFile.Problem));
+            ImmichErrors.DescribeSettings(new KeyFileException("/run/secrets/immich.key")), Is.EqualTo(KeyFile.Problem));
 
         // REGRESSION: "immich.local:2283" (no scheme) surfaced as "The 'immich.local' scheme is not supported."
         [Test]

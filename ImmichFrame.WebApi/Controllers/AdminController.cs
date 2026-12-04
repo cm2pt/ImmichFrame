@@ -140,7 +140,8 @@ namespace ImmichFrame.WebApi.Controllers
         /// <summary>
         /// The settings for editing. Immich API keys and the weather key come as placeholders
         /// ("saved-key:…"), never as the keys themselves; a save that sends a placeholder back
-        /// keeps that key (SettingsService.ResolveSavedKey). The frame secret stays readable: the
+        /// keeps that key, and only for the same server (<see cref="SettingsService.ResolveAccountKey"/>,
+        /// <see cref="SettingsService.ResolveWeatherKey"/>). The frame secret stays readable: the
         /// page shows it to set up screens.
         /// </summary>
         [HttpGet("Settings", Name = "GetAdminSettings")]
@@ -279,6 +280,11 @@ namespace ImmichFrame.WebApi.Controllers
             }
             catch (Exception ex)
             {
+                if (ex is KeyFileException keyFile)
+                {
+                    KeyFile.LogProblem(_logger, Microsoft.Extensions.Logging.LogLevel.Warning, string.IsNullOrWhiteSpace(account.Name) ? account.ImmichServerUrl : account.Name, keyFile.Path);
+                }
+
                 return ImmichErrors.DescribeSettings(ex);
             }
 

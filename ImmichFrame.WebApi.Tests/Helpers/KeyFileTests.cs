@@ -29,6 +29,28 @@ namespace ImmichFrame.WebApi.Tests.Helpers
 
         private static string? Read(string? path) => KeyFile.TryRead(path, out var key) ? key : null;
 
+        // REGRESSION (review F8): the path was checked, then opened and read. Swapped for a pipe in
+        // between, with a writer that sends nothing, the read would wait forever and hold up the
+        // save or the startup. What was opened is checked again, so a pipe is never read.
+        [Test]
+        public void APipeOpenedAfterTheCheck_IsRefusedWithoutReading()
+        {
+            using var writer = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+            using var reader = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, writer.ClientSafePipeHandle);
+
+            var read = Task.Run(() => KeyFile.TryReadOpened(reader, out _));
+
+            Assert.That(read.Wait(TimeSpan.FromSeconds(5)), Is.True, "waited on the pipe");
+            Assert.That(read.Result, Is.False);
+        }
+
+        [Test]
+        public void AFileThatGrewAfterTheCheck_IsRefused()
+        {
+            using var grown = new MemoryStream(new byte[KeyFile.MaxBytes + 1]);
+            Assert.That(KeyFile.TryReadOpened(grown, out _), Is.False);
+        }
+
         [Test]
         public void AKeyOnOneLine_IsReadTrimmed()
         {

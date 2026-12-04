@@ -204,6 +204,44 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
+        // REGRESSION (review F6): at the cap the screen seen longest ago was forgotten even when the
+        // admin had named it (the bedroom frame, switched off for the summer), while unnamed
+        // one-off browsers stayed. Unnamed screens make room first.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Record_AtTheCap_AnUnnamedScreenMakesRoomBeforeANamedOne(bool withDb)
+        {
+            var registry = CreateRegistry(withDb);
+            for (var i = 0; i < ScreenRegistry.MaxScreens; i++)
+            {
+                await registry.RecordAsync($"screen-{i}", null, null);
+                _clock.Advance(TimeSpan.FromSeconds(1));
+            }
+            await registry.RenameAsync("screen-0", "Bedroom");
+
+            await registry.RecordAsync("new-ipad", null, null);
+
+            var ids = (await registry.GetScreensAsync()).Select(s => s.ClientIdentifier).ToList();
+            Assert.That(ids, Does.Contain("screen-0").And.Contain("new-ipad").And.Not.Contain("screen-1"));
+        }
+
+        [Test]
+        public async Task Record_AtTheCap_EveryScreenNamed_TheOldestNamedOneMakesRoom()
+        {
+            var registry = CreateRegistry(withDb: false);
+            for (var i = 0; i < ScreenRegistry.MaxScreens; i++)
+            {
+                await registry.RecordAsync($"screen-{i}", null, null);
+                await registry.RenameAsync($"screen-{i}", $"Frame {i}");
+                _clock.Advance(TimeSpan.FromSeconds(1));
+            }
+
+            await registry.RecordAsync("new-ipad", null, null);
+
+            var ids = (await registry.GetScreensAsync()).Select(s => s.ClientIdentifier).ToList();
+            Assert.That(ids, Does.Contain("new-ipad").And.Not.Contain("screen-0"));
+        }
+
         /// <summary>The test database, with writes held at a gate until the test lets each one through.</summary>
         private sealed class GatedDb(SqliteTestDb inner) : IDbContextFactory<SettingsDbContext>
         {

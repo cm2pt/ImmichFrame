@@ -130,16 +130,22 @@ public class ScreenRegistry
         }
     }
 
+    /// <summary>
+    /// The screen to forget when the list is full: the one seen longest ago among those nobody
+    /// has named, since a name is the admin's own work. A named screen goes only when every
+    /// screen has a name.
+    /// </summary>
     private string? OldestScreen() =>
         _screens
             .Select(e =>
             {
                 lock (e.Value)
                 {
-                    return (Id: e.Key, e.Value.Record.LastSeenUtc);
+                    return (Id: e.Key, Named: !string.IsNullOrEmpty(e.Value.Record.Name), e.Value.Record.LastSeenUtc);
                 }
             })
-            .OrderBy(e => e.LastSeenUtc)
+            .OrderBy(e => e.Named)
+            .ThenBy(e => e.LastSeenUtc)
             .Select(e => e.Id)
             .FirstOrDefault();
 

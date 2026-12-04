@@ -246,7 +246,7 @@ public class SettingsService : ISettingsProvider
         }
         catch (Exception ex)
         {
-            _logger.LogCritical("Existing configuration is invalid and was not imported: {message}. Fix the configuration and restart.", ex.Message);
+            _logger.LogCritical("Existing configuration is invalid and was not imported: {message}. Fix the configuration and restart.", ex.Message.TrimEnd('.', ' '));
             _raw = raw;
             _current = ValidateOrSafeMode(raw);
             return;
@@ -280,7 +280,7 @@ public class SettingsService : ISettingsProvider
     {
         EnsureMutable();
         ResolveSavedKeys(raw);
-        CheckAdminInput(raw);
+        CheckAdminInput(raw, _logger);
         var validated = NormalizeAndValidate(raw);
 
         await _updateLock.WaitAsync();
@@ -333,7 +333,7 @@ public class SettingsService : ISettingsProvider
     /// webhook that isn't a web address). Only for saves from the page: config files and older
     /// versions being restored load as before.
     /// </summary>
-    internal static void CheckAdminInput(ServerSettings raw)
+    internal static void CheckAdminInput(ServerSettings raw, ILogger? logger = null)
     {
         static bool IsWebAddress(string? value) => IsWebLink(value);
 
@@ -350,7 +350,10 @@ public class SettingsService : ISettingsProvider
             // config file) would save and then break every request to Immich. One message for
             // every problem, so a save can't tell which files exist on the server.
             if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !KeyFile.TryRead(account.ApiKeyFile, out _))
+            {
+                if (logger != null) KeyFile.LogProblem(logger, LogLevel.Warning, name, account.ApiKeyFile);
                 throw new SettingsNotValidException($"{name}: {KeyFile.Problem}");
+            }
             // A typed key with a line break would save, then fail building the slideshow.
             if (!string.IsNullOrEmpty(account.ApiKey) && !KeyFile.IsJustAKey(account.ApiKey))
                 throw new SettingsNotValidException($"{name}: an API key has no spaces or line breaks. Check that it’s copied in full, and nothing else.");
@@ -565,7 +568,7 @@ public class SettingsService : ISettingsProvider
                && lat is >= -90 and <= 90 && lon is >= -180 and <= 180;
     }
 
-    private static ServerSettings NormalizeAndValidate(ServerSettings raw)
+    private ServerSettings NormalizeAndValidate(ServerSettings raw)
     {
         Normalize(raw);
         var validated = Clone(raw);
@@ -576,6 +579,9 @@ public class SettingsService : ISettingsProvider
         catch (KeyFileException ex)
         {
             // Restoring a version whose key file has changed since.
+            var accounts = raw.AccountsImpl?.ToList() ?? [];
+            var index = accounts.FindIndex(a => a.ApiKeyFile == ex.Path);
+            KeyFile.LogProblem(_logger, LogLevel.Warning, index < 0 ? "An account" : LogName(accounts[index], index), ex.Path);
             throw new SettingsNotValidException("ImmichFrame can’t read an account’s key file. Check the file and its permissions.", ex);
         }
         catch (Exception ex)
@@ -891,17 +897,21 @@ public class SettingsService : ISettingsProvider
         }
         catch (Exception ex)
         {
-            _logger.LogCritical("Stored settings failed validation: {message}. Starting with the valid subset — fix the configuration via the admin UI.", ex.Message);
+            _logger.LogCritical("Stored settings failed validation: {message}. Starting with the valid subset — fix the configuration via the admin UI.", ex.Message.TrimEnd('.', ' '));
         }
 
         var safe = Clone(raw);
         var validAccounts = new List<ServerAccountSettings>();
-        foreach (var account in safe.AccountsImpl)
+        foreach (var (account, index) in safe.AccountsImpl.Select((a, i) => (a, i)))
         {
             try
             {
                 account.ValidateAndInitialize();
                 validAccounts.Add(account);
+            }
+            catch (KeyFileException ex)
+            {
+                KeyFile.LogProblem(_logger, LogLevel.Critical, $"Skipping account {LogName(account, index)}", ex.Path);
             }
             catch (Exception ex)
             {
@@ -912,6 +922,10 @@ public class SettingsService : ISettingsProvider
         safe.AccountsImpl = validAccounts;
         return safe;
     }
+
+    /// <summary>An account as the server log names it: its name, or its place and server address.</summary>
+    private static string LogName(ServerAccountSettings account, int index) =>
+        CleanName(account.Name) is { Length: > 0 } name ? name : $"Account {index + 1} ({account.ImmichServerUrl})";
 
     private void LogIgnoredFileConfig()
     {
