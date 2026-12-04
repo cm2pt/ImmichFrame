@@ -48,3 +48,26 @@ describe('restoreMessage: what matters', () => {
 		expect(restoreMessage([c('AuthenticationSecret changed')])).toMatch(/screen/i);
 	});
 });
+
+describe('restoreMessage: accounts followed by identity (round 2)', () => {
+	const rows = (...saves: string[][]) => saves.flatMap((l) => describeHistoryEntry(l, names));
+	// REGRESSION: after a rename, a new account under the old name was taken for the renamed one,
+	// so the alert said the existing account would be removed.
+	it('a new account under an old name is another account', () => {
+		const m = restoreMessage(
+			rows(['Account 2 "Family" added'], ['Account 1 "Fam": Name: Family → Fam'])
+		);
+		expect(m).not.toBe('Fam is removed.');
+		expect(m).toBe('Fam is renamed back to Family, and Family is removed.');
+	});
+	// Two accounts swapping names (no uniqueness rule) is a change, not nothing.
+	it('a swap of names is not "nothing changed"', () => {
+		const m = restoreMessage(
+			rows(
+				['Account 2 "Family": Name: Grandma → Family'],
+				['Account 1 "Grandma": Name: Family → Grandma']
+			)
+		);
+		expect(m).not.toBe('Nothing changed since then.');
+	});
+});

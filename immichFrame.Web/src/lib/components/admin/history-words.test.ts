@@ -4,7 +4,8 @@ import {
 	describeHistoryEntry,
 	restoreMessage,
 	restoreOutcome,
-	restoreTitle
+	restoreTitle,
+	keepMeridiem
 } from './history-words';
 
 const names = ['Family', 'Grandma'];
@@ -242,6 +243,59 @@ describe('restoreMessage', () => {
 		).toBe('Changes to accounts are undone.');
 	});
 
+	// REGRESSION: lines of one save were read in reverse, so an address change in the save that
+	// renamed "Family" to "Fam" was taken for another account, and its removal came back as "Fam".
+	it('reads one save’s lines in their own order, renames first', () => {
+		expect(
+			restoreMessage(
+				rows(
+					['Account 1 "Fam" removed'],
+					[
+						'Account 1 "Fam": Name: Family → Fam',
+						'Account 1 "Fam": ImmichServerUrl: http://a → http://b'
+					]
+				)
+			)
+		).toBe('Family comes back.');
+		expect(
+			restoreMessage(
+				rows(
+					['Account 1 "Fam" removed'],
+					[
+						'Account 1 "Fam": ImmichServerUrl: http://a → http://b',
+						'Account 1 "Fam": Name: Family → Fam'
+					]
+				)
+			)
+		).toBe('Family comes back.');
+	});
+
+	// REGRESSION: two accounts swapping names in one save read as one account renamed and
+	// renamed back: "Nothing changed since then."
+	it('can’t follow a swap of names, and says so without guessing at addresses', () => {
+		const swap = [
+			'Account 1 "Grandma": Name: Family → Grandma',
+			'Account 2 "Family": Name: Grandma → Family'
+		];
+		expect(restoreMessage(rows(swap))).toBe('Changes to accounts are undone.');
+		expect(
+			restoreMessage(
+				rows(
+					swap,
+					['Account 1 "Grandma": ImmichServerUrl: http://a → http://b'],
+					['AuthenticationSecret changed']
+				)
+			)
+		).toBe('Changes to accounts are undone, and the frame secret comes back.');
+	});
+
+	it('flags a restore that changes nothing', () => {
+		expect(restoreOutcome(rows(['WeatherApiKey removed'], ['WeatherApiKey set'])).nothing).toBe(
+			true
+		);
+		expect(restoreOutcome(rows(['ShowClock: true → false'])).nothing).toBeFalsy();
+	});
+
 	// REGRESSION: a restore that leaves no accounts was an ordinary Restore.
 	it('says when no account is left, and makes Restore destructive then', () => {
 		const all = rows(
@@ -304,6 +358,12 @@ describe('restoreTitle', () => {
 			'Restore settings from yesterday at 6:32\u00a0PM?'
 		);
 		expect(restoreTitle('12 Nov, 10:00')).toBe('Restore settings from 12 Nov at 10:00?');
+	});
+
+	// REGRESSION: "Changed and set back today at 7:01 PM" broke between the time and "PM".
+	it('keeps a time and its AM or PM together anywhere', () => {
+		expect(keepMeridiem('today at 7:01 PM')).toBe('today at 7:01\u00a0PM');
+		expect(keepMeridiem('12 Nov at 10:00')).toBe('12 Nov at 10:00');
 	});
 
 	// REGRESSION: on an iPhone the title broke between the time and "PM".

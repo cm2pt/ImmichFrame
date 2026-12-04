@@ -10,6 +10,7 @@
 		describeHistoryChange,
 		describeHistoryEntry,
 		restoreOutcome,
+		keepMeridiem,
 		restoreTitle,
 		type HistoryChange
 	} from './history-words';
@@ -151,11 +152,13 @@
 		}
 	}
 
-	// "Today, 5:20 AM" in a sentence: "today at 5:20 AM".
+	// "Today, 5:20 AM" in a sentence: "today at 5:20 AM", the time and AM kept together.
 	const inSentence = (when: string) =>
-		when
-			.replace(/^(Today|Yesterday), /, (_, day: string) => `${day.toLowerCase()} at `)
-			.replace(/, /, ' at ');
+		keepMeridiem(
+			when
+				.replace(/^(Today|Yesterday), /, (_, day: string) => `${day.toLowerCase()} at `)
+				.replace(/, /, ' at ')
+		);
 
 	// What a restore undoes: every change in the rows above the one restored.
 	const undoneBy = (index: number) =>
@@ -299,18 +302,26 @@
 			unsaved: dirty,
 			accountsNow: accounts.length
 		})}
-		<!-- Restore is red when it would leave no accounts. -->
+		<!-- Restore is red when it would leave no accounts. A restore that changes nothing (and
+		     loses no unsaved changes) has nothing to confirm: the alert just says so, with OK. -->
 		<AlertDialog
 			title={restoreTitle(savedAt(new Date(row.savedAtUtc).getTime()))}
 			message={outcome.message}
-			buttons={[
-				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirming = null) },
-				{
-					label: 'Restore',
-					...(outcome.destructive ? { role: 'destructive' as const } : {}),
-					onclick: () => restore(row)
-				}
-			]}
+			buttons={outcome.nothing && !dirty
+				? [{ label: 'OK', role: 'cancel', preferred: true, onclick: () => (confirming = null) }]
+				: [
+						{
+							label: 'Cancel',
+							role: 'cancel',
+							preferred: true,
+							onclick: () => (confirming = null)
+						},
+						{
+							label: 'Restore',
+							...(outcome.destructive ? { role: 'destructive' as const } : {}),
+							onclick: () => restore(row)
+						}
+					]}
 		/>
 	{/if}
 {/if}

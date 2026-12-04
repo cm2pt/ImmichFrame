@@ -32,6 +32,10 @@ export interface HistoryChange {
 	account?: { name: string; added: boolean };
 	/** Not a change of its own: a restore's own line, the first or oldest version. */
 	marker?: boolean;
+	/** The account's place in the list in that save ("Account 2"), to tell two accounts apart. */
+	slot?: number;
+	/** Which save it came in: lines of one save happened together, in their own order. */
+	save?: number;
 }
 
 // Where a setting's label doesn't read as a noun after "Changed" or "Turned on", the words used
@@ -101,6 +105,13 @@ const ACCESS: Record<string, 'address' | 'key'> = {
  * from "not set" to its own default).
  */
 export function describeHistoryChange(line: string, accountNames: string[]): HistoryChange | null {
+	const change = describeLine(line, accountNames);
+	const slot = /^Account (\d+)/.exec(line)?.[1];
+	if (change && slot) change.slot = Number(slot);
+	return change;
+}
+
+function describeLine(line: string, accountNames: string[]): HistoryChange | null {
 	if (/^Restored version \d+$/.test(line))
 		return { title: 'Went back to an earlier version', marker: true };
 	if (line === 'First settings') return { title: 'First setup', marker: true };
@@ -176,15 +187,19 @@ function aboutOf(key: string, who: string, owner: string): Partial<HistoryChange
 	};
 }
 
+let saves = 0;
+
 /**
  * The words for a save's whole summary: one change per line, in order, with changes that read
  * the same said once (Movement stores zoom and pan; Taken stores a day count and two dates).
  */
 export function describeHistoryEntry(lines: string[], accountNames: string[]): HistoryChange[] {
 	const out: HistoryChange[] = [];
+	const save = ++saves;
 	for (const line of lines) {
 		const change = describeHistoryChange(line, accountNames);
 		if (!change) continue;
+		change.save = save;
 		const same = out.find((c) => c.title === change.title);
 		if (same) {
 			// Two stored values behind one control: no single "from" to give back.
@@ -239,7 +254,18 @@ function clause(c: HistoryChange): string {
  * setting changed several times said once, from the value it had then.
  */
 function netEffect(undone: HistoryChange[]) {
-	const chron = undone.filter((c) => !c.marker).reverse();
+	// Oldest save first, but each save's lines in their own order, renames first (the other
+	// lines of that save already carry the new name).
+	const saved: HistoryChange[][] = [];
+	for (const c of undone.filter((c) => !c.marker)) {
+		const last = saved.at(-1);
+		if (last && c.save !== undefined && last[0].save === c.save) last.push(c);
+		else saved.push([c]);
+	}
+	const isRename = (c: HistoryChange) => c.kind === 'rename';
+	const chron = saved
+		.reverse()
+		.flatMap((save) => [...save.filter(isRename), ...save.filter((c) => !isRename(c))]);
 
 	// Accounts: one id per account, carried over a rename. A sequence that doesn't add up (an
 	// account added twice, or removed and added again under the same name) can't be followed.
@@ -255,23 +281,41 @@ function netEffect(undone: HistoryChange[]) {
 		}
 		return idOf.get(name)!;
 	};
+	// Where each account sat in the list, while no account was added or removed: a rename's
+	// account at another place is another account that had the same name (a swap of names).
+	let layout = 0;
+	const seatOf: { slot: number; layout: number }[] = [];
+	const seat = (i: number, slot: number | undefined) => {
+		if (slot === undefined) return;
+		const known = seatOf[i];
+		if (known && known.layout === layout && known.slot !== slot) unreliable = true;
+		seatOf[i] = { slot, layout };
+	};
 	const owned: { change: HistoryChange; owner: number | null }[] = [];
 	for (const c of chron) {
 		if (c.account) {
+			layout++;
 			const i = id(c.account.name);
 			if (events[i].at(-1) === c.account.added || (events[i].at(-1) === false && c.account.added))
 				unreliable = true;
 			events[i].push(c.account.added);
 			continue;
 		}
-		const owner = c.owner === undefined ? null : id(c.owner);
 		if (c.kind === 'rename' && c.from && c.to) {
 			const i = id(c.from);
+			seat(i, c.slot);
+			// The new name is another live account's: two accounts swapped names.
+			const other = idOf.get(c.to);
+			if (other !== undefined && other !== i && events[other].at(-1) !== false) unreliable = true;
+			// The old name is free again: an account added under it later is another account.
+			idOf.delete(c.from);
 			idOf.set(c.to, i);
 			names[i].push(c.to);
 			owned.push({ change: c, owner: i });
 			continue;
 		}
+		const owner = c.owner === undefined ? null : id(c.owner);
+		if (owner !== null) seat(owner, c.slot);
 		owned.push({ change: c, owner });
 	}
 
@@ -372,12 +416,13 @@ const SECRET_NOTE = 'Screens added since then will need it.';
  * line isn't a change; changes that cancel out aren't either.
  *
  * `accountsNow` (how many accounts there are now) lets it say when no account would be left;
- * then `destructive` is true, for the alert's Restore button.
+ * then `destructive` is true, for the alert's Restore button. `nothing` is true when the restore
+ * changes nothing: the alert then just says so.
  */
 export function restoreOutcome(
 	undone: HistoryChange[],
 	options: boolean | { unsaved?: boolean; accountsNow?: number } = {}
-): { message: string; destructive: boolean } {
+): { message: string; destructive: boolean; nothing?: boolean } {
 	const { unsaved = false, accountsNow } =
 		typeof options === 'boolean' ? { unsaved: options } : options;
 	// On a line of its own, so it never pushes what the restore does past three lines.
@@ -385,7 +430,7 @@ export function restoreOutcome(
 	const { changes, removed, back, unreliable } = netEffect(undone);
 	const total = changes.length + removed.length + back.length;
 	if (!total && !unreliable)
-		return { message: `Nothing changed since then.${lost}`, destructive: false };
+		return { message: `Nothing changed since then.${lost}`, destructive: false, nothing: true };
 
 	const noneLeft =
 		accountsNow !== undefined &&
@@ -430,16 +475,18 @@ export function restoreOutcome(
 	const goesClause = goes.length
 		? `${andList(goes.map((c) => c.setting!))} ${goes.length > 1 ? 'are' : 'is'} removed`
 		: '';
+	// When the accounts can't be followed, neither can their addresses and keys: only the
+	// frame secret is named.
 	const backItems = [
 		...back.map((text) => ({ text, plural: false })),
 		...(returns.some((c) => c.secret) ? [{ text: 'the frame secret', plural: false }] : []),
-		...accessPhrases(returns)
+		...(unreliable ? [] : accessPhrases(returns))
 	];
 	const clauses = [
+		unreliable && 'changes to accounts are undone',
 		removedClause,
-		goesClause,
-		backClause(backItems),
-		unreliable && 'changes to accounts are undone'
+		!unreliable && goesClause,
+		backClause(backItems)
 	];
 	if (clauses.some(Boolean)) return done(sentence(clauses));
 	return done(`${total} changes will be undone.`);
@@ -461,7 +508,11 @@ export function restoreTitle(when: string): string {
 	const short = when
 		.replace(/^Today, /, '')
 		.replace(/^Yesterday, /, 'yesterday at ')
-		.replace(/, /, ' at ')
-		.replace(/ (AM|PM)\b/gi, ' $1');
-	return `Restore settings from ${short}?`;
+		.replace(/, /, ' at ');
+	return `Restore settings from ${keepMeridiem(short)}?`;
+}
+
+/** A time keeps its AM or PM on the same line: "6:32\u00a0PM". */
+export function keepMeridiem(text: string): string {
+	return text.replace(/(\d) (AM|PM)\b/gi, '$1\u00a0$2');
 }

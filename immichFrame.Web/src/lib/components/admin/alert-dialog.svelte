@@ -99,18 +99,23 @@
 				{title}
 			</h2>
 			{#if message}
-				<!-- A line break in the message starts a new line (a note of its own, like "Unsaved
-				     changes will be lost."). -->
-				<p
-					id="{uid}-message"
-					class="mt-1 text-[0.8125rem] leading-snug whitespace-pre-line md:text-[0.75rem]"
-				>
-					{message}
-				</p>
+				<!-- A line break in the message starts a note of its own ("Unsaved changes will be
+				     lost."), a little apart from the rest. -->
+				<div id="{uid}-message" class="mt-1 text-[0.8125rem] leading-snug md:text-[0.75rem]">
+					{#each message.split('\n') as part, i (i)}
+						<p class={i ? 'mt-1' : ''}>{part}</p>
+					{/each}
+				</div>
 			{/if}
 		</div>
 		<!-- iPhone: text buttons under a hairline. -->
-		<div class="border-sep border-t md:hidden {stacked ? 'flex flex-col' : 'grid grid-cols-2'}">
+		<div
+			class="border-sep border-t md:hidden {stacked
+				? 'flex flex-col'
+				: buttons.length === 1
+					? 'grid grid-cols-1'
+					: 'grid grid-cols-2'}"
+		>
 			{#each buttons as button (button.label)}
 				<button
 					type="button"
