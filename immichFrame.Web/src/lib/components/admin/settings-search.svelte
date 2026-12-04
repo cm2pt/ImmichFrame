@@ -538,4 +538,12 @@
 			{/each}
 		</div>
 	{/if}
+	<!-- How many results, read out as the query changes (always in the page, so it's read). -->
+	<p class="sr-only" role="status" aria-live="polite">
+		{query.trim()
+			? ordered.length
+				? `${ordered.length} ${ordered.length === 1 ? 'result' : 'results'}`
+				: `No results for “${query.trim()}”`
+			: ''}
+	</p>
 </div>

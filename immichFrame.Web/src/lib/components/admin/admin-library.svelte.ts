@@ -1,5 +1,6 @@
 import type { ServerAccountSettings } from '$lib/immichFrameApi';
 import * as adminApi from '$lib/services/admin';
+import { SvelteMap } from 'svelte/reactivity';
 import { cleanName, isWebLink } from './admin-rules';
 
 export interface LibraryItem {
@@ -25,10 +26,10 @@ const numberFormat = new Intl.NumberFormat();
 export const formatCount = (n: number | null | undefined) =>
 	n === null || n === undefined ? '' : numberFormat.format(n);
 
-// One request per connection (url + key), shared by every card that shows it.
-// A lookup, not state: each entry is itself reactive.
-// eslint-disable-next-line svelte/prefer-svelte-reactivity
-const cache = new Map<string, AccountLibrary>();
+// One request per connection (url + key), shared by every card that shows it. Reactive, so a
+// derived that looks an account up runs again once its library arrives; only effects and event
+// handlers start requests (loadLibraries, refreshLibrary), never a derived.
+const cache = new SvelteMap<string, AccountLibrary>();
 
 const connectionKey = (account: ServerAccountSettings) =>
 	JSON.stringify([account.immichServerUrl ?? '', account.apiKey ?? '', account.apiKeyFile ?? '']);
@@ -37,31 +38,76 @@ export function hasConnection(account: ServerAccountSettings) {
 	return !!account.immichServerUrl && !!(account.apiKey || account.apiKeyFile);
 }
 
+/** A connection worth asking about: a complete web address and a key (or key file). */
+const askable = (account: ServerAccountSettings) =>
+	hasConnection(account) && isWebAddress(account.immichServerUrl);
+
+// What a lookup shows before (or instead of) a request: shared, never changed.
+const LOADING: AccountLibrary = { state: 'loading', albums: null, people: null, tags: null };
+const NO_CONNECTION: AccountLibrary = {
+	state: 'error',
+	message: 'Add the server address and an API key first.',
+	albums: null,
+	people: null,
+	tags: null
+};
+
 // When each connection last failed, so a failed one is tried again only now and then (or when
-// asked), not every time a component looks at it.
+// asked), not every time a page opens.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const failedAt = new Map<string, number>();
 
 /**
- * The library for an account's connection: one object per connection, shared by every card
- * that shows it, and loaded again into that same object when it failed (Try Again, or a later
- * look after a short pause). A fresh object each time would leave some cards holding one that
- * no request ever updates.
+ * The library for an account's connection, as far as it's known: one object per connection,
+ * shared by every card that shows it. Only reads: whoever shows accounts loads them first with
+ * loadLibraries (from an effect).
  */
-export function libraryFor(account: ServerAccountSettings, refresh = false): AccountLibrary {
-	const key = connectionKey(account);
-	const cached = cache.get(key);
-	if (cached) {
-		const retry =
-			cached.state === 'error' &&
-			hasConnection(account) &&
-			(refresh || Date.now() - (failedAt.get(key) ?? 0) > 1500);
-		// Loading again is scheduled: this often runs while the page is computing, where state
-		// mustn't change.
-		if (retry) queueMicrotask(() => load(cached, account, key));
-		return cached;
-	}
+export function libraryFor(account: ServerAccountSettings): AccountLibrary {
+	if (!hasConnection(account)) return NO_CONNECTION;
+	return cache.get(connectionKey(account)) ?? LOADING;
+}
 
+/**
+ * Starts loading the library of each account that doesn't have one yet. `retryFailed` also asks
+ * again for those whose last try failed (after a short pause); `prune` forgets the libraries of
+ * connections no account uses any more (an address retyped, an account removed).
+ */
+export function loadLibraries(
+	accounts: ServerAccountSettings[],
+	{ retryFailed = false, prune = false }: { retryFailed?: boolean; prune?: boolean } = {}
+) {
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, never read reactively
+	const keys = new Set<string>();
+	for (const account of accounts) {
+		if (!askable(account)) continue;
+		const key = connectionKey(account);
+		keys.add(key);
+		const cached = cache.get(key);
+		if (!cached) load(newLibrary(key), account, key);
+		else if (
+			retryFailed &&
+			cached.state === 'error' &&
+			Date.now() - (failedAt.get(key) ?? 0) > 1500
+		)
+			load(cached, account, key);
+	}
+	if (prune)
+		for (const key of [...cache.keys()]) {
+			if (!keys.has(key) && !inFlight.has(key)) {
+				cache.delete(key);
+				failedAt.delete(key);
+			}
+		}
+}
+
+/** Asks again now (Try Again). */
+export function refreshLibrary(account: ServerAccountSettings) {
+	if (!askable(account)) return;
+	const key = connectionKey(account);
+	load(cache.get(key) ?? newLibrary(key), account, key);
+}
+
+function newLibrary(key: string): AccountLibrary {
 	const library: AccountLibrary = $state({
 		state: 'loading',
 		albums: null,
@@ -69,18 +115,22 @@ export function libraryFor(account: ServerAccountSettings, refresh = false): Acc
 		tags: null
 	});
 	cache.set(key, library);
-	if (!hasConnection(account)) {
-		library.state = 'error';
-		library.message = 'Add the server address and an API key first.';
-		return library;
-	}
-	load(library, account, key);
 	return library;
 }
 
 // Connections with a load in flight, so one isn't started twice.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const inFlight = new Set<string>();
+
+/** The server's own words for a refused request (a key file it can't read, a value it can't
+ * take), else a plain sentence about the connection. */
+export function refusal(res: { status: number; data?: unknown }): string {
+	const data = res.data as { detail?: string; title?: string; message?: string } | string | null;
+	if (res.status === 400 && data && typeof data === 'object')
+		return data.detail || data.message || 'ImmichFrame couldn’t use these settings.';
+	if (res.status === 401) return 'Sign in again to check this account.';
+	return 'Couldn’t reach the ImmichFrame server.';
+}
 
 function load(library: AccountLibrary, account: ServerAccountSettings, key: string) {
 	if (inFlight.has(key)) return;
@@ -94,7 +144,12 @@ function load(library: AccountLibrary, account: ServerAccountSettings, key: stri
 			apiKeyFile: account.apiKeyFile
 		})
 		.then((res) => {
-			if (res.status !== 200) throw new Error('request failed');
+			if (res.status !== 200) {
+				library.state = 'error';
+				library.message = refusal(res);
+				failedAt.set(key, Date.now());
+				return;
+			}
 			const data = res.data;
 			library.userName = data.userName;
 			library.totalAssets = data.totalAssets;
@@ -125,11 +180,17 @@ function load(library: AccountLibrary, account: ServerAccountSettings, key: stri
 		})
 		.catch(() => {
 			library.state = 'error';
-			library.message = 'Could not reach the ImmichFrame server.';
+			library.message = 'Couldn’t reach the ImmichFrame server.';
 			failedAt.set(key, Date.now());
 		})
 		.finally(() => inFlight.delete(key));
 }
+
+/** Accounts whose library hasn't come back yet (the status card waits for them). */
+export const librariesPending = (accounts: ServerAccountSettings[]) =>
+	accounts.some(
+		(a) => askable(a) && (cache.get(connectionKey(a))?.state ?? 'loading') === 'loading'
+	);
 
 /** What an account is called: the name given here, else its Immich user, else "Account N". */
 export function accountLabel(
@@ -143,9 +204,19 @@ export function accountLabel(
 /** What the monogram spells: the label, or just the number for an unnamed "Account N". */
 export const monogramOf = (label: string) => (/^Account \d+$/.test(label) ? label.slice(8) : label);
 
-/** The cached library for an account, without starting a request (for labels while typing). */
+/** The cached library for an account, if there is one (for labels). */
 export function peekLibrary(account: ServerAccountSettings): AccountLibrary | undefined {
 	return cache.get(connectionKey(account));
+}
+
+/** A stable key for an account while it's being edited (for keyed lists): the same object keeps
+ * its key when others are added, removed or reordered around it. */
+const accountIds = new WeakMap<object, number>();
+let nextAccountId = 0;
+export function accountKey(account: ServerAccountSettings): number {
+	let id = accountIds.get(account);
+	if (id === undefined) accountIds.set(account, (id = ++nextAccountId));
+	return id;
 }
 
 /** A server address as typed ("immich.local:2283"), with http:// added when it has no scheme. */

@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as adminApi from './admin';
+
+const json = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+let fetchMock: ReturnType<typeof vi.fn>;
+let created = 0;
+let revoked: string[] = [];
+beforeEach(() => {
+	fetchMock = vi.fn(async () => new Response(new Blob(['img']), { status: 200 }));
+	vi.stubGlobal('fetch', fetchMock);
+	created = 0;
+	revoked = [];
+	vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:${++created}`);
+	vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u: string) => void revoked.push(u));
+});
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
+
+const family = { name: 'Family', immichServerUrl: 'http://a', apiKey: 'saved-key:1' };
+const grandma = { name: 'Grandma', immichServerUrl: 'http://b', apiKey: 'saved-key:2' };
+
+describe('account checks', () => {
+	// REGRESSION: a key-file account was sent with "apiKey": null and the server refused the
+	// request before reading the file (Q-F5).
+	it('never sends an empty key', async () => {
+		fetchMock.mockResolvedValue(json({ success: true }));
+		await adminApi.testAccount({ immichServerUrl: 'http://a', apiKey: null, apiKeyFile: '/k' });
+		await adminApi.getAccountLibrary({ immichServerUrl: 'http://a', apiKey: '', apiKeyFile: '/k' });
+		await adminApi.countMatchingAssets({
+			immichServerUrl: 'http://a',
+			apiKey: null,
+			apiKeyFile: '/k'
+		});
+		for (const [, init] of fetchMock.mock.calls) {
+			const body = JSON.parse(String((init as RequestInit).body));
+			expect(body).not.toHaveProperty('apiKey');
+			expect(body.apiKeyFile).toBe('/k');
+		}
+	});
+});
+
+describe('thumbnails', () => {
+	// REGRESSION: every save cleared the image cache without revoking its object URLs (a leak),
+	// and fetched every face and cover again (D-F15).
+	it('a save that keeps the accounts keeps their images', async () => {
+		let edited = [family, grandma];
+		adminApi.trackEditedAccounts(() => edited);
+		adminApi.setSavedAccounts([family, grandma]);
+		const first = await adminApi.getAvatarUrl(1);
+		adminApi.setSavedAccounts([family, grandma]);
+		expect(await adminApi.getAvatarUrl(1)).toBe(first);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(revoked).toEqual([]);
+
+		// Family removed: Grandma moves to index 0 and keeps her picture, fetched from index 0
+		// only if it wasn't cached; Family's pictures are revoked.
+		const familyUrl = await adminApi.getAvatarUrl(0);
+		edited = [grandma];
+		adminApi.setSavedAccounts([grandma]);
+		await Promise.resolve();
+		expect(await adminApi.getAvatarUrl(0)).toBe(first);
+		expect(revoked).toEqual([familyUrl]);
+	});
+
+	it('an unsaved account gets no image', async () => {
+		adminApi.trackEditedAccounts(() => [{ name: 'New', immichServerUrl: 'http://c', apiKey: 'k' }]);
+		adminApi.setSavedAccounts([family]);
+		expect(await adminApi.getAvatarUrl(0)).toBeNull();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+});

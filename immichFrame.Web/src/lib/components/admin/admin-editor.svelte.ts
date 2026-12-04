@@ -134,7 +134,7 @@ export class AdminEditor {
 }
 
 // Empty values mean "server default", the same as a missing key (see services/admin.ts clean).
-function normalize(settings: ServerSettings): string {
+export function normalize(settings: ServerSettings): string {
 	return JSON.stringify(settings, (_key, value) => {
 		if (value && typeof value === 'object' && !Array.isArray(value)) {
 			const entries = Object.entries(value)
@@ -147,7 +147,7 @@ function normalize(settings: ServerSettings): string {
 }
 
 // General.layout, Accounts.0.albums, …: one entry per setting, with arrays compared whole.
-function flatten(settings: ServerSettings): Record<string, string> {
+export function flatten(settings: ServerSettings): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const [key, value] of Object.entries(settings.General ?? {})) {
 		out[`General.${key}`] = JSON.stringify(value);

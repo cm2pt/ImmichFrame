@@ -9,8 +9,8 @@
 	import AdminEditorShell from './admin-editor-shell.svelte';
 	import AdminLogin from './admin-login.svelte';
 	import AdminSetup from './admin-setup.svelte';
-	import { invalidFormats } from './format-presets';
 	import { settingLabel } from './admin-history';
+	import { SaveEngine, type PutResult } from './admin-save.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
 	type PageState = 'loading' | 'setup' | 'disabled' | 'file' | 'login' | 'editor' | 'error';
@@ -18,12 +18,15 @@
 	let pageState: PageState = $state('loading');
 	const editor = new AdminEditor();
 	adminApi.trackEditedAccounts(() => editor.settings.Accounts ?? []);
+	const engine = new SaveEngine(editor, { put });
 	let loginError = $state('');
 	let setupError = $state('');
-	let saving = $state(false);
-	let saveError = $state('');
-	let saveWarnings: string[] = $state([]);
-	let savedAt = $state(0);
+
+	// The tab says where you are; signing in is a screen of its own.
+	$effect(() => {
+		if (pageState === 'login') document.title = 'Sign In – ImmichFrame';
+		else if (pageState === 'setup') document.title = 'Set Up – ImmichFrame';
+	});
 
 	onMount(loadStatus);
 	// While the server can't be reached, try again every 10 seconds.
@@ -109,6 +112,8 @@
 			const res = await adminApi.getSettings();
 			if (res.status == 200) {
 				editor.load(res.data);
+				// A new document from the server: what could be undone was made on the old one.
+				engine.reset();
 				// Edits made before the session expired come back as unsaved changes.
 				if (draftBeforeSignIn) {
 					editor.settings = draftBeforeSignIn;
@@ -118,19 +123,31 @@
 				adminApi.setSavedAccounts(res.data.Accounts ?? []);
 				pageState = 'editor';
 				loginError = '';
-			} else {
+			} else if ((res.status as number) == 429) {
+				// Signed in too often with a wrong password: not a wrong password itself, and the
+				// sign-in screen says when to try again.
+				adminPasswordStore.set(null);
+				loginError = 'Too many tries. Try again in a minute.';
+				pageState = 'login';
+			} else if (res.status == 401) {
+				// Only the server refusing the password means it's wrong.
 				adminPasswordStore.set(null);
 				loginError = 'Incorrect password.';
 				pageState = 'login';
+			} else {
+				// Anything else is the server having trouble: the session stays, and Try Again (or
+				// the retry every few seconds) picks up where it left off.
+				pageState = 'error';
 			}
 		} catch {
 			pageState = 'error';
 		}
 	}
 
+	/** Resolves once signing in has gone one way or the other (the button shows progress). */
 	function login(password: string) {
 		adminPasswordStore.set(password);
-		loadSettings();
+		return loadSettings();
 	}
 
 	function logout() {
@@ -139,71 +156,59 @@
 		pageState = 'login';
 	}
 
-	// Saved somewhere else since this page loaded the settings: ask before replacing that.
-	let conflict = $state(false);
-	/** How a save went, so the shell can confirm it, offer Undo, or stop saving on its own. */
-	type SaveResult = 'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed';
-	async function save(overwrite = false): Promise<SaveResult> {
-		if (invalidFormats.size > 0 || editor.problems.length > 0) return 'invalid';
-		let result: SaveResult = 'failed';
-		saving = true;
-		saveError = '';
-		saveWarnings = [];
-		try {
-			const sent = editor.snapshot();
-			const res = await adminApi.updateSettings(sent as ServerSettings, overwrite);
-			if (res.status == 409) {
-				conflict = true;
-				result = 'conflict';
-			} else if (res.status == 200) {
-				result = 'saved';
-				saveWarnings = res.data.warnings ?? [];
-				// A new admin password signs this browser in with it.
-				if (sent.General?.adminPassword && sent.General.adminPassword !== get(adminPasswordStore)) {
-					adminPasswordStore.set(sent.General.adminPassword);
-				}
-				editor.markSaved(sent);
-				adminApi.setSavedAccounts(sent.Accounts ?? []);
-				savedAt = Date.now();
-			} else if (res.status == 401) {
-				draftBeforeSignIn = editor.snapshot();
-				draftVersion = adminApi.settingsVersionNow();
-				adminPasswordStore.set(null);
-				loginError = 'Session expired. Sign in again.';
-				pageState = 'login';
-				result = 'signed-out';
-			} else {
-				const data = res.data as
-					| { detail?: string; errors?: Record<string, string[]> }
-					| string
-					| null;
-				// The server couldn't read a value at all (model binding): name the setting.
-				const unreadable =
-					typeof data === 'object' && data?.errors
-						? (
-								Object.keys(data.errors).find((k) => k.startsWith('$')) ??
-								Object.keys(data.errors)[0]
-							)
-								?.replace(/^\$\.?/, '')
-								.replace(/\[\d+\]/g, '')
-								.split('.')
-								.at(-1)
-						: undefined;
-				// The server's own explanation (JSON detail) when it sent one; any other body (a
-				// proxy's error page, plain text) shows only as its status.
-				saveError =
-					(typeof data === 'object' && data?.detail) ||
-					(unreadable
-						? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
-						: '') ||
-					'Couldn’t save. Check the connection to ImmichFrame.';
-			}
-		} catch {
-			saveError = 'Couldn’t save. Check the connection to ImmichFrame.';
-		} finally {
-			saving = false;
+	/** Sends the settings; the save engine decides when, and what the answer means for the page. */
+	async function put(sent: ServerSettings, overwrite: boolean): Promise<PutResult> {
+		const res = await adminApi.updateSettings(sent, overwrite);
+		if (res.status == 409) {
+			// What the server holds now, so undoing Keep Mine can bring it back.
+			const theirs = await adminApi.peekSettings().catch(() => null);
+			return { kind: 'conflict', theirs };
 		}
-		return result;
+		if (res.status == 200) {
+			// A new admin password signs this browser in with it.
+			if (sent.General?.adminPassword && sent.General.adminPassword !== get(adminPasswordStore)) {
+				adminPasswordStore.set(sent.General.adminPassword);
+			}
+			adminApi.setSavedAccounts(sent.Accounts ?? []);
+			return { kind: 'saved', warnings: res.data.warnings ?? [] };
+		}
+		if (res.status == 401) {
+			draftBeforeSignIn = editor.snapshot();
+			draftVersion = adminApi.settingsVersionNow();
+			adminPasswordStore.set(null);
+			loginError = 'Session expired. Sign in again.';
+			pageState = 'login';
+			return { kind: 'signed-out' };
+		}
+		const data = res.data as { detail?: string; errors?: Record<string, string[]> } | string | null;
+		// The server couldn't read a value at all (model binding): name the setting.
+		const unreadable =
+			typeof data === 'object' && data?.errors
+				? (Object.keys(data.errors).find((k) => k.startsWith('$')) ?? Object.keys(data.errors)[0])
+						?.replace(/^\$\.?/, '')
+						.replace(/\[\d+\]/g, '')
+						.split('.')
+						.at(-1)
+				: undefined;
+		// The server's own explanation (JSON detail) when it sent one; any other body (a proxy's
+		// error page, plain text) shows only as its status.
+		return {
+			kind: 'failed',
+			final: res.status == 400,
+			message:
+				(typeof data === 'object' && data?.detail) ||
+				(unreadable
+					? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
+					: '') ||
+				'Couldn’t save. Check the connection to ImmichFrame.'
+		};
+	}
+
+	/** Reload in "Settings changed somewhere else": theirs replaces the edits. */
+	function reloadTheirs() {
+		engine.reset();
+		editor.discard();
+		return loadSettings();
 	}
 </script>
 
@@ -211,13 +216,9 @@
 	{#if pageState === 'editor'}
 		<AdminEditorShell
 			{editor}
-			{saving}
-			bind:saveError
-			{saveWarnings}
-			{savedAt}
-			onsave={() => save()}
-			{conflict}
+			{engine}
 			onreload={loadSettings}
+			onreloadtheirs={reloadTheirs}
 			onlogout={logout}
 		/>
 	{:else}
@@ -272,28 +273,19 @@
 	{/if}
 </div>
 
-{#if conflict}
+{#if engine.conflict === 'asking' && pageState === 'editor'}
 	<AlertDialog
 		title="Settings changed somewhere else"
 		message="They were changed on another device or tab after this page loaded them. Keeping yours replaces those changes; reloading shows them and drops yours."
 		buttons={[
+			{ label: 'Reload', role: 'destructive', onclick: reloadTheirs },
+			{ label: 'Keep Mine', onclick: () => engine.keepMine() },
 			{
-				label: 'Reload',
-				role: 'destructive',
-				onclick: () => {
-					conflict = false;
-					editor.discard();
-					loadSettings();
-				}
-			},
-			{
-				label: 'Keep Mine',
-				onclick: () => {
-					conflict = false;
-					save(true);
-				}
-			},
-			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (conflict = false) }
+				label: 'Cancel',
+				role: 'cancel',
+				preferred: true,
+				onclick: () => engine.cancelConflict()
+			}
 		]}
 	/>
 {/if}

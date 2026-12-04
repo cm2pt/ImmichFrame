@@ -1,10 +1,10 @@
 <script lang="ts" module>
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
-	import { hasConnection, peekLibrary } from './admin-library.svelte';
+	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
 
 	/** The accounts the frame can't read photos from right now: no server or key, or Immich
 	 * didn't answer. Reads each account's shared library without starting a request: whoever
-	 * calls this loads them first (libraryFor, outside any derived). */
+	 * calls this loads them first (loadLibraries, from an effect). */
 	export function brokenAccounts(accounts: ServerAccountSettings[]): number[] {
 		return accounts.flatMap((account, i) => {
 			if (!hasConnection(account)) return [i];
@@ -70,8 +70,12 @@
 					tone: 'warn',
 					title: 'Not Set Up',
 					text: 'Add an Immich account to show photos.',
-					action: 'Add Account'
+					action: 'Add Immich Account…'
 				};
+			// Nothing is said before it's known: not "Ready" while the accounts or the screens
+			// haven't answered yet.
+			if (liveScreens === null || librariesPending(accounts))
+				return { tone: 'idle', title: 'Checking…', text: '' };
 			if (broken.length === accounts.length)
 				return {
 					tone: 'bad',
@@ -89,8 +93,6 @@
 					text: `${plural(broken.length, 'account')} can’t connect. The others still show photos.`,
 					action: check
 				};
-			if (liveScreens === null)
-				return { tone: 'idle', title: 'Ready', text: 'Photos come from Immich.' };
 			if (liveScreens === 0)
 				return {
 					tone: 'idle',
@@ -149,8 +151,13 @@
 				class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] leading-snug md:text-[0.8125rem]"
 				role="status"
 			>
-				<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
-				<span>{status.text}</span>
+				{#if status.text}
+					<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
+					<span>{status.text}</span>
+				{:else}
+					<!-- The line is kept while checking, so the card doesn't change height. -->
+					<span aria-hidden="true">&nbsp;</span>
+				{/if}
 			</p>
 		</div>
 		{#if status.action}

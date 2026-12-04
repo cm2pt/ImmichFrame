@@ -4,6 +4,7 @@
 	import * as adminApi from '$lib/services/admin';
 	import { accountDefaults, effective } from './admin-defaults';
 	import {
+		accountKey,
 		accountLabel,
 		connectionOf,
 		current as stillCurrent,
@@ -11,9 +12,13 @@
 		hasConnection,
 		isWebAddress,
 		libraryFor,
+		loadLibraries,
 		monogramOf,
+		refreshLibrary,
+		refusal,
 		withScheme
 	} from './admin-library.svelte';
+	import { SAVED_KEY } from './admin-save-words';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import Sheet from './sheet.svelte';
@@ -75,7 +80,8 @@
 						version: res.data.version,
 						for: checked
 					}
-				: { testing: false, success: false, message: 'The test request failed.', for: checked };
+				: // The server's own words when it refused the request (a value it can't take).
+					{ testing: false, success: false, message: refusal(res), for: checked };
 		} catch {
 			return {
 				testing: false,
@@ -148,6 +154,8 @@
 		(settings.Accounts ?? []).forEach((account, i) => {
 			if (hasConnection(account)) test(i);
 		});
+		// Opening Photos asks again for an account that couldn't be reached a moment ago.
+		loadLibraries(settings.Accounts ?? [], { retryFailed: true });
 	});
 	// The status card's Add Account and Check Account arrive while this page may already be on
 	// screen: each opens its sheet once, then is cleared by the shell.
@@ -175,12 +183,10 @@
 			);
 		});
 	});
-	// Bumped by Try Again: libraryFor fetches again for an account whose last try failed.
+	// Bumped by Try Again, so the counts are asked for again too.
 	let retries = $state(0);
-	let libraries = $derived.by(() => {
-		void retries;
-		return accounts.map((account) => libraryFor(account));
-	});
+	// Lookups only: the shell loads each account's library when its connection is committed.
+	let libraries = $derived(accounts.map((account) => libraryFor(account)));
 	// Immich couldn't be reached at all (not just one part of it): say so plainly.
 	const unreachable = (i: number) => {
 		const library = libraries[i];
@@ -202,20 +208,26 @@
 	// While a change is being counted the old number stays, dimmed, so it's clear a new one is
 	// on its way (instead of a number that seems not to react).
 	let recounting = $state(false);
+	// Asked for once the choices settle (not per keystroke), and only with what changes the count:
+	// a rename doesn't, and neither does an address that isn't a complete web address yet.
+	const counted = (account: ServerAccountSettings) =>
+		hasConnection(account) && isWebAddress(account.immichServerUrl);
+	let countKey = $derived(
+		JSON.stringify(accounts.map((account) => ({ ...account, name: undefined })))
+	);
 	$effect(() => {
 		void retries;
-		const snapshot = JSON.stringify(accounts);
-		const list: ServerAccountSettings[] = JSON.parse(snapshot);
+		const list: ServerAccountSettings[] = JSON.parse(countKey);
 		// Only this run may write the counts: an older, slower answer must not overwrite a newer
 		// one. Removed or disconnected accounts lose their old number at once.
 		let current = true;
 		const previous = untrack(() => matching);
-		matching = list.map((account, i) => (hasConnection(account) ? (previous[i] ?? null) : null));
-		recounting = list.some(hasConnection);
+		matching = list.map((account, i) => (counted(account) ? (previous[i] ?? null) : null));
+		recounting = list.some(counted);
 		const timer = setTimeout(async () => {
 			await Promise.all(
 				list.map(async (account, i) => {
-					if (!hasConnection(account)) return;
+					if (!counted(account)) return;
 					let count: number | null = null;
 					try {
 						const res = await adminApi.countMatchingAssets(account);
@@ -227,7 +239,7 @@
 				})
 			);
 			if (current) recounting = false;
-		}, 500);
+		}, 600);
 		return () => {
 			current = false;
 			clearTimeout(timer);
@@ -291,7 +303,7 @@
 			type="button"
 			id="photos-add-account"
 			class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			onclick={startNewAccount}>Add Account</button
+			onclick={startNewAccount}>Add Immich Account…</button
 		>
 	</div>
 {:else if !single && (selected === null || !accounts[selected])}
@@ -299,7 +311,7 @@
 		title="Accounts"
 		footer={total != null ? inRotation(total, accounts.some(memoriesOn)) : undefined}
 	>
-		{#each accounts as account, i (i)}
+		{#each accounts as account, i (accountKey(account))}
 			<button
 				type="button"
 				class="border-sep flex min-h-14 w-full items-center gap-3 border-t py-2 text-left first:border-t-0 focus-visible:outline-2 focus-visible:outline-primary"
@@ -393,7 +405,7 @@
 						? status.message
 						: null}
 				ontest={() => {
-					libraryFor(accounts[i], true);
+					refreshLibrary(accounts[i]);
 					retries++;
 					test(i);
 				}}
@@ -421,7 +433,7 @@
 				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
 				onclick={startNewAccount}
 			>
-				Add Another Immich Account…
+				Add Immich Account…
 			</button>
 		</PageCard>
 	{/if}
@@ -430,7 +442,10 @@
 {#if confirmRemove !== null && accounts[confirmRemove]}
 	<AlertDialog
 		title={`Remove ${accountLabel(accounts[confirmRemove], confirmRemove, libraries[confirmRemove])}?`}
-		message="Its photos leave the frame. You can undo this right after."
+		message={accounts[confirmRemove].apiKey?.startsWith(SAVED_KEY)
+			? // Its saved key goes with it, and can't be brought back from here: no Undo is offered.
+				'Its photos leave the frame. To add it again, you’ll need its API key.'
+			: 'Its photos leave the frame. You can undo this right after.'}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmRemove = null) },
 			{

@@ -235,9 +235,7 @@
 {/if}
 
 <PageCard
-	footer={screens?.length
-		? `Updated ${relativeTime(now)}. A screen shows up after it first opens the frame.`
-		: undefined}
+	footer={screens?.length ? 'A screen appears here after it first opens the frame.' : undefined}
 >
 	{#if actionError}
 		<p

@@ -162,6 +162,9 @@ function value(key: string, raw: string): string {
 	return raw;
 }
 
+/** A stored value in the page's words ("splitview" → "Two Portraits", empty → the default's). */
+export const valueLabel = (key: string, raw: string) => value(key, raw);
+
 export function humanizeChange(line: string, accountNames: string[]): string {
 	const restored = /^Restored version (\d+)$/.exec(line);
 	if (restored) return `Went back to an earlier version`;
