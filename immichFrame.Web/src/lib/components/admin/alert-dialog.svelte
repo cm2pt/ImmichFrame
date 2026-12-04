@@ -15,6 +15,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { holdFocus } from './modal-focus';
 	import { alertOrder } from './alert-order';
+	import { measureButton, mustStack } from './alert-fit';
 
 	interface Props {
 		title: string;
@@ -45,35 +46,55 @@
 		stacked ? alertOrder(buttons, 'mac-stacked') : alertOrder(buttons, 'mac-row')
 	);
 
+	// The label of the button that last had focus: crossing the Mac/iPhone breakpoint hides the
+	// row it was in (focus drops to the page before any resize handler runs), so it is put back
+	// on the same button in the row now shown.
+	let lastFocused: string | null = null;
+	const visibleRow = () =>
+		[...(panel?.querySelectorAll<HTMLElement>('[data-alert-row]') ?? [])].find(
+			(el) => el.getClientRects().length > 0
+		);
+
+	// Measuring stacks or unstacks the row, which resizes it: the ResizeObserver ignores what it
+	// reports until two frames later, or each measure would set off the next.
+	let measuring = false;
+
 	/** Whether a button's label is cut off in the row shown on this device. */
 	async function measure() {
 		if (buttons.length !== 2) return;
-		// Rearranging the buttons moves them in the page, which drops focus: it is put back.
-		const focused = panel?.contains(document.activeElement)
-			? document.activeElement?.textContent
-			: null;
-		const visibleRow = () =>
-			[...(panel?.querySelectorAll<HTMLElement>('[data-alert-row]') ?? [])].find(
-				(el) => el.getClientRects().length > 0
-			);
+		measuring = true;
+		requestAnimationFrame(() => requestAnimationFrame(() => (measuring = false)));
 		tooLong = false;
 		await tick();
-		tooLong = [...(visibleRow()?.querySelectorAll<HTMLElement>('button') ?? [])].some(
-			(b) => b.scrollWidth > b.clientWidth + 1
+		tooLong = mustStack(
+			[...(visibleRow()?.querySelectorAll<HTMLElement>('button') ?? [])].map(measureButton)
 		);
 		await tick();
-		if (focused && !panel?.contains(document.activeElement)) {
+		// Focus may still sit on a button the breakpoint just hid (browsers move it to the page
+		// a moment later), so a hidden one counts as lost too.
+		const at = document.activeElement as HTMLElement | null;
+		if (lastFocused && (!at || !panel?.contains(at) || !at.getClientRects().length)) {
 			[...(visibleRow()?.querySelectorAll<HTMLElement>('button') ?? [])]
-				.find((b) => b.textContent === focused)
+				.find((b) => b.textContent === lastFocused)
 				?.focus();
 		}
 	}
 	$effect(() => {
 		void buttons.map((b) => b.label).join();
 		untrack(measure);
-		const onResize = () => measure();
-		window.addEventListener('resize', onResize);
-		return () => window.removeEventListener('resize', onResize);
+		const onFocus = (e: FocusEvent) => (lastFocused = (e.target as HTMLElement).textContent);
+		panel?.addEventListener('focusin', onFocus);
+		// A ResizeObserver also catches what fires no resize event: a larger text size, the font
+		// loading, the breakpoint flipping which row is shown.
+		// (In the next frame: changing the row inside the observer's own callback is a loop.)
+		const observer = new ResizeObserver(() => {
+			if (!measuring) requestAnimationFrame(measure);
+		});
+		for (const row of panel?.querySelectorAll('[data-alert-row]') ?? []) observer.observe(row);
+		return () => {
+			observer.disconnect();
+			panel?.removeEventListener('focusin', onFocus);
+		};
 	});
 
 	function portal(node: HTMLElement) {
@@ -151,7 +172,11 @@
 		<!-- iPhone: text buttons under a hairline. -->
 		<div
 			data-alert-row
-			class="border-sep border-t md:hidden {stacked ? 'flex flex-col' : 'grid grid-cols-2'}"
+			class="border-sep border-t md:hidden {stacked
+				? 'flex flex-col'
+				: buttons.length === 1
+					? 'grid grid-cols-1'
+					: 'grid grid-cols-2'}"
 		>
 			{#each phoneOrder as button (button.label)}
 				<button
@@ -164,27 +189,31 @@
 						: ''} {button.role === 'destructive'
 						? 'text-[#d70015] dark:text-[#ff6961]'
 						: 'text-primary'} hover:bg-black/5 active:bg-black/10 dark:hover:bg-white/10"
-					onclick={button.onclick}>{button.label}</button
+					onclick={button.onclick}><span data-label>{button.label}</span></button
 				>
 			{/each}
 		</div>
 		<!-- Mac: push buttons, the default filled with the accent, as macOS alerts have them. -->
 		<div
 			data-alert-row
-			class="hidden gap-2 px-4 pb-4 {stacked ? 'md:flex md:flex-col' : 'md:grid md:grid-cols-2'}"
+			class="hidden gap-2 px-4 pb-4 {stacked
+				? 'md:flex md:flex-col'
+				: buttons.length === 1
+					? 'md:grid md:grid-cols-1'
+					: 'md:grid md:grid-cols-2'}"
 		>
 			{#each macOrder as button (button.label)}
 				<button
 					type="button"
 					data-preferred={button.preferred ? '' : undefined}
-					class="min-h-[28px] rounded-[6px] px-3 text-[13px] font-medium shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--if-accent-fill)] {stacked
+					class="min-h-[28px] rounded-[6px] px-2 text-[13px] font-medium shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--if-accent-fill)] {stacked
 						? 'w-full py-1 leading-snug'
 						: 'overflow-hidden whitespace-nowrap'} {button.preferred
 						? 'bg-accent'
 						: button.role === 'destructive'
 							? 'bg-black/[0.06] text-[#d70015] dark:bg-white/[0.12] dark:text-[#ff6961]'
 							: 'bg-black/[0.06] dark:bg-white/[0.12]'}"
-					onclick={button.onclick}>{button.label}</button
+					onclick={button.onclick}><span data-label>{button.label}</span></button
 				>
 			{/each}
 		</div>

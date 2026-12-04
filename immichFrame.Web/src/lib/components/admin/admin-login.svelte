@@ -47,9 +47,7 @@
 	<p class="text-label-2 mt-1.5 text-[0.9375rem]">Enter the admin password to change the frame.</p>
 
 	<form class="mt-7 w-full" onsubmit={submit}>
-		<div
-			class="bg-group flex items-center rounded-[12px] p-1 pl-4 shadow-[0_0_0_1px_rgb(0_0_0/0.12)] focus-within:shadow-[0_0_0_1px_color-mix(in_oklab,var(--if-accent-fill)_70%,transparent)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.16)]"
-		>
+		<div class="if-signin-field bg-group flex items-center rounded-[12px] p-1 pl-4">
 			<input
 				use:focusOnMount
 				bind:this={field}
@@ -97,6 +95,8 @@
 				{/if}
 			</button>
 		</div>
+		<!-- Said once to VoiceOver while the password is checked (the spinner is silent). -->
+		<span class="sr-only" role="status" aria-live="polite">{signingIn ? 'Signing in…' : ''}</span>
 		<p
 			id="admin-login-message"
 			class="mt-3 min-h-5 text-[0.8125rem] {error || empty

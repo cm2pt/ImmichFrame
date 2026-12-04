@@ -59,6 +59,8 @@
 		{/if}
 	</div>
 	{#if children}
-		<div class="mt-2.5 pb-0.5">{@render children()}</div>
+		<!-- Hidden when the snippet renders nothing (Keep images on disk off), so the row keeps its
+		     single-line height. -->
+		<div class="mt-2.5 pb-0.5 empty:hidden">{@render children()}</div>
 	{/if}
 </div>

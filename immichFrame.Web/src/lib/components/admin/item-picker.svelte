@@ -7,6 +7,7 @@
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import Thumbnail from './thumbnail.svelte';
+	import { placePopover } from './picker-place';
 	import type { ThumbnailKind } from '$lib/services/admin';
 
 	export interface PickerItem {
@@ -57,6 +58,8 @@
 	let manual = $state('');
 	let manualError = $state('');
 	let active = $state(0);
+	// On a phone the highlight shows only once a hardware keyboard moves it (touch has none).
+	let keyed = $state(false);
 	let panel: HTMLElement | undefined = $state();
 	let list: HTMLElement | undefined = $state();
 
@@ -69,27 +72,17 @@
 	const pickable = (item: PickerItem) => !usedElsewhere?.has(item.id.toLowerCase());
 
 	// A phone gets an iOS sheet from the bottom; a computer a popover that points at the row,
-	// opening upward when there isn't room below (the save bar counts as taken).
+	// below it or above it, wherever there's room in the window (picker-place.ts).
 	const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 47.99rem)').matches;
 	// Opened from inside a sheet on a phone: it slides in over that sheet like a pushed page
 	// (with Back), instead of stacking a second sheet on top.
 	const pushed = $derived(phone && !!anchor?.closest('[role="dialog"]'));
 	let place = $state({ left: 0, top: 0, up: false, maxList: 288 });
 	function measure() {
-		const r = anchor.getBoundingClientRect();
-		// Inside a sheet the popover stays within it (clear of its Done); on the page, clear of
-		// the bottom of the window.
-		const sheet = anchor.closest('[role="dialog"]')?.getBoundingClientRect();
-		const below = (sheet ? sheet.bottom - 64 : window.innerHeight - 96) - r.bottom;
-		const above = r.top - (sheet ? sheet.top + 8 : 16);
-		const up = below < 320 && above > below;
-		const room = (up ? above : below) - 70;
-		place = {
-			left: Math.max(12, Math.min(r.left, window.innerWidth - 352 - 12)),
-			top: up ? r.top - 6 : r.bottom + 6,
-			up,
-			maxList: Math.max(120, Math.min(288, room))
-		};
+		place = placePopover(anchor.getBoundingClientRect(), {
+			width: window.innerWidth,
+			height: window.innerHeight
+		});
 	}
 
 	onMount(() => {
@@ -147,6 +140,14 @@
 			?.scrollIntoView({ block: 'nearest' });
 	}
 	function onSearchKey(e: KeyboardEvent) {
+		if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !keyed) {
+			// The first arrow on a phone shows the highlight where it is, then arrows move it.
+			keyed = true;
+			if (phone) {
+				e.preventDefault();
+				return;
+			}
+		}
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
 			move(1);
@@ -155,6 +156,8 @@
 			move(-1);
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
+			// On a phone Return picks only a result the arrow keys highlighted, never an unseen one.
+			if (phone && !keyed) return;
 			const item = matches[active];
 			if (item && pickable(item)) onpick(item.id);
 		}
@@ -207,12 +210,12 @@
 				use:focusOnMount
 				bind:value={query}
 				role="combobox"
-				aria-expanded="true"
+				aria-expanded={matches.length > 0}
 				aria-autocomplete="list"
 				placeholder="Search"
 				aria-label="Search {noun.toLowerCase()}s"
 				aria-controls="{uid}-results"
-				aria-activedescendant={matches[active] && pickable(matches[active])
+				aria-activedescendant={(!phone || keyed) && matches[active] && pickable(matches[active])
 					? `${uid}-option-${active}`
 					: undefined}
 				onkeydown={onSearchKey}
@@ -231,7 +234,7 @@
 		>
 			{#each matches as item, i (item.id)}
 				{@const elsewhere = usedElsewhere?.get(item.id.toLowerCase())}
-				{@const highlighted = !phone && i === active && !elsewhere}
+				{@const highlighted = (!phone || keyed) && i === active && !elsewhere}
 				<!-- An option is the row itself (no button inside it): picked with a click or tap, or
 				     with Return from the search field. Nothing listed is chosen yet (chosen ones
 				     are left out), so no option is aria-selected; the highlight is the field's
@@ -274,9 +277,13 @@
 				</li>
 			{/each}
 		</ul>
-		{#if !matches.length}
-			<p class="text-label-2 px-2.5 py-2 text-[0.8125rem]" role="status">No matches</p>
-		{/if}
+		<!-- One live region, there from the start, so "No matches" is announced when it appears. -->
+		<p
+			class={matches.length ? 'sr-only' : 'text-label-2 px-2.5 py-2 text-[0.8125rem]'}
+			role="status"
+		>
+			{matches.length ? '' : 'No matches'}
+		</p>
 	{:else}
 		<p class="text-label-2 px-1 pb-2 text-[0.8125rem]">
 			Immich can’t be reached, so there’s no list to choose from. Open it in Immich and paste its

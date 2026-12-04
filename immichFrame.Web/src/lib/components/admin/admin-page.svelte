@@ -9,7 +9,7 @@
 	import AdminEditorShell from './admin-editor-shell.svelte';
 	import AdminLogin from './admin-login.svelte';
 	import AdminSetup from './admin-setup.svelte';
-	import { signInError } from './sign-in';
+	import { serverMessage, signInError } from './sign-in';
 	import { invalidFormats } from './format-presets';
 	import { settingLabel } from './admin-history';
 	import AlertDialog from './alert-dialog.svelte';
@@ -70,7 +70,9 @@
 		try {
 			const res = await adminApi.setup(password);
 			if (res.status != 200) {
-				setupError = 'Setup failed. Check the server logs and try again.';
+				// The server's reason when it gives one ("Use at least 8 characters.").
+				setupError =
+					serverMessage(res.data) ?? 'Setup failed. Check the server logs and try again.';
 				return;
 			}
 			adminPasswordStore.set(password);

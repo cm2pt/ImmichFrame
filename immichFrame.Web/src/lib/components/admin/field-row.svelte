@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { fieldCommitter } from './field-commit';
+	import { middleTruncate } from './middle-truncate';
 
 	interface Props {
 		title: string;
@@ -38,14 +39,32 @@
 	let focused = $state(false);
 	// Return commits the value just as leaving the field does, and focus stays in the field.
 	const committer = fieldCommitter((v) => onchange?.(v));
-	// Long paths, while not being edited: the folder shrinks with an ellipsis and the file name
-	// always shows ("/private/tmp/c…/immich.key"), by the room there is, like Finder.
-	const parts = $derived.by(() => {
+	// Long paths, while not being edited: cut in the middle to the room there is, like Finder
+	// ("/private/tmp/c…/immich.key", or "/run/secr…mily-frame" when the file name alone is too
+	// long), measured in the field's own font and again whenever the column resizes.
+	let room = $state(0);
+	let font = $state('');
+	const shown = $derived.by(() => {
 		const v = value ?? '';
-		if (truncate !== 'middle' || focused || !v) return null;
-		const cut = v.lastIndexOf('/');
-		return cut > 0 ? { folder: v.slice(0, cut), file: v.slice(cut) } : null;
+		if (truncate !== 'middle' || focused || !v || !room || !font) return null;
+		const ctx = document.createElement('canvas').getContext('2d');
+		if (!ctx) return null;
+		ctx.font = font;
+		return middleTruncate(v, room, (t) => ctx.measureText(t).width);
 	});
+	function measureRoom(node: HTMLElement) {
+		const update = () => {
+			room = node.clientWidth;
+			font = getComputedStyle(node).font;
+		};
+		const observer = new ResizeObserver(update);
+		observer.observe(node);
+		return { destroy: () => observer.disconnect() };
+	}
+	// What the invisible sizer holds: the text as drawn (a password as its dots).
+	const sizer = $derived(
+		type === 'password' && value ? '•'.repeat(value.length) : value || placeholder
+	);
 </script>
 
 <!-- A label on the left and a borderless, right-aligned field: iOS Settings' text rows. -->
@@ -55,43 +74,61 @@
 	{id}
 >
 	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] md:text-[0.875rem]">{title}</label>
-	<span class="relative flex min-w-0 flex-1">
-		<input
-			id="{uid}-field"
-			{type}
-			{placeholder}
-			{autocomplete}
-			value={value ?? ''}
-			title={truncate && value ? value : undefined}
-			onfocus={(e) => {
-				focused = true;
-				committer.focus(e.currentTarget);
-			}}
-			onblur={() => (focused = false)}
-			oninput={(e) => {
-				committer.input(e.currentTarget);
-				oninput(e.currentTarget.value);
-			}}
-			onkeydown={(e) => {
-				if (e.key === 'Enter' && !e.isComposing) committer.commit(e.currentTarget);
-			}}
-			onchange={(e) => committer.commit(e.currentTarget)}
-			aria-invalid={invalid || undefined}
-			aria-describedby={describedby}
-			{maxlength}
-			class="if-field min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {parts
-				? 'text-transparent'
-				: ''}"
-		/>
-		{#if parts}
+	<!-- The value column. On a Mac the field (and its hover fill) is as wide as its text, with a
+	     minimum, and its text ends on the row's trailing edge (the negative margin takes back
+	     the fill's padding); on a phone the whole column is the field, an easy tap. -->
+	<span class="relative flex min-w-0 flex-1 justify-end">
+		<span
+			class="grid min-w-0 flex-1 md:-mr-2 md:max-w-[calc(100%+0.5rem)] md:min-w-24 md:flex-none"
+		>
+			<!-- Sizes the field to its text on a Mac (invisible; the field draws the text). -->
 			<span
 				aria-hidden="true"
-				class="pointer-events-none absolute inset-0 flex min-w-0 items-center justify-end text-[1rem] md:text-[0.875rem]"
+				class="invisible col-start-1 row-start-1 hidden overflow-hidden px-2 text-[0.875rem] whitespace-pre md:block"
+				>{sizer}</span
 			>
-				<span class="min-w-0 truncate">{parts.folder}</span><span class="shrink-0"
-					>{parts.file}</span
-				>
-			</span>
+			<input
+				id="{uid}-field"
+				{type}
+				{placeholder}
+				{autocomplete}
+				size={1}
+				value={value ?? ''}
+				title={truncate && value ? value : undefined}
+				onfocus={(e) => {
+					focused = true;
+					committer.focus(e.currentTarget);
+				}}
+				onblur={() => (focused = false)}
+				oninput={(e) => {
+					committer.input(e.currentTarget);
+					oninput(e.currentTarget.value);
+				}}
+				onkeydown={(e) => {
+					if (e.key === 'Enter' && !e.isComposing) committer.commit(e.currentTarget);
+				}}
+				onchange={(e) => committer.commit(e.currentTarget)}
+				aria-invalid={invalid || undefined}
+				aria-describedby={describedby}
+				{maxlength}
+				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {truncate ===
+					'middle' &&
+				!focused &&
+				value
+					? 'text-transparent'
+					: ''}"
+			/>
+		</span>
+		{#if truncate === 'middle' && !focused && value}
+			<!-- Drawn over the field (whose own text is transparent meanwhile) and clipped to the
+			     column, so a long path never runs over the label. -->
+			<span
+				aria-hidden="true"
+				use:measureRoom
+				class="pointer-events-none absolute inset-0 overflow-hidden text-right text-[1rem] leading-[inherit] whitespace-pre md:text-[0.875rem] {shown
+					? 'flex items-center justify-end'
+					: 'invisible'}">{shown ?? ''}</span
+			>
 		{/if}
 	</span>
 </div>

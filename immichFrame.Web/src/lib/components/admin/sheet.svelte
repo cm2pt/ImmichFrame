@@ -47,7 +47,9 @@
 	$effect(() => {
 		const timer = setTimeout(() => panel?.focus(), 30);
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') {
+			// A popover inside the sheet (the item picker) answers Escape first and marks it handled:
+			// only that popover closes, as on a Mac.
+			if (e.key === 'Escape' && !e.defaultPrevented) {
 				e.preventDefault();
 				onclose();
 			}

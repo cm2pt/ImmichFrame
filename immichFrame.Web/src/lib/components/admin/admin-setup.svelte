@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { newPasswordProblem } from './sign-in';
+
 	interface Props {
 		error?: string;
 		/** Claims the frame; the button shows progress until the promise settles. */
@@ -15,7 +17,12 @@
 	let checked = $state(false);
 
 	let mismatch = $derived(checked && confirmation.length > 0 && confirmation !== password);
-	let canSubmit = $derived(password.length > 0 && confirmation === password);
+	let missing = $derived(checked && password.length === 0);
+	// Said at once on Return, before anything is sent (the server refuses it in the same words).
+	let problem = $derived(checked ? newPasswordProblem(password) : null);
+	let canSubmit = $derived(
+		password.length > 0 && confirmation === password && !newPasswordProblem(password)
+	);
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -57,10 +64,10 @@
 					use:focusOnMount
 					type="password"
 					autocomplete="new-password"
-					placeholder="Required"
+					placeholder="At least 8 characters"
 					bind:value={password}
 					readonly={working}
-					class="min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93]"
+					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] md:-ml-2 md:px-2"
 				/>
 			</div>
 			<div class="border-sep flex min-h-11 items-center gap-4 border-t">
@@ -75,25 +82,32 @@
 					aria-invalid={mismatch || undefined}
 					aria-describedby="{uid}-message"
 					onblur={() => (checked = true)}
-					class="min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93]"
+					onkeydown={(e) => {
+						if (e.key === 'Enter') checked = true;
+					}}
+					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] md:-ml-2 md:px-2"
 				/>
 			</div>
 		</div>
 		<p
 			id="{uid}-message"
-			class="mt-2 min-h-5 px-4 text-[0.8125rem] {mismatch || error
+			class="mt-2 min-h-5 px-4 text-[0.8125rem] {mismatch || missing || problem || error
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: 'text-label-2'}"
 			role="alert"
 		>
-			{error || (mismatch ? 'The passwords don’t match.' : '')}
+			{problem ||
+				error ||
+				(missing ? 'Choose a password.' : mismatch ? 'The passwords don’t match.' : '')}
 		</p>
 
+		<!-- Continue stays focusable while it can't be used yet (aria-disabled), so Tab from the
+		     fields reaches it rather than dropping to the page; submit() refuses meanwhile. -->
 		<button
 			type="submit"
-			disabled={!canSubmit || working}
+			aria-disabled={!canSubmit || working || undefined}
 			aria-busy={working || undefined}
-			class="bg-accent mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-[1.0625rem] font-semibold disabled:opacity-40"
+			class="bg-accent mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-[1.0625rem] font-semibold aria-disabled:opacity-40"
 		>
 			{#if working}
 				<svg class="animate-spin" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
