@@ -22,7 +22,7 @@ public class CustomAuthenticationMiddleware
             {
                 context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 context.Response.Headers.RetryAfter =
-                    Math.Max(1, (int)Math.Ceiling(throttled.RetryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    throttled.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 await context.Response.WriteAsync(throttled.Message);
                 return;
             }

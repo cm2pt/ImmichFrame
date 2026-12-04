@@ -56,21 +56,30 @@ public class ImmichFrameAdminAuthenticationHandler : AuthenticationHandler<Authe
         }
 
         // Too many wrong passwords from this address: refused without looking at this one, so
-        // guessing goes no faster than the waits allow.
+        // guessing goes no faster than the waits allow. The check also reserves the try, so
+        // requests sent together can't all slip through before any is counted.
         var address = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        if (_throttle.RetryAfter(address) is { } wait)
+        if (_throttle.TryBegin(address, out var attempt) is { } wait)
         {
             return Task.FromResult(AuthenticateResult.Fail(new AdminSignInThrottledException(wait)));
         }
 
-        var token = authHeader.Substring("Bearer ".Length).Trim();
-        if (!_adminAuthService.ValidatePassword(token))
+        var right = false;
+        try
         {
-            _throttle.Failed(address);
+            var token = authHeader.Substring("Bearer ".Length).Trim();
+            right = _adminAuthService.ValidatePassword(token);
+        }
+        finally
+        {
+            _throttle.End(attempt!, right);
+        }
+
+        if (!right)
+        {
             return Task.FromResult(AuthenticateResult.Fail("The admin password was not correct!"));
         }
 
-        _throttle.Succeeded(address);
         return Task.FromResult(AuthenticateResult.Success(CreateTicket("admin")));
     }
 

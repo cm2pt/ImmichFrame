@@ -86,6 +86,56 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
+        // REGRESSION (review F4): the check and the count were separate steps, so wrong passwords sent
+        // at the same moment all passed the check before any was counted: far more than the free
+        // tries got through.
+        [Test]
+        public void TriesSentTogether_OnlyTheFreeOnesGetThrough()
+        {
+            const int threads = 64;
+            var attempts = new AdminSignInThrottle.SignInTry?[threads];
+            using var start = new Barrier(threads);
+            var workers = Enumerable.Range(0, threads).Select(i => new Thread(() =>
+            {
+                start.SignalAndWait();
+                _throttle.TryBegin("192.168.1.20", out attempts[i]);
+            })).ToList();
+            workers.ForEach(t => t.Start());
+            workers.ForEach(t => t.Join());
+
+            var through = attempts.Where(a => a != null).ToList();
+            through.ForEach(a => _throttle.End(a!, rightPassword: false));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(through, Has.Count.EqualTo(AdminSignInThrottle.FreeFailures));
+                Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.EqualTo(AdminSignInThrottle.FirstWait));
+            });
+        }
+
+        [Test]
+        public void ATryInProgress_CountsUntilItEnds()
+        {
+            Fail(AdminSignInThrottle.FreeFailures - 1);
+            Assert.That(_throttle.TryBegin("192.168.1.20", out var last), Is.Null);
+
+            Assert.That(_throttle.TryBegin("192.168.1.20", out var refused), Is.EqualTo(AdminSignInThrottle.FirstWait));
+            Assert.That(refused, Is.Null);
+
+            _throttle.End(last!, rightPassword: true);
+            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null, "the right password starts afresh");
+        }
+
+        [TestCase(0.2, "Too many tries. Try again in a second.")]
+        [TestCase(5, "Too many tries. Try again in 5 seconds.")]
+        [TestCase(39.1, "Too many tries. Try again in 40 seconds.")]
+        [TestCase(60, "Too many tries. Try again in a minute.")]
+        public void TheRefusal_SaysTheActualWait(double seconds, string words)
+        {
+            var refused = new AdminSignInThrottledException(TimeSpan.FromSeconds(seconds));
+            Assert.That(refused.Message, Is.EqualTo(words));
+        }
+
         [Test]
         public void ManyAddresses_DontGrowWithoutBound()
         {

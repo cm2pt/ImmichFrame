@@ -284,7 +284,8 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             {
                 Assert.That(refused.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
                 Assert.That(refused.Headers.RetryAfter?.Delta, Is.EqualTo(TimeSpan.FromSeconds(5)));
-                Assert.That(await refused.Content.ReadAsStringAsync(), Is.EqualTo("Too many tries. Try again in a minute."));
+                // REGRESSION (review F3): the body said "in a minute" while Retry-After said 5 seconds.
+                Assert.That(await refused.Content.ReadAsStringAsync(), Is.EqualTo("Too many tries. Try again in 5 seconds."));
             });
             // Even the right password waits: otherwise guessing would only need to tell 429 from 200.
             Assert.That((await CreateAdminClient().GetAsync("/api/Admin/Info")).StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
@@ -293,6 +294,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That((await wrong.GetAsync("/api/Admin/Info")).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
             var longer = await wrong.GetAsync("/api/Admin/Info");
             Assert.That(longer.Headers.RetryAfter?.Delta, Is.EqualTo(TimeSpan.FromSeconds(10)));
+            Assert.That(await longer.Content.ReadAsStringAsync(), Is.EqualTo("Too many tries. Try again in 10 seconds."));
 
             _clock.Advance(TimeSpan.FromSeconds(10));
             Assert.That((await CreateAdminClient().GetAsync("/api/Admin/Info")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
