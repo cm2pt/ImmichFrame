@@ -3,7 +3,7 @@ import type { AdminEditor } from './admin-editor.svelte';
 import { normalize } from './admin-editor.svelte';
 import { accountLabel, peekLibrary } from './admin-library.svelte';
 import { invalidFormats } from './format-presets';
-import { dropsSavedKey, saveWords, undoWords } from './admin-save-words';
+import { letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
 
 /** How the server answered a save. */
 export type PutResult =
@@ -25,6 +25,9 @@ export interface Toast {
 	undo?: boolean;
 	/** A failed save that may go through if tried again (not one the server refused). */
 	retry?: boolean;
+	/** A warning's save, in the words it has without the warning (where the warning is already
+	 * on screen, as on the account's own page, this is said instead). */
+	plain?: string;
 }
 
 /** Where the page meets the world: the server, and what's on screen. */
@@ -50,14 +53,32 @@ interface UndoEntry {
 const COULD_NOT_SAVE = 'Couldn’t save. Check the connection to ImmichFrame.';
 const SETTINGS_BACK = 'Settings back to how they were';
 
-// What a page in a browser has; tests give their own. (The shell asks too: ⌘Z in a text field
-// is the field's own undo.)
+// The text fields typed in since they were last committed ('change': left, or Return). Only
+// these hold a save: a field that merely has the focus (Tab landed in it) doesn't.
+const typed = new WeakSet<EventTarget>();
+let watching = false;
+function watchTyping() {
+	if (watching || typeof document === 'undefined') return;
+	watching = true;
+	document.addEventListener('input', (e) => e.target && typed.add(e.target), true);
+	document.addEventListener('change', (e) => e.target && typed.delete(e.target), true);
+}
+
+/**
+ * The text field whose typing isn't committed yet, if any: its edit saves once it's committed.
+ * What it uses, so other parts can join in:
+ * - 'input' since the last 'change' on the focused field (a field Tab just landed in holds
+ *   nothing);
+ * - `data-committed` on the field (field-commit.ts sets it when Return commits a FieldRow, and
+ *   removes it on the next keystroke): committed, whatever the events say.
+ * The shell asks too: ⌘Z in a field still being typed in is the field's own undo.
+ */
 export function typingInPage(): HTMLElement | null {
 	if (typeof document === 'undefined') return null;
+	watchTyping();
 	const el = document.activeElement as HTMLElement | null;
 	if (!el?.closest('.if-shell')) return null;
-	// Return committed it (field-commit.ts marks it until the next keystroke): saved now.
-	if (el.hasAttribute('data-committed')) return null;
+	if (el.hasAttribute('data-committed') || !typed.has(el)) return null;
 	const text =
 		el.matches(
 			'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button])'
@@ -111,9 +132,14 @@ export class SaveEngine {
 	/** The edits as they were when saving paused (Cancel): saving resumes once they change. */
 	private pausedAt: string | null = null;
 	private toastId = 0;
+	/** What the server refused (normalized): not sent again until it changes. */
+	private refused: string | null = null;
+	/** The session ended: nothing is sent until the document is loaded again (reset). */
+	private signedOut = false;
 
 	constructor(editor: AdminEditor, env: SaveEnvironment) {
 		this.editor = editor;
+		watchTyping();
 		this.env = {
 			blocked: () => editor.problems.length > 0 || invalidFormats.size > 0,
 			typingIn: typingInPage,
@@ -130,15 +156,20 @@ export class SaveEngine {
 
 	/** An edit was made: save a moment after the last one. */
 	edited() {
-		if (!this.editor.dirty) return;
+		if (!this.editor.dirty) {
+			// Set back by hand: a failed save's message no longer applies.
+			this.clearError();
+			return;
+		}
 		if (this.conflict === 'paused' && normalize(this.editor.settings) !== this.pausedAt)
 			this.conflict = 'none';
 		this.schedule();
 	}
 
-	schedule(ms = 450) {
+	schedule(ms = 450, force = false) {
 		clearTimeout(this.timer);
-		this.timer = setTimeout(() => this.autosave(), ms);
+		if (this.signedOut) return;
+		this.timer = setTimeout(() => this.autosave(force), ms);
 	}
 
 	/** Saves what's waiting unless something stops it: a field still being typed in (saved once
@@ -154,11 +185,13 @@ export class SaveEngine {
 		if (field) {
 			if (this.waitingField === field) return;
 			this.waitingField = field;
-			const go = () => {
+			// 'change' is the commit (left, or Return while still focused): save then, without
+			// asking about the focus again. Leaving without a change re-checks.
+			const go = (e: Event) => {
 				field.removeEventListener('change', go);
 				field.removeEventListener('focusout', go);
 				this.waitingField = null;
-				this.schedule(120);
+				this.schedule(120, e.type === 'change');
 			};
 			field.addEventListener('change', go);
 			field.addEventListener('focusout', go);
@@ -219,6 +252,8 @@ export class SaveEngine {
 	 * undone was made on the old one, and the old one's conflict no longer applies. */
 	reset() {
 		clearTimeout(this.timer);
+		this.refused = null;
+		this.signedOut = false;
 		this.undoStack = [];
 		this.undoDepth = 0;
 		this.conflict = 'none';
@@ -226,15 +261,23 @@ export class SaveEngine {
 		this.pausedAt = null;
 		this.note = null;
 		this.error = '';
-		if (this.toast?.undo) this.toast = null;
+		if (this.toast?.undo || this.toast?.tone === 'error') this.toast = null;
+	}
+
+	/** A failed save's message goes once its edits are saved or set back. */
+	private clearError() {
+		this.error = '';
+		if (this.toast?.tone === 'error') this.toast = null;
 	}
 
 	/** After restoring an older version from History (already loaded): Undo puts back `before`. */
 	restored(before: string, text: string) {
 		this.reset();
-		this.undoStack.push({ saved: before, whole: true });
+		// Going back would need a key the restore let go of: no Undo then (see letsGoOfKey).
+		const undoable = !letsGoOfKey(JSON.parse(before), this.editor.snapshot());
+		if (undoable) this.undoStack.push({ saved: before, whole: true });
 		this.undoDepth = this.undoStack.length;
-		this.show({ text, undo: true });
+		this.show({ text, undo: undoable });
 	}
 
 	/** The next save is announced with this instead of its changes (a restore from a file). */
@@ -276,6 +319,9 @@ export class SaveEngine {
 	}): Promise<SaveOutcome> {
 		const editor = this.editor;
 		if (!editor.dirty) return 'saved';
+		if (this.signedOut) return 'signed-out';
+		// Refused as it is: sent again once it changes (Try Again is for failures, not refusals).
+		if (normalize(editor.settings) === this.refused) return 'failed';
 		if (this.env.blocked()) return 'invalid';
 		if (this.conflict !== 'none' && !overwrite) return 'conflict';
 		// Keep Mine replaces their version: undoing it brings theirs back, not this page's old one.
@@ -289,18 +335,21 @@ export class SaveEngine {
 			: overwrite
 				? { text: 'Kept your changes', weighty: true }
 				: saveWords(from, sent, this.env.names);
-		const dropsKey = dropsSavedKey(from, sent);
+		const dropsKey = letsGoOfKey(from, sent);
 		// The accounts whose connection this save changed: only their warnings belong in its toast
-		// (the status card already says when another account can't connect).
+		// (the status card already says when another account can't connect). Accounts are matched
+		// by who they are, so removing one doesn't make the ones after it look reconnected.
 		const names = this.env.names(sent.Accounts ?? []);
-		const reconnected = (sent.Accounts ?? []).flatMap((a, i) => {
-			const old = from.Accounts?.[i];
-			// Empty and missing are the same (the saved copy leaves empty values out).
+		const old = JSON.parse(normalize(from)) as ServerSettings;
+		const now = JSON.parse(normalize(sent)) as ServerSettings;
+		const pair = pairAccounts(old.Accounts ?? [], now.Accounts ?? []);
+		const reconnected = (now.Accounts ?? []).flatMap((a, i) => {
+			const was = pair[i] >= 0 ? old.Accounts?.[pair[i]] : undefined;
 			const same =
-				old &&
-				(old.immichServerUrl ?? '') === (a.immichServerUrl ?? '') &&
-				(old.apiKey ?? '') === (a.apiKey ?? '') &&
-				(old.apiKeyFile ?? '') === (a.apiKeyFile ?? '');
+				was &&
+				was.immichServerUrl === a.immichServerUrl &&
+				was.apiKey === a.apiKey &&
+				was.apiKeyFile === a.apiKeyFile;
 			return same ? [] : [names[i]];
 		});
 
@@ -321,8 +370,14 @@ export class SaveEngine {
 			if (note) this.note = note;
 			return 'conflict';
 		}
-		if (result.kind === 'signed-out') return 'signed-out';
+		if (result.kind === 'signed-out') {
+			// Nothing more is sent from a page that's no longer signed in (reset() on the next load).
+			this.signedOut = true;
+			clearTimeout(this.timer);
+			return 'signed-out';
+		}
 		if (result.kind === 'failed') {
+			if (result.final) this.refused = normalize(sent);
 			this.error = result.message || COULD_NOT_SAVE;
 			if (note) this.note = note;
 			this.show({ text: this.error, tone: 'error', retry: !result.final });
@@ -330,6 +385,8 @@ export class SaveEngine {
 		}
 
 		editor.markSaved(sent);
+		this.refused = null;
+		this.clearError();
 		this.savedAt = Date.now();
 		this.warnings = result.warnings ?? [];
 		this.theirs = null;
@@ -339,9 +396,19 @@ export class SaveEngine {
 		else if (!undoText) this.undoStack.push({ saved: before, whole: !!note });
 		this.undoDepth = this.undoStack.length;
 
-		const own = this.warnings.filter((w) => reconnected.some((n) => n && w.startsWith(`${n}:`)));
-		const undoable = !undoText && !dropsKey;
-		if (own.length) this.show({ text: own.join(' '), tone: 'warn', undo: undoable });
+		// A warning names its accounts first ("Family and Grandma: Can’t connect…").
+		const whose = (w: string) => w.slice(0, Math.max(0, w.indexOf(': '))).split(/, | and /);
+		const own = this.warnings.filter((w) => reconnected.some((n) => n && whose(w).includes(n)));
+		// A refused key is fixed by entering it again, not by Undo.
+		const refusedKey = own.some((w) => /API key/i.test(w));
+		const undoable = !undoText && !dropsKey && !refusedKey;
+		if (own.length)
+			this.show({
+				text: own.join(' '),
+				tone: 'warn',
+				undo: undoable,
+				plain: undoText ?? (words.weighty || dropsKey ? words.text : undefined)
+			});
 		else if (undoText) this.show({ text: undoText });
 		else if (words.weighty || dropsKey) this.show({ text: words.text, undo: undoable });
 		// Edited while it was in flight: that waits its turn.

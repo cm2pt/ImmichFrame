@@ -358,3 +358,110 @@ describe('SaveEngine failures', () => {
 		expect(engine.toast).toMatchObject({ tone: 'warn', text: 'B: can’t connect.' });
 	});
 });
+
+describe('SaveEngine round 1 fixes', () => {
+	// REGRESSION: Return in a text field fired 'change', but the save re-checked the focus, found
+	// the field still focused, and waited for a second commit that never came.
+	it('a committed field saves even while it keeps the focus', async () => {
+		const editor = new AdminEditor();
+		editor.load({ General: { interval: 10 }, Accounts: [] });
+		const server = fakeServer();
+		const field = new EventTarget();
+		const engine = new SaveEngine(editor, {
+			put: (s, o) => server.put(s, o),
+			blocked: () => false,
+			typingIn: () => field,
+			modalOpen: () => false
+		});
+		editor.settings.General!.interval = 20;
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		expect(server.calls).toHaveLength(0);
+		field.dispatchEvent(new Event('change'));
+		await vi.advanceTimersByTimeAsync(200);
+		expect(server.calls).toHaveLength(1);
+	});
+
+	// REGRESSION: the second key replacement in a session offered Undo (the saved copy then held
+	// the first typed key, not a placeholder); Undo sent a key the server had let go of.
+	it('every key replacement has no Undo, not only the first', async () => {
+		const { editor, server, engine } = setup({
+			General: {},
+			Accounts: [{ name: 'Family', immichServerUrl: 'http://a', apiKey: 'saved-key:1' }]
+		});
+		for (const [i, key] of ['typed-1', 'typed-2'].entries()) {
+			editor.settings.Accounts![0].apiKey = key;
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[i].answer(saved);
+			await flushPromises();
+			expect(engine.toast).toMatchObject({ text: 'API key replaced' });
+			expect(engine.toast?.undo).toBeFalsy();
+			expect(engine.undoDepth).toBe(0);
+		}
+	});
+
+	it('turning weather off (with its own words) has no Undo', async () => {
+		const { editor, server, engine } = setup({ General: { weatherApiKey: 'saved-key:w' } });
+		engine.noteNext('Turned off weather');
+		editor.settings.General!.weatherApiKey = '';
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		server.calls[0].answer(saved);
+		await flushPromises();
+		expect(engine.toast).toMatchObject({ text: 'Turned off weather' });
+		expect(engine.toast?.undo).toBeFalsy();
+		expect(engine.undoDepth).toBe(0);
+	});
+
+	// REGRESSION: a new account whose key Immich refused came back with a warning offering Undo.
+	it('a refused key’s warning offers no Undo', async () => {
+		const { editor, server, engine } = setup({ General: {}, Accounts: [] });
+		editor.settings.Accounts = [{ name: 'Family', immichServerUrl: 'http://a', apiKey: 'bad' }];
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		server.calls[0].answer({
+			kind: 'saved',
+			warnings: ['Family: Immich didn’t accept the API key. Check that it’s copied in full.']
+		});
+		await flushPromises();
+		expect(engine.toast).toMatchObject({ tone: 'warn' });
+		expect(engine.toast?.undo).toBeFalsy();
+	});
+
+	it('a warning carries its save’s own words, for a page that already shows the warning', async () => {
+		const { editor, server, engine } = setup({
+			General: {},
+			Accounts: [{ name: 'Family', immichServerUrl: 'http://a', apiKey: 'saved-key:1' }]
+		});
+		editor.settings.Accounts![0].apiKey = 'typed';
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		server.calls[0].answer({ kind: 'saved', warnings: ['Family: Can’t connect to a.'] });
+		await flushPromises();
+		expect(engine.toast).toMatchObject({ tone: 'warn', plain: 'API key replaced' });
+	});
+
+	it('a failed save’s message goes once the change is set back by hand', async () => {
+		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		editor.settings.General!.interval = 20;
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		server.calls[0].answer({ kind: 'failed', message: 'Couldn’t save.' });
+		await flushPromises();
+		expect(engine.toast?.tone).toBe('error');
+		editor.settings.General!.interval = 10;
+		engine.edited();
+		expect(engine.toast).toBeNull();
+		expect(engine.error).toBe('');
+	});
+
+	it('a restore that keeps every key can be undone', () => {
+		const { editor, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		const before = editor.saved;
+		editor.load({ General: { interval: 30 }, Accounts: [] });
+		engine.restored(before, 'Restored');
+		expect(engine.undoDepth).toBe(1);
+		expect(engine.toast?.undo).toBe(true);
+	});
+});

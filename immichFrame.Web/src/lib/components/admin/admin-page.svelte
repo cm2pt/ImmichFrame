@@ -13,6 +13,8 @@
 	import { SaveEngine, type PutResult } from './admin-save.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
+	const NBSP = '\u00a0';
+
 	type PageState = 'loading' | 'setup' | 'disabled' | 'file' | 'login' | 'editor' | 'error';
 
 	let pageState: PageState = $state('loading');
@@ -26,6 +28,7 @@
 	$effect(() => {
 		if (pageState === 'login') document.title = 'Sign In – ImmichFrame';
 		else if (pageState === 'setup') document.title = 'Set Up – ImmichFrame';
+		else if (pageState === 'error') document.title = 'Can’t Connect – ImmichFrame';
 	});
 
 	onMount(loadStatus);
@@ -151,6 +154,8 @@
 	}
 
 	function logout() {
+		// Nothing of this session is saved or undone after it ends.
+		engine.reset();
 		adminPasswordStore.set(null);
 		loginError = '';
 		pageState = 'login';
@@ -233,7 +238,7 @@
 					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center" role="alert">
 						<p class="text-[1.25rem] font-semibold">Can’t Connect to ImmichFrame</p>
 						<p class="text-label-2 mt-2 text-[0.9375rem]">
-							The server isn’t answering. It may be restarting; this page keeps trying.
+							ImmichFrame isn’t responding right now. It may be restarting; this page keeps trying.
 						</p>
 						<button
 							type="button"
@@ -275,8 +280,8 @@
 
 {#if engine.conflict === 'asking' && pageState === 'editor'}
 	<AlertDialog
-		title="Settings changed somewhere else"
-		message="They were changed on another device or tab after this page loaded them. Keeping yours replaces those changes; reloading shows them and drops yours."
+		title={`Settings changed somewhere${NBSP}else`}
+		message="They were changed on another device after this page loaded them."
 		buttons={[
 			{ label: 'Reload', role: 'destructive', onclick: reloadTheirs },
 			{ label: 'Keep Mine', onclick: () => engine.keepMine() },

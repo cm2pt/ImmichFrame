@@ -33,6 +33,11 @@
 		/** Appends a finished account (from the Add sheet). */
 		onaddaccount: (account: ServerAccountSettings) => void;
 		onremoveaccount: (index: number) => void;
+		/** Changes a saved account: the shell owns the settings and applies it. */
+		oneditaccount: (index: number, patch: Partial<ServerAccountSettings>) => void;
+		/** Why the last save of the open account was refused, without its name: shown at the
+		 * field it's about. */
+		saveError?: string | null;
 		/** The account drilled into, or null for the list. The shell titles the page with it. */
 		selected?: number | null;
 		/** Opens the Add sheet straight away (the status card's "Add Account"). */
@@ -48,6 +53,8 @@
 		version,
 		onaddaccount,
 		onremoveaccount,
+		oneditaccount,
+		saveError = null,
 		selected = $bindable(null),
 		startNew = false,
 		onstartednew,
@@ -91,11 +98,23 @@
 			};
 		}
 	}
+	// Each check is numbered per account: an answer older than the latest one asked is dropped
+	// (a slow first check mustn't overwrite the one after a fix).
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+	const latestCheck = new Map<number, number>();
+	let checks = 0;
 	async function test(i: number) {
 		const account = settings.Accounts?.[i];
 		if (!account) return;
+		const id = accountKey(account);
+		const n = ++checks;
+		latestCheck.set(id, n);
 		statuses[i] = { testing: true };
-		statuses[i] = await check(account);
+		const status = await check(account);
+		if (latestCheck.get(id) !== n) return;
+		// The account may have moved meanwhile (one before it removed).
+		const at = (settings.Accounts ?? []).findIndex((a) => accountKey(a) === id);
+		if (at >= 0) statuses[at] = status;
 	}
 
 	// The account whose removal is being confirmed.
@@ -124,16 +143,27 @@
 	let verifying = $state(false);
 	let verifiedFor: string | null = $state(null);
 	let failedFor: string | null = $state(null);
+	// The new account's checks are numbered too: only the latest one's answer is shown.
+	let draftChecks = 0;
+	/** False when a later check (or closing the sheet) made this answer stale. */
+	async function checkDraft(): Promise<boolean> {
+		if (!draft) return false;
+		const n = ++draftChecks;
+		draftStatus = { testing: true };
+		const status = await check(draft);
+		if (n !== draftChecks || !draft) return false;
+		draftStatus = status;
+		return true;
+	}
 	async function addDraft() {
 		if (!draft || !draftReady || verifying) return;
 		const key = connectionOf(draft);
 		if (verifiedFor !== key && failedFor !== key) {
 			verifying = true;
-			draftStatus = { testing: true };
-			draftStatus = await check(draft);
+			const answered = await checkDraft();
 			verifying = false;
-			if (!draft) return;
-			if (!draftStatus.success) {
+			if (!answered || !draft) return;
+			if (!draftStatus?.success) {
 				failedFor = key;
 				return;
 			}
@@ -309,7 +339,7 @@
 {:else if !single && (selected === null || !accounts[selected])}
 	<PageCard
 		title="Accounts"
-		footer={total != null ? inRotation(total, accounts.some(memoriesOn)) : undefined}
+		footer={total != null ? inRotation(total, accounts.some(memoriesOn)) : '\u00a0'}
 	>
 		{#each accounts as account, i (accountKey(account))}
 			<button
@@ -395,6 +425,8 @@
 				otherNames={accounts.filter((_, j) => j !== i).map((a) => a.name ?? '')}
 				name={accountLabel(accounts[i], i, libraries[i])}
 				index={i}
+				onedit={(patch) => oneditaccount(i, patch)}
+				{saveError}
 				immichName={libraries[i]?.userName}
 				{status}
 				problem={unreachable(i)
@@ -413,7 +445,11 @@
 		{/key}
 	</section>
 	{#key `${version}-${i}`}
-		<AccountPhotos account={accounts[i]} accountIndex={i} />
+		<AccountPhotos
+			account={accounts[i]}
+			accountIndex={i}
+			onedit={(patch) => oneditaccount(i, patch)}
+		/>
 	{/key}
 	<PageCard>
 		<button
@@ -482,13 +518,10 @@
 			account={draft}
 			otherNames={accounts.map((a) => a.name ?? '')}
 			name="New Account"
+			onedit={(patch) => draft && Object.assign(draft, patch)}
 			testButton={false}
 			status={stillCurrent(draftStatus, draft)}
-			ontest={async () => {
-				if (!draft) return;
-				draftStatus = { testing: true };
-				draftStatus = await check(draft);
-			}}
+			ontest={() => checkDraft()}
 		/>
 	</Sheet>
 	{#if confirmDiscardDraft}

@@ -38,18 +38,15 @@
 	}
 
 	let { editor, engine, onreload, onreloadtheirs, onlogout }: Props = $props();
-	// A failed save's message is about those edits: it goes once they're saved or reverted.
-	$effect(() => {
-		if (!editor.dirty) untrack(() => (engine.error = ''));
-	});
 
 	// Changes apply as they're made, as in System Settings: the engine saves a moment after the
 	// last one, or once a text field is left (never half-typed), and never while a sheet or an
 	// alert is open. A change that can't be saved waits, with the bar saying why.
 	$effect(() => {
 		// Every edit (the changed keys are worked out again each time) starts the wait over.
+		// (Set back by hand, the engine drops a failed save's message instead.)
 		void editor.changedKeys;
-		if (editor.dirty) untrack(() => engine.edited());
+		untrack(() => engine.edited());
 	});
 
 	// Alerts: Lock while a change can't be saved yet.
@@ -310,20 +307,22 @@
 		}
 		const visible = (el: Element) => el.getClientRects().length > 0;
 		// The control to land on: a field marked invalid in the same group (what the save bar
-		// points at), else the chosen option, else the first control on screen (a segmented
-		// control keeps a hidden phone-only <select>).
+		// points at), else the chosen option, else the first control on screen that can be used (a
+		// segmented control keeps a hidden phone-only <select>). A row whose control is dimmed
+		// (Video sound while no account shows videos) gets the focus itself, and the flash.
 		const group = target.closest('section') ?? target;
 		const invalid = [...group.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find(visible);
+		const usable = ':not([disabled]):not([aria-disabled="true"])';
 		const control =
 			invalid ??
 			[
 				...target.querySelectorAll<HTMLElement>(
-					'[role=radio][aria-checked="true"], [role=radio][tabindex="0"]'
+					`[role=radio][aria-checked="true"]${usable}, [role=radio][tabindex="0"]${usable}`
 				)
 			].find(visible) ??
 			[
 				...target.querySelectorAll<HTMLElement>(
-					'button:not([disabled]), input:not([disabled]), select:not([disabled]), [role=switch], a[href]'
+					['button', 'input', 'select', '[role=switch]', 'a[href]'].map((c) => c + usable).join()
 				)
 			].find(visible);
 		// Centred in the space above the save bar, so the field (and its error) isn't under it.
@@ -352,22 +351,32 @@
 	let scrolled = $state(false);
 	let backWidth = $state(44);
 	let viewportWidth = $state(390);
-	// The parent's name while it fits; otherwise "Back", as iOS does (never a cut-off name).
-	// Measured from the label as the bar renders it (a hidden copy in the same font), against the
-	// room the back button has: at most 45% of the bar, the rest kept for the centred title.
+	// As iOS lays out a nav bar: the title is centred on the screen and never cut off; the back
+	// button gets the room on either side of it. The parent's name while it fits there, else
+	// "Back", else the chevron alone. Each width is measured from a hidden copy in the bar's font.
 	let labelWidth = $state(0);
+	let backWordWidth = $state(0);
+	let titleWidth = $state(0);
 	let labelMeasure: HTMLElement | undefined = $state();
-	// Read once per label (not observed: a resize observer here would chase the button's own
-	// width changes in a loop).
+	let backWordMeasure: HTMLElement | undefined = $state();
+	let titleMeasure: HTMLElement | undefined = $state();
+	// Read once per label and title (not observed: a resize observer here would chase the
+	// button's own width changes in a loop).
 	$effect(() => {
-		void backLabel;
-		const el = labelMeasure;
-		if (!el) return;
-		const frame = requestAnimationFrame(() => (labelWidth = el.getBoundingClientRect().width));
+		void [backLabel, title, viewportWidth];
+		const els = [labelMeasure, backWordMeasure, titleMeasure];
+		if (els.some((el) => !el)) return;
+		const frame = requestAnimationFrame(() => {
+			[labelWidth, backWordWidth, titleWidth] = els.map((el) => el!.getBoundingClientRect().width);
+		});
 		return () => cancelAnimationFrame(frame);
 	});
-	let backTooLong = $derived(labelWidth + 34 > (viewportWidth - 16) * 0.45);
-	let backText = $derived(backTooLong ? 'Back' : backLabel);
+	// The bar's padding (8 each side), a gap before the title (8), and the button's chevron and
+	// padding (34) around its words.
+	let sideRoom = $derived((viewportWidth - 16 - titleWidth) / 2 - 8);
+	let backText = $derived(
+		labelWidth + 34 <= sideRoom ? backLabel : backWordWidth + 34 <= sideRoom ? 'Back' : ''
+	);
 	$effect(() => {
 		const onScroll = () => (scrolled = window.scrollY > 44);
 		onScroll();
@@ -377,6 +386,22 @@
 
 	const preview = new AdminPreview();
 	let liveScreens: number | null = $state(null);
+	// The screens couldn't be asked (the request failed): the status card says what it knows
+	// without them instead of "Checking…" for ever, and they're asked again every 30 seconds.
+	let screensUnknown = $state(false);
+	function loadScreens() {
+		adminApi
+			.getScreens()
+			.then((res) => {
+				if (res.status !== 200) throw new Error(String(res.status));
+				screensUnknown = false;
+				countLive(res.data);
+			})
+			.catch(() => {
+				screensUnknown = true;
+				setTimeout(loadScreens, 30_000);
+			});
+	}
 	let frameVersion = $state('');
 	let passwordFromEnvironment = $state(false);
 
@@ -433,10 +458,7 @@
 				passwordFromEnvironment = !!res.data.passwordFromEnvironment;
 			})
 			.catch(() => {});
-		adminApi
-			.getScreens()
-			.then((res) => res.status === 200 && countLive(res.data))
-			.catch(() => {});
+		loadScreens();
 		return () => {
 			window.removeEventListener('popstate', onHash);
 			window.removeEventListener('beforeunload', onBeforeUnload);
@@ -492,11 +514,47 @@
 
 	// The toast: what was just saved, with Undo, for a few seconds (longer for a warning, and not
 	// while the pointer or keyboard focus is on it). A failed save stays until it's retried.
-	let toast = $derived(engine.toast);
+	let accountNames = $derived(
+		(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
+	);
+	// The account whose own page is open (Photos with one account, or drilled into one). There a
+	// message about it drops its name ("Grandma: …"), and one its fields already show isn't
+	// repeated in a toast.
+	let openAccount = $derived.by(() => {
+		if (page !== 'photos') return null;
+		const count = editor.settings.Accounts?.length ?? 0;
+		const i = photosAccount ?? (count === 1 ? 0 : null);
+		return i !== null && i < count ? i : null;
+	});
+	function ownWords(text: string): string | null {
+		const name = openAccount === null ? null : accountNames[openAccount];
+		const prefix = [`${name}: `, `${name}’s `].find((p) => text.startsWith(p));
+		if (!name || !prefix) return null;
+		const rest = text.slice(prefix.length);
+		return rest.charAt(0).toUpperCase() + rest.slice(1);
+	}
+	const local = (text: string) => ownWords(text) ?? text;
+	// A refused save about the open account's key file: said at that field (account-detail).
+	let accountSaveError = $derived(engine.error ? ownWords(engine.error) : null);
+	let toast = $derived.by(() => {
+		const t = engine.toast;
+		if (!t) return null;
+		const own = ownWords(t.text);
+		if (own !== null && openAccount !== null) {
+			// The account's page shows its connection (checked as the address or key is committed),
+			// and a key file the server refused, at the fields themselves.
+			const account = editor.settings.Accounts?.[openAccount];
+			if (t.tone === 'warn')
+				return t.plain ? { ...t, tone: undefined, text: local(t.plain) } : null;
+			if (t.tone === 'error' && account?.apiKeyFile && /key file|read/i.test(own)) return null;
+		}
+		return own === null ? t : { ...t, text: own };
+	});
 	let toastHeld = $state(false);
 	$effect(() => {
-		if (!toast || toastHeld || toast.tone === 'error') return;
-		const timer = setTimeout(() => engine.dismiss(), toast.tone === 'warn' ? 9_000 : 5_000);
+		const t = engine.toast;
+		if (!t || toastHeld || t.tone === 'error') return;
+		const timer = setTimeout(() => engine.dismiss(), t.tone === 'warn' ? 9_000 : 5_000);
 		return () => clearTimeout(timer);
 	});
 	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
@@ -536,9 +594,6 @@
 		}, 250);
 		return () => clearTimeout(timer);
 	});
-	let accountNames = $derived(
-		(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
-	);
 	// While the bar floats over the bottom of the page, keyboard focus must not land under it
 	// (WCAG 2.4.11): scrolling keeps a bar's height clear, and a control tabbed to behind it is
 	// scrolled up into view.
@@ -583,7 +638,7 @@
 	let paused = $derived(engine.conflict === 'paused');
 	let barVisible = $derived(editor.dirty && (barProblems.length > 0 || paused));
 	let barText = $derived(
-		paused ? 'These settings were changed somewhere else.' : (barProblems[0]?.text ?? '')
+		paused ? 'These settings were changed somewhere else.' : local(barProblems[0]?.text ?? '')
 	);
 	let statusText = $derived(
 		liveScreens === null
@@ -624,8 +679,8 @@
 		<div class="sticky top-0 z-30 md:hidden">
 			<!-- Transparent at the top; the small title, material and hairline fade in once the
 			     large title scrolls under the bar, as in iOS. -->
-			<!-- The title is centred on the screen, as in iOS, but never wider than the room left
-			     after the back button on both sides: a long name truncates instead of overlapping. -->
+			<!-- The title is centred on the screen, as in iOS, and never cut off: the back button
+			     gives way to it (see backText). -->
 			<header
 				class="sticky top-0 z-30 flex min-h-11 items-center border-b px-2 transition-[background-color,border-color] duration-200 {scrolled
 					? 'border-sep bg-[rgb(249_249_249/0.92)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(22_22_22/0.92)]'
@@ -634,14 +689,14 @@
 				<button
 					type="button"
 					bind:clientWidth={backWidth}
-					class="relative z-10 flex min-h-11 max-w-[45%] min-w-11 items-center gap-0.5 rounded-md px-1 text-[1.0625rem] whitespace-nowrap text-primary"
+					class="relative z-10 flex min-h-11 min-w-11 shrink-0 items-center gap-0.5 rounded-md px-1 text-[1.0625rem] whitespace-nowrap text-primary"
 					aria-label="Back to {backLabel}"
 					onclick={back}
 				>
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
-					<!-- The parent's name, as iOS does; "Back" once the centred title shows and both
-					     won't fit. -->
-					<span class="truncate">{backText}</span>
+					<!-- The parent's name, as iOS does; "Back", or the chevron alone, when the centred
+					     title leaves too little room. -->
+					{#if backText}<span>{backText}</span>{/if}
 				</button>
 				<span
 					bind:this={labelMeasure}
@@ -649,10 +704,21 @@
 					aria-hidden="true">{backLabel}</span
 				>
 				<span
-					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
+					bind:this={backWordMeasure}
+					class="pointer-events-none invisible absolute text-[1.0625rem] whitespace-nowrap"
+					aria-hidden="true">Back</span
+				>
+				<span
+					bind:this={titleMeasure}
+					class="pointer-events-none invisible absolute text-[1.0625rem] font-semibold whitespace-nowrap"
+					aria-hidden="true">{title}</span
+				>
+				<!-- A title longer than the room beside the chevron wraps rather than being cut off. -->
+				<span
+					class="pointer-events-none absolute left-1/2 -translate-x-1/2 text-center text-[1.0625rem] leading-tight font-semibold text-balance transition-opacity duration-200 {scrolled
 						? 'opacity-100'
 						: 'opacity-0'}"
-					style="max-width: calc(100% - {2 * backWidth + 24}px)"
+					style="width: max-content; max-width: calc(100% - {2 * backWidth + 16}px)"
 					aria-hidden={!scrolled}>{title}</span
 				>
 			</header>
@@ -774,6 +840,7 @@
 								{broken}
 								accounts={editor.settings.Accounts ?? []}
 								{liveScreens}
+								{screensUnknown}
 								{preview}
 								onfix={editAccount}
 								onaddaccount={addAccount}
@@ -897,6 +964,7 @@
 											{broken}
 											accounts={editor.settings.Accounts ?? []}
 											{liveScreens}
+											{screensUnknown}
 											{preview}
 											onfix={editAccount}
 											onaddaccount={addAccount}
@@ -910,6 +978,11 @@
 											onaddaccount={(account) =>
 												(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
 											onremoveaccount={removeAccount}
+											saveError={accountSaveError}
+											oneditaccount={(i, patch) => {
+												const account = editor.settings.Accounts?.[i];
+												if (account) Object.assign(account, patch);
+											}}
 											bind:selected={photosAccount}
 											startNew={startNewAccount}
 											onstartednew={() => (startNewAccount = false)}
@@ -999,7 +1072,8 @@
 					aria-label="Change not saved"
 					aria-live="polite"
 				>
-					<div class="min-w-0 flex-1">
+					<!-- On a phone the paused bar's words take the whole width, its buttons a row below. -->
+					<div class="min-w-0 flex-1 {paused ? 'max-md:basis-full' : ''}">
 						<p class="text-[0.8125rem] font-semibold">Not saved</p>
 						{#if paused}
 							<p
@@ -1016,19 +1090,19 @@
 									jumpTo({ ...at, pageTitle: at.page });
 								}}
 								>{barProblems.length > 1
-									? `${barProblems[0].text.replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
-									: barProblems[0].text}</button
+									? `${local(barProblems[0].text).replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
+									: local(barProblems[0].text)}</button
 							>
 						{:else}
 							<p
 								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 							>
-								{barProblems[0]?.text}
+								{local(barProblems[0]?.text ?? '')}
 							</p>
 						{/if}
 					</div>
 					{#if paused}
-						<span class="flex gap-2">
+						<span class="flex gap-2 max-md:w-full max-md:justify-end">
 							<Btn
 								variant="outline"
 								color="secondary"
@@ -1069,16 +1143,18 @@
 
 	<!-- What was just saved, with Undo: a small pill at the bottom, over the content column. -->
 	{#if toast && !barVisible}
+		<!-- A warning, an error or anything long is a rounded banner; on a phone its words get the
+		     whole width and its buttons a row of their own, so nothing is cut off. -->
+		{@const banner = !!toast.tone || toast.text.length > 40}
 		{#key toast.id}
 			<div
 				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
 				transition:fly={{ y: 12, duration: 200 }}
 			>
 				<div
-					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 rounded-full if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {toast.tone ===
-					'warn'
-						? 'rounded-2xl'
-						: ''}"
+					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {banner
+						? 'rounded-2xl max-md:flex-wrap max-md:gap-y-1 max-md:pr-3'
+						: 'rounded-full'}"
 					role="group"
 					aria-label="Notification"
 					onpointerenter={() => (toastHeld = true)}
@@ -1095,41 +1171,55 @@
 					>
 						<Glyph name={toast.tone ? 'triangleAlert' : 'circleCheck'} size={17} stroke={2} />
 					</span>
-					<p class="line-clamp-3 min-w-0 py-1 text-[0.875rem]" title={toast.text}>
+					<p
+						class="min-w-0 flex-1 py-1 text-[0.875rem] [overflow-wrap:anywhere] {toast.tone ===
+						'error'
+							? ''
+							: banner
+								? 'md:line-clamp-3'
+								: 'line-clamp-3'} {banner ? 'max-md:basis-[calc(100%-2.5rem)]' : ''}"
+						title={toast.text}
+					>
 						{toast.text}
 					</p>
-					{#if toast.tone === 'error' && toast.retry}
-						<button
-							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
-							onclick={() => {
-								engine.dismiss();
-								engine.autosave(true);
-							}}>Try Again</button
-						>
-					{/if}
-					{#if toast.tone === 'error'}
-						<button
-							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-medium text-primary hover:bg-primary/10"
-							onclick={() => {
-								engine.dismiss();
-								revert();
-							}}>Revert</button
-						>
-					{:else if toast.undo && engine.undoDepth}
-						<button
-							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
-							title="Undo (⌘Z)"
-							onclick={() => {
-								engine.dismiss();
-								engine.undo();
-							}}>Undo</button
-						>
-					{:else}
-						<span class="w-2"></span>
-					{/if}
+					<span
+						class="flex shrink-0 items-center gap-1 {banner
+							? 'max-md:ml-auto max-md:w-full max-md:justify-end'
+							: ''}"
+					>
+						{#if toast.tone === 'error' && toast.retry}
+							<button
+								type="button"
+								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+								onclick={() => {
+									engine.dismiss();
+									engine.autosave(true);
+								}}>Try Again</button
+							>
+						{/if}
+						{#if toast.tone === 'error'}
+							<button
+								type="button"
+								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-medium text-primary hover:bg-primary/10"
+								onclick={() => {
+									engine.dismiss();
+									revert();
+								}}>Revert</button
+							>
+						{:else if toast.undo && engine.undoDepth}
+							<button
+								type="button"
+								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+								title="Undo (⌘Z)"
+								onclick={() => {
+									engine.dismiss();
+									engine.undo();
+								}}>Undo</button
+							>
+						{:else}
+							<span class="w-2"></span>
+						{/if}
+					</span>
 				</div>
 			</div>
 		{/key}

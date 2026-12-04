@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
-import { dropsSavedKey, saveWords, undoWords } from './admin-save-words';
+import { letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
 
 const names = (accounts: ServerAccountSettings[]) =>
 	accounts.map((a, i) => a.name || `Account ${i + 1}`);
@@ -107,17 +107,36 @@ describe('saveWords', () => {
 	});
 });
 
-describe('weather turned off', () => {
-	it('says so, and is a key the server lets go of (no Undo)', () => {
+describe('weather key', () => {
+	it('turned off says so, and lets go of the key (no Undo)', () => {
 		expect(saveWords(doc({ weatherApiKey: 'saved-key:w' }), doc({}), names)).toEqual({
 			text: 'Weather turned off',
 			weighty: true
 		});
-		expect(dropsSavedKey(doc({ weatherApiKey: 'typed' }), doc({}))).toBe(true);
+		expect(letsGoOfKey(doc({ weatherApiKey: 'typed' }), doc({}))).toBe(true);
+	});
+
+	// REGRESSION: the first weather key was announced as "Weather key replaced".
+	it('the first key turns weather on', () => {
+		expect(saveWords(doc({}), doc({ weatherApiKey: 'k' }), names).text).toBe('Weather turned on');
+		expect(letsGoOfKey(doc({}), doc({ weatherApiKey: 'k' }))).toBe(false);
 	});
 });
 
-describe('dropsSavedKey', () => {
+describe('a new server address with its key', () => {
+	// REGRESSION: a new address with the key entered again was announced as "2 changes".
+	it('is one change, said as such', () => {
+		const a = (url: string, apiKey: string) => [
+			{ name: 'Family', immichServerUrl: url, apiKey },
+			{ name: 'Grandma', immichServerUrl: 'http://b', apiKeyFile: '/k' }
+		];
+		expect(
+			saveWords(doc({}, a('http://a', 'saved-key:1')), doc({}, a('http://new', 'typed')), names)
+		).toEqual({ text: 'Family’s server address and API key changed', weighty: true });
+	});
+});
+
+describe('letsGoOfKey', () => {
 	const family = (apiKey?: string, apiKeyFile?: string) => ({
 		name: 'Family',
 		immichServerUrl: 'http://a',
@@ -125,23 +144,44 @@ describe('dropsSavedKey', () => {
 		apiKeyFile
 	});
 
-	it('is true when a saved key is replaced, removed, or its account goes', () => {
-		expect(dropsSavedKey(doc({}, [family('saved-key:1')]), doc({}, [family('new')]))).toBe(true);
-		expect(dropsSavedKey(doc({}, [family('saved-key:1')]), doc({}, []))).toBe(true);
+	it('is true when a key is replaced, cleared, switched, or its account goes', () => {
+		expect(letsGoOfKey(doc({}, [family('saved-key:1')]), doc({}, [family('new')]))).toBe(true);
+		expect(letsGoOfKey(doc({}, [family('saved-key:1')]), doc({}, []))).toBe(true);
 		expect(
-			dropsSavedKey(doc({}, [family('saved-key:1')]), doc({}, [family(undefined, '/run/key')]))
+			letsGoOfKey(doc({}, [family('saved-key:1')]), doc({}, [family(undefined, '/run/key')]))
 		).toBe(true);
-		expect(dropsSavedKey(doc({ weatherApiKey: 'saved-key:w' }), doc({}))).toBe(true);
+		expect(letsGoOfKey(doc({}, [family(undefined, '/a')]), doc({}, [family('typed')]))).toBe(true);
+		expect(letsGoOfKey(doc({ weatherApiKey: 'saved-key:w' }), doc({}))).toBe(true);
 	});
 
-	it('is false when every saved key is still there, wherever it moved', () => {
+	// REGRESSION: after a save the saved copy holds the key as typed (not a placeholder), so a
+	// second replacement in the same session was offered Undo, which sent a key the server no
+	// longer had.
+	it('a typed key that was saved counts as much as a placeholder', () => {
+		expect(letsGoOfKey(doc({}, [family('typed-1')]), doc({}, [family('typed-2')]))).toBe(true);
+		expect(letsGoOfKey(doc({}, [family('typed-1')]), doc({}, []))).toBe(true);
+	});
+
+	it('is false when every key is still there, wherever it moved', () => {
 		const other = { ...family('saved-key:2'), name: 'Grandma' };
 		expect(
-			dropsSavedKey(
-				doc({}, [family('saved-key:1'), other]),
-				doc({}, [other, family('saved-key:1')])
-			)
+			letsGoOfKey(doc({}, [family('saved-key:1'), other]), doc({}, [other, family('saved-key:1')]))
 		).toBe(false);
-		expect(dropsSavedKey(doc({}, [family('typed-key')]), doc({}, []))).toBe(false);
+		expect(letsGoOfKey(doc({}, [family(undefined, '/a')]), doc({}, []))).toBe(false);
+		expect(
+			letsGoOfKey(doc({}, [family('k')]), doc({}, [{ ...family('k'), name: 'Our Family' }]))
+		).toBe(false);
+	});
+});
+
+describe('pairAccounts', () => {
+	it('matches by the same settings, then the name, then the place', () => {
+		const a = { name: 'A', immichServerUrl: 'http://a' };
+		const b = { name: 'B', immichServerUrl: 'http://b' };
+		const c = { name: 'C', immichServerUrl: 'http://c' };
+		expect(pairAccounts([a, b, c], [b, c])).toEqual([1, 2]);
+		expect(pairAccounts([a, b], [{ ...b, showVideos: true }, a])).toEqual([1, 0]);
+		expect(pairAccounts([a], [{ ...a, name: 'Renamed' }])).toEqual([0]);
+		expect(pairAccounts([a], [a, b])).toEqual([0, -1]);
 	});
 });

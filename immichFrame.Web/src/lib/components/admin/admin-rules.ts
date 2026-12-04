@@ -127,3 +127,21 @@ export function isIsoDate(value: string): boolean {
 /** A name as it's shown and saved: invisible characters dropped, trimmed (the server does the same). */
 export const cleanName = (name: string | null | undefined) =>
 	(name ?? '').replace(invisible, '').trim();
+
+/**
+ * A server address as the server compares it for a saved key (SettingsService.ServerKey):
+ * scheme, host and port as a request would use them (case and a default port ignored) and the
+ * path without a trailing slash. Anything that isn't a full web address is compared as typed.
+ */
+export function serverKey(url: string | null | undefined): string {
+	const text = (url ?? '').trim();
+	let u: URL;
+	try {
+		u = new URL(text);
+	} catch {
+		return text;
+	}
+	const port = u.port || ({ 'http:': '80', 'https:': '443' } as Record<string, string>)[u.protocol];
+	const user = u.username ? `${u.username}${u.password ? `:${u.password}` : ''}` : '';
+	return `${u.protocol}//${user}@${u.hostname}:${port ?? ''}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+}

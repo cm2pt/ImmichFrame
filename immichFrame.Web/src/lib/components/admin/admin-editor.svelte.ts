@@ -1,7 +1,15 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts, formatExample } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
-import { cleanName, isColour, isLanguage, isTextSize, isWebLink, nameKey } from './admin-rules';
+import {
+	cleanName,
+	isColour,
+	isLanguage,
+	isTextSize,
+	isWebLink,
+	nameKey,
+	serverKey
+} from './admin-rules';
 import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
@@ -39,6 +47,7 @@ export class AdminEditor {
 	problems: Problem[] = $derived.by(() => {
 		const out: Problem[] = [];
 		const accounts = this.settings.Accounts ?? [];
+		const savedAccounts = (JSON.parse(this.saved) as ServerSettings).Accounts ?? [];
 		accounts.forEach((a, i) => {
 			const name = cleanName(a.name) || `Account ${i + 1}`;
 			const photos = (title: string) => ({
@@ -53,11 +62,19 @@ export class AdminEditor {
 				});
 			// A key or a key file: without either the server refuses the save, so it's said here,
 			// in the page's words, before anything is sent.
-			if (isWebAddress(a.immichServerUrl) && !a.apiKey?.trim() && !a.apiKeyFile?.trim())
+			if (isWebAddress(a.immichServerUrl) && !a.apiKey?.trim() && !a.apiKeyFile?.trim()) {
+				// Its saved key was for another address: said as the account page says it.
+				const was = savedAccounts[i];
+				const keyAgain =
+					!!was?.apiKey?.startsWith('saved-key:') &&
+					serverKey(was.immichServerUrl) !== serverKey(a.immichServerUrl);
 				out.push({
-					text: `${name}: add an API key or a key file to save.`,
+					text: keyAgain
+						? `${name}: enter the API key again for the new server address.`
+						: `${name}: add an API key or a key file to save.`,
 					at: photos('Server and key')
 				});
+			}
 			// The server takes one or the other (as it says when both come in a file).
 			if (a.apiKey?.trim() && a.apiKeyFile?.trim())
 				out.push({

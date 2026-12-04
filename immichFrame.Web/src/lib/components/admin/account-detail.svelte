@@ -4,7 +4,7 @@
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
 	import { isWebAddress, withScheme } from './admin-library.svelte';
-	import { nameKey } from './admin-rules';
+	import { nameKey, serverKey } from './admin-rules';
 	import { SAVED_KEY } from './admin-save-words';
 	import PageCard from './page-card.svelte';
 
@@ -36,6 +36,12 @@
 		 * connection problem, when there is one, under the server and key with Try Again. */
 		inline?: boolean;
 		problem?: string | null;
+		/** Changes the account: whoever owns the settings applies it (the shell, or the sheet's
+		 * draft), so this component never writes into a prop. */
+		onedit: (patch: Partial<ServerAccountSettings>) => void;
+		/** Why the last save of this account was refused, when it's about a field here (a key
+		 * file the server can't use): said at that field instead of in a toast. */
+		saveError?: string | null;
 	}
 
 	let {
@@ -48,7 +54,9 @@
 		otherNames = [],
 		testButton = true,
 		inline = false,
-		problem = null
+		problem = null,
+		onedit,
+		saveError = null
 	}: Props = $props();
 	let nameTaken = $derived(
 		!!nameKey(account.name) && otherNames.some((n) => nameKey(n) === nameKey(account.name))
@@ -83,7 +91,7 @@
 		newKey = '';
 		editingKey = false;
 		if (key) {
-			account.apiKey = key;
+			onedit({ apiKey: key });
 			committed();
 		}
 	}
@@ -104,8 +112,12 @@
 	// The address changed while the key was a saved one: the key field comes back empty and
 	// focused, with why under it; until a key is entered, the bar says it can't be saved.
 	let keyAgain = $state(false);
-	async function askKeyAgain() {
-		account.apiKey = null;
+	// The saved key and the address it belongs to, while it's being asked for again: going back to
+	// that address brings it back.
+	let heldKey: { url: string; key: string } | null = null;
+	async function askKeyAgain(url: string, key: string) {
+		heldKey = { url, key };
+		onedit({ apiKey: null });
 		keyAgain = true;
 		editingKey = false;
 		await tick();
@@ -135,31 +147,60 @@
 
 	// Switching between a key and a key file only changes which field shows: the account keeps
 	// what it has until the other one is actually entered (then the old one is dropped).
-	function setUseFile(value: boolean) {
+	async function setUseFile(value: boolean) {
 		useFile = value;
+		if (!value) return;
+		await tick();
+		document.querySelector<HTMLInputElement>(`[id="${uid}-keyfile"] input`)?.focus();
 	}
 	function commitKeyFile(path: string) {
 		const v = path.trim();
-		account.apiKeyFile = v || null;
-		if (v) account.apiKey = null;
+		onedit(v ? { apiKeyFile: v, apiKey: null } : { apiKeyFile: null });
 		if (v) committed();
 	}
 	// A key file the server can't read is said at the field itself; trying again won't help until
 	// the file (or the path) is fixed.
+	const aboutKeyFile = (text: string | null | undefined): text is string =>
+		!!text &&
+		(/key file|can.t read|allowed to read/i.test(text) ||
+			(!!account.apiKeyFile && text.includes(account.apiKeyFile)));
 	let keyFileProblem = $derived(
-		inline &&
-			useFile &&
-			!!problem &&
-			(/key file|can.t read|allowed to read/i.test(problem) ||
-				(!!account.apiKeyFile && problem.includes(account.apiKeyFile)))
-			? problem
+		inline && useFile
+			? aboutKeyFile(saveError)
+				? saveError
+				: aboutKeyFile(problem)
+					? problem
+					: null
 			: null
+	);
+	// What the check found, by what helps: a key Immich refused is replaced (the row says Not
+	// Accepted); a server that can't be reached right now is tried again; anything else (not an
+	// Immich server, an address that doesn't resolve) is fixed at the address.
+	let keyRefused = $derived(!!problem && /didn.t accept the API key/i.test(problem));
+	let canRetry = $derived(
+		!!problem && /can.t connect|didn.t answer|had a problem|couldn.t (reach|talk)/i.test(problem)
+	);
+	// Switched to a key file that isn't entered yet: the key's problem no longer applies.
+	let shownProblem = $derived(useFile && !account.apiKeyFile?.trim() ? null : problem);
+	// In the new account's sheet, a check that failed is said under the server and key group.
+	let sheetProblem = $derived(
+		!inline && status && !status.testing && !status.success ? (status.message ?? null) : null
 	);
 </script>
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
-<PageCard footer={inline ? undefined : keyHelp}>
+<PageCard footer={inline || sheetProblem ? undefined : keyHelp}>
+	{#snippet after()}
+		{#if sheetProblem}
+			<p
+				class="mt-1.5 px-4 text-[0.8125rem] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+				aria-live="polite"
+			>
+				{sheetProblem}
+			</p>
+		{/if}
+	{/snippet}
 	<FieldRow
 		title="Server address"
 		id="{uid}-server"
@@ -168,16 +209,28 @@
 		value={account.immichServerUrl}
 		oninput={(v) => {
 			if (inline) typedAddress = v;
-			else account.immichServerUrl = v;
+			else onedit({ immichServerUrl: v });
 		}}
 		onchange={(v) => {
 			typedAddress = null;
 			const address = withScheme(v);
-			if (address === account.immichServerUrl) return;
-			account.immichServerUrl = address;
-			// A saved key only works with the server it was saved for: a new address needs the key
-			// again (the server won't send the old one anywhere else).
-			if (inline && account.apiKey?.startsWith(SAVED_KEY)) askKeyAgain();
+			const before = account.immichServerUrl ?? '';
+			if (address === before) return;
+			const key = account.apiKey;
+			onedit({ immichServerUrl: address });
+			// Back at the address the saved key belongs to, before another key was entered.
+			if (inline && heldKey && !account.apiKey && serverKey(address) === serverKey(heldKey.url)) {
+				onedit({ apiKey: heldKey.key });
+				heldKey = null;
+				keyAgain = false;
+				committed();
+				return;
+			}
+			// A saved key only works with the server it was saved for (compared as the server
+			// compares them: case, a default port and a trailing slash don't count): a new server
+			// needs the key again (the server won't send the old one anywhere else).
+			if (inline && key?.startsWith(SAVED_KEY) && serverKey(address) !== serverKey(before))
+				askKeyAgain(before, key);
 			else committed();
 		}}
 		invalid={badAddress}
@@ -196,20 +249,21 @@
 	{#if useFile}
 		<FieldRow
 			title="Key file"
+			id="{uid}-keyfile"
 			truncate="middle"
 			placeholder="/run/secrets/immich-api-key"
 			value={account.apiKeyFile}
 			oninput={(v) => {
 				// A new account has nothing saved to keep: it takes the path as typed.
-				if (!onremove && !inline) account.apiKeyFile = v;
+				if (!onremove && !inline) onedit({ apiKeyFile: v });
 			}}
 			onchange={commitKeyFile}
 			invalid={!!keyFileProblem}
-			describedby={keyFileProblem ? `${uid}-keyfile` : undefined}
+			describedby={keyFileProblem ? `${uid}-keyfile-why` : undefined}
 		/>
 		{#if keyFileProblem}
 			<p
-				id="{uid}-keyfile"
+				id="{uid}-keyfile-why"
 				class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
 				aria-live="polite"
 			>
@@ -225,7 +279,7 @@
 			value={account.apiKey}
 			oninput={() => {}}
 			onchange={(v) => {
-				account.apiKey = v.trim() ? v.trim() : null;
+				onedit({ apiKey: v.trim() ? v.trim() : null });
 				if (v.trim()) committed();
 			}}
 			invalid={!account.apiKey}
@@ -244,7 +298,13 @@
 		<div class="border-sep flex min-h-11 items-center justify-between gap-4 border-t py-1">
 			<span class="text-[0.9375rem] md:text-[0.875rem]">API key</span>
 			<span class="flex items-center gap-3">
-				<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Saved</span>
+				{#if keyRefused}
+					<span class="text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+						>Not Accepted</span
+					>
+				{:else}
+					<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Saved</span>
+				{/if}
 				<button
 					type="button"
 					class="text-[0.9375rem] text-primary md:text-[0.875rem]"
@@ -294,11 +354,11 @@
 			placeholder="Required"
 			value={account.apiKey}
 			oninput={(v) => {
-				if (!inline) account.apiKey = v;
+				if (!inline) onedit({ apiKey: v });
 			}}
 			onchange={(v) => {
-				if (inline) account.apiKey = v.trim() ? v : null;
-				if (v.trim()) account.apiKeyFile = null;
+				if (inline) onedit({ apiKey: v.trim() ? v : null });
+				if (v.trim()) onedit({ apiKeyFile: null });
 				if (v.trim()) committed();
 			}}
 		/>
@@ -314,21 +374,23 @@
 			></span>
 			Checking…
 		</p>
-	{:else if inline && problem && !keyFileProblem}
+	{:else if inline && shownProblem && !keyFileProblem}
 		<!-- Why it can't connect, in secondary text with a red dot, and the way to try again. -->
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
 			<span class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 			<p
 				class="text-label-2 min-w-0 flex-1 text-[0.875rem] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
 			>
-				{problem}
+				{shownProblem}
 			</p>
-			<button
-				type="button"
-				id="edit-server-key"
-				class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
-				onclick={ontest}>Try Again</button
-			>
+			{#if canRetry}
+				<button
+					type="button"
+					id="edit-server-key"
+					class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
+					onclick={ontest}>Try Again</button
+				>
+			{/if}
 		</div>
 	{/if}
 </PageCard>
@@ -341,7 +403,7 @@
 >
 	{useFile ? 'Use an API key instead' : 'Use a key file instead'}
 </button>
-{#if !inline && (testButton || status)}
+{#if !inline && (testButton || status?.testing)}
 	<PageCard>
 		{#if testButton}
 			<button
@@ -361,7 +423,7 @@
 				Verifying…
 			</p>
 		{/if}
-		{#if status && !status.testing}
+		{#if testButton && status && !status.testing}
 			<!-- The answer, right under the button that asked. -->
 			<p
 				class="border-sep flex gap-2 py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem] {testButton
@@ -391,7 +453,7 @@
 		maxlength={40}
 		placeholder={immichName || 'Optional'}
 		value={account.name}
-		oninput={(v) => (account.name = v.trim() ? v : null)}
+		oninput={(v) => onedit({ name: v.trim() ? v : null })}
 		invalid={nameTaken}
 		describedby={nameTaken ? `${uid}-name` : undefined}
 	/>

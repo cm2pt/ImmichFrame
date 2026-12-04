@@ -18,9 +18,11 @@
 		account: ServerAccountSettings;
 		/** Its place in the saved settings, for faces and album covers. */
 		accountIndex?: number | null;
+		/** Changes the account: the settings belong to the page above, which applies the change. */
+		onedit: (patch: Partial<ServerAccountSettings>) => void;
 	}
 
-	let { account, accountIndex = null }: Props = $props();
+	let { account, accountIndex = null, onedit }: Props = $props();
 
 	const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,17 +47,15 @@
 	// As iOS does with a parent switch: turning off its last kind turns Memories off, and turning
 	// Memories on with no kind on brings both back.
 	function setMemories(on: boolean) {
-		account.showMemories = on;
-		if (on && !get('showOnThisDayMemories') && !get('showBirthdayMemories')) {
-			account.showOnThisDayMemories = true;
-			account.showBirthdayMemories = true;
-		}
+		onedit({ showMemories: on });
+		if (on && !get('showOnThisDayMemories') && !get('showBirthdayMemories'))
+			onedit({ showOnThisDayMemories: true, showBirthdayMemories: true });
 	}
 	function setMemoryKind(kind: 'showOnThisDayMemories' | 'showBirthdayMemories', on: boolean) {
-		account[kind] = on;
+		onedit({ [kind]: on });
 		const other =
 			kind === 'showOnThisDayMemories' ? 'showBirthdayMemories' : 'showOnThisDayMemories';
-		if (!on && !get(other)) account.showMemories = false;
+		if (!on && !get(other)) onedit({ showMemories: false });
 	}
 
 	let includeFooter = $derived.by(() => {
@@ -133,13 +133,15 @@
 		if (value === 'custom') {
 			if (!wasCustom) {
 				customDatesPicked = false;
-				account.imagesFromDays = DEFAULT_DAYS;
+				onedit({ imagesFromDays: DEFAULT_DAYS });
 			}
 			return;
 		}
-		account.imagesFromDate = null;
-		account.imagesUntilDate = null;
-		account.imagesFromDays = value === 'any' ? null : Number(value);
+		onedit({
+			imagesFromDate: null,
+			imagesUntilDate: null,
+			imagesFromDays: value === 'any' ? null : Number(value)
+		});
 	}
 
 	// Custom is either a moving window ("the last 90 days") or fixed dates, never both: the
@@ -154,16 +156,12 @@
 		customDatesPicked = mode === 'dates';
 		if (mode === 'dates') {
 			const days = account.imagesFromDays ?? DEFAULT_DAYS;
-			account.imagesFromDays = null;
 			const from = new Date(Date.now() - days * 86_400_000);
 			// As the date field would send it: the calendar day, at midnight UTC.
 			const day = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
-			account.imagesFromDate = toIso(day);
-			account.imagesUntilDate = null;
+			onedit({ imagesFromDays: null, imagesFromDate: toIso(day), imagesUntilDate: null });
 		} else {
-			account.imagesFromDate = null;
-			account.imagesUntilDate = null;
-			account.imagesFromDays = DEFAULT_DAYS;
+			onedit({ imagesFromDate: null, imagesUntilDate: null, imagesFromDays: DEFAULT_DAYS });
 		}
 	}
 
@@ -199,7 +197,7 @@
 			<Toggle
 				aria-label="Favorites"
 				checked={get('showFavorites')}
-				onCheckedChange={(v) => (account.showFavorites = v)}
+				onCheckedChange={(v) => onedit({ showFavorites: v })}
 			/>
 		{/snippet}
 	</SettingRow>
@@ -211,7 +209,7 @@
 			<Toggle
 				aria-label="In any album"
 				checked={get('showAssetsInAlbums')}
-				onCheckedChange={(v) => (account.showAssetsInAlbums = v)}
+				onCheckedChange={(v) => onedit({ showAssetsInAlbums: v })}
 			/>
 		{/snippet}
 	</SettingRow>
@@ -301,7 +299,7 @@
 						{loading}
 						usedElsewhere={excludedMap}
 						manualPattern={guid}
-						onchange={(ids) => (account.albums = ids)}
+						onchange={(ids) => onedit({ albums: ids })}
 					/>
 				</div>
 			</PageCard>
@@ -315,7 +313,7 @@
 					{loading}
 					usedElsewhere={excludedPeopleMap}
 					manualPattern={guid}
-					onchange={(ids) => (account.people = ids)}
+					onchange={(ids) => onedit({ people: ids })}
 				/>
 			</PageCard>
 		{:else if picking === 'tags'}
@@ -328,7 +326,7 @@
 					{loading}
 					usedElsewhere={excludedTagsMap}
 					manualPlaceholder="Tag, e.g. Family/Holidays"
-					onchange={(ids) => (account.tags = ids)}
+					onchange={(ids) => onedit({ tags: ids })}
 				/>
 			</PageCard>
 		{:else}
@@ -337,6 +335,7 @@
 			>
 				<NeverShow
 					{account}
+					{onedit}
 					{library}
 					{loading}
 					{accountIndex}
@@ -398,7 +397,7 @@
 							value={account.imagesFromDays?.toString() ?? ''}
 							oninput={(e) => {
 								const v = e.currentTarget.value;
-								account.imagesFromDays = v === '' ? null : Number(v);
+								onedit({ imagesFromDays: v === '' ? null : Number(v) });
 							}}
 							onchange={(e) => {
 								// Left empty, there's no window: show it as what it is, Any Time.
@@ -426,15 +425,12 @@
 							? `${account.imagesFromDays.toLocaleString('en')} Days Ago`
 							: 'Oldest Photo',
 						account.imagesFromDate,
-						(v) => (account.imagesFromDate = v)
+						(v) => onedit({ imagesFromDate: v })
 					)}{/snippet}
 			</SettingRow>
 			<SettingRow title="Until" nested>
-				{#snippet control()}{@render datePick(
-						'Until',
-						'Today',
-						account.imagesUntilDate,
-						(v) => (account.imagesUntilDate = v)
+				{#snippet control()}{@render datePick('Until', 'Today', account.imagesUntilDate, (v) =>
+						onedit({ imagesUntilDate: v })
 					)}{/snippet}
 			</SettingRow>
 			{#if backwards}
@@ -472,7 +468,7 @@
 						: [])
 				]}
 				value={String(account.rating ?? 0)}
-				onchange={(v) => (account.rating = v === '0' ? null : Number(v))}
+				onchange={(v) => onedit({ rating: v === '0' ? null : Number(v) })}
 			/>
 		{/snippet}
 	</SettingRow>
@@ -481,7 +477,7 @@
 			<Toggle
 				aria-label="Videos"
 				checked={get('showVideos')}
-				onCheckedChange={(v) => (account.showVideos = v)}
+				onCheckedChange={(v) => onedit({ showVideos: v })}
 			/>
 		{/snippet}
 	</SettingRow>
@@ -490,7 +486,7 @@
 			<Toggle
 				aria-label="Archived photos"
 				checked={get('showArchived')}
-				onCheckedChange={(v) => (account.showArchived = v)}
+				onCheckedChange={(v) => onedit({ showArchived: v })}
 			/>
 		{/snippet}
 	</SettingRow>

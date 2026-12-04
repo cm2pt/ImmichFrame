@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
+import {
+	AdminEditor,
+	datesBackwards,
+	generalProblems,
+	isLatLong,
+	validDays
+} from './admin-editor.svelte';
 import { formatExample } from './format-presets';
 import {
 	cleanName,
+	serverKey,
 	initialsOf,
 	isColour,
 	isIsoDate,
@@ -291,5 +298,40 @@ describe('cleanName', () => {
 		['Av\u00ado', 'Avo']
 	])('%j → %j', (v, out) => {
 		expect(cleanName(v)).toBe(out);
+	});
+});
+
+describe('serverKey', () => {
+	// REGRESSION: "http://immich:2283/" or "http://Immich:2283" asked for the saved key again,
+	// though the server treats them as the same server.
+	it('ignores case, a default port and a trailing slash, as the server does', () => {
+		expect(serverKey('http://Immich:2283/')).toBe(serverKey('http://immich:2283'));
+		expect(serverKey('https://photos.example.com:443')).toBe(
+			serverKey('https://photos.example.com')
+		);
+		expect(serverKey('http://immich:2283/base/')).toBe(serverKey('http://immich:2283/base'));
+	});
+	it('tells different servers apart', () => {
+		expect(serverKey('http://immich:2283')).not.toBe(serverKey('http://immich:2284'));
+		expect(serverKey('http://immich')).not.toBe(serverKey('https://immich'));
+		expect(serverKey('http://a')).not.toBe(serverKey('http://b'));
+	});
+});
+
+describe('a saved key asked for again', () => {
+	// REGRESSION: the field said "Enter the API key again for the new server address." while the
+	// bar said "add an API key or a key file to save": one situation, two wordings.
+	it('the bar says it in the field’s words', () => {
+		const editor = new AdminEditor();
+		editor.load({
+			Accounts: [{ name: 'Family', immichServerUrl: 'http://a:2283', apiKey: 'saved-key:1' }]
+		});
+		editor.settings.Accounts![0].immichServerUrl = 'http://b:2283';
+		editor.settings.Accounts![0].apiKey = null;
+		expect(editor.problems[0].text).toBe(
+			'Family: enter the API key again for the new server address.'
+		);
+		editor.settings.Accounts![0].immichServerUrl = 'http://A:2283/';
+		expect(editor.problems[0].text).toBe('Family: add an API key or a key file to save.');
 	});
 });

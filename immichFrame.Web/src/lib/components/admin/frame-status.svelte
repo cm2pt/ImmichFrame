@@ -30,6 +30,8 @@
 		broken: number[];
 		/** Screens that asked for photos in the last few minutes; null while unknown. */
 		liveScreens: number | null;
+		/** The screens couldn't be asked: what's known is said without them. */
+		screensUnknown?: boolean;
 		preview: AdminPreview;
 		/** Opens the first account that needs fixing. */
 		onfix: (index: number) => void;
@@ -43,6 +45,7 @@
 		accounts,
 		broken,
 		liveScreens,
+		screensUnknown = false,
 		preview,
 		onfix,
 		onaddaccount,
@@ -74,7 +77,7 @@
 				};
 			// Nothing is said before it's known: not "Ready" while the accounts or the screens
 			// haven't answered yet.
-			if (liveScreens === null || librariesPending(accounts))
+			if ((liveScreens === null && !screensUnknown) || librariesPending(accounts))
 				return { tone: 'idle', title: 'Checking…', text: '' };
 			if (broken.length === accounts.length)
 				return {
@@ -93,6 +96,12 @@
 					text: `${plural(broken.length, 'account')} can’t connect. The others still show photos.`,
 					action: check
 				};
+			if (liveScreens === null)
+				return {
+					tone: 'idle',
+					title: 'Ready',
+					text: 'Couldn’t check the screens just now.'
+				};
 			if (liveScreens === 0)
 				return {
 					tone: 'idle',
@@ -107,6 +116,7 @@
 			};
 		}
 	);
+	let checking = $derived(status.title === 'Checking…');
 	const dot = {
 		bad: 'bg-[#ff3b30]',
 		warn: 'bg-[#ff9f0a]',
@@ -145,20 +155,33 @@
 				/>
 			{/if}
 		</span>
-		<div class="min-w-0 flex-1">
-			<p class="text-[1.0625rem] font-semibold md:text-[0.9375rem]">{status.title}</p>
-			<p
-				class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] leading-snug md:text-[0.8125rem]"
-				role="status"
-			>
-				{#if status.text}
-					<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
-					<span>{status.text}</span>
-				{:else}
-					<!-- The line is kept while checking, so the card doesn't change height. -->
-					<span aria-hidden="true">&nbsp;</span>
-				{/if}
-			</p>
+		<div class="relative min-w-0 flex-1" role="status">
+			<!-- While checking, the two lines keep their room (the card doesn't change height) and
+			     "Checking…" sits centred in it with a small spinner. -->
+			<div class={checking ? 'invisible' : ''} aria-hidden={checking}>
+				<p class="text-[1.0625rem] font-semibold md:text-[0.9375rem]">{status.title}</p>
+				<p
+					class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] leading-snug md:text-[0.8125rem]"
+				>
+					{#if status.text}
+						<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
+						<span>{status.text}</span>
+					{:else}
+						<span aria-hidden="true">&nbsp;</span>
+					{/if}
+				</p>
+			</div>
+			{#if checking}
+				<p
+					class="text-label-2 absolute inset-0 flex items-center gap-2 text-[0.9375rem] md:text-[0.875rem]"
+				>
+					<span
+						class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+						aria-hidden="true"
+					></span>
+					Checking…
+				</p>
+			{/if}
 		</div>
 		{#if status.action}
 			<!-- On a Mac the action sits at the end of the row; on a phone it is the row below. -->

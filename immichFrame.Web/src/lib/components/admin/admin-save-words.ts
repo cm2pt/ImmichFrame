@@ -2,7 +2,7 @@ import type { GeneralSettings, ServerAccountSettings, ServerSettings } from '$li
 import { accountDefaults, generalDefaults } from './admin-defaults';
 import { flatten, normalize, settingOf } from './admin-editor.svelte';
 import { describeUnsavedChanges, settingLabel, valueLabel } from './admin-history';
-import { cleanName } from './admin-rules';
+import { cleanName, nameKey } from './admin-rules';
 
 // The words a save and an undo are announced with, worked out from the documents themselves
 // (before and after), so they can be tested without a page.
@@ -19,24 +19,54 @@ export function changedKeys(from: ServerSettings, to: ServerSettings): string[] 
 	return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
 }
 
-const placeholders = (s: ServerSettings) =>
-	[...(s.Accounts ?? []).map((a) => a.apiKey), s.General?.weatherApiKey].filter(
-		(k): k is string => !!k && k.startsWith(SAVED_KEY)
-	);
+/**
+ * Which account in `from` each account in `to` is (its index there, or -1 for a new one), so a
+ * removal or a reorder isn't read as every later account changing: the same settings first, then
+ * the same name, then (when nothing was added or removed) the place.
+ */
+export function pairAccounts(from: ServerAccountSettings[], to: ServerAccountSettings[]): number[] {
+	const pair = to.map(() => -1);
+	const used = new Set<number>();
+	const take = (match: (a: ServerAccountSettings, b: ServerAccountSettings) => boolean) =>
+		to.forEach((b, i) => {
+			if (pair[i] >= 0) return;
+			const j = from.findIndex((a, k) => !used.has(k) && match(a, b));
+			if (j >= 0) {
+				pair[i] = j;
+				used.add(j);
+			}
+		});
+	const id = (a: ServerAccountSettings) => JSON.stringify(a);
+	take((a, b) => id(a) === id(b));
+	take((a, b) => !!nameKey(a.name) && nameKey(a.name) === nameKey(b.name));
+	if (from.length === to.length) take(() => true);
+	return pair;
+}
 
 /**
- * Whether saving `to` over `from` lets go of a key the server holds (a key replaced or removed,
- * an account with a saved key removed, the weather key changed). Nothing can bring such a key
- * back from this page: the server only knows saved keys, so an undo would send a placeholder it
- * can no longer resolve.
+ * Whether saving `to` over `from` lets go of a key: an account's API key or key file, or the
+ * weather key, changed away from a value it had (replaced, cleared, switched, or its account
+ * removed with an API key). The server keeps only the keys it was last given, so nothing can
+ * bring the old one back from this page: such a save has no Undo, and neither has any before it.
+ * (An account removed with a key file keeps its Undo: the file is still there.)
  */
-export function dropsSavedKey(fromDoc: ServerSettings, toDoc: ServerSettings): boolean {
+export function letsGoOfKey(fromDoc: ServerSettings, toDoc: ServerSettings): boolean {
 	const from: ServerSettings = JSON.parse(normalize(fromDoc));
 	const to: ServerSettings = JSON.parse(normalize(toDoc));
-	const kept = new Set(placeholders(to));
-	// The weather key, however it was given: turning Weather off can't be undone from here yet.
-	const weatherGone = !!from.General?.weatherApiKey && !to.General?.weatherApiKey;
-	return weatherGone || placeholders(from).some((k) => !kept.has(k));
+	const weather = from.General?.weatherApiKey;
+	if (weather && weather !== to.General?.weatherApiKey) return true;
+	const before = from.Accounts ?? [];
+	const after = to.Accounts ?? [];
+	const pair = pairAccounts(before, after);
+	const kept = new Set(pair);
+	if (before.some((a, j) => !kept.has(j) && !!a.apiKey)) return true;
+	return pair.some((j, i) => {
+		if (j < 0) return false;
+		const [a, b] = [before[j], after[i]];
+		return (
+			(!!a.apiKey && a.apiKey !== b.apiKey) || (!!a.apiKeyFile && a.apiKeyFile !== b.apiKeyFile)
+		);
+	});
 }
 
 type Names = (accounts: ServerAccountSettings[]) => string[];
@@ -51,7 +81,7 @@ export function saveWords(
 	const settings = new Set(keys.map(settingOf));
 	const toNames = names(to.Accounts ?? []);
 	const fromNames = names(from.Accounts ?? []);
-	// A key replaced is said as such (and it has no Undo: see dropsSavedKey).
+	// A key replaced is said as such (and it has no Undo: see letsGoOfKey).
 	if (settings.size === 1 && keys.every((k) => /(\.apiKey|\.apiKeyFile|weatherApiKey)$/.test(k))) {
 		const m = /^Accounts\.(\d+)\./.exec(keys[0]);
 		const whose = m && toNames.length > 1 ? `${toNames[Number(m[1])]}’s ` : '';
@@ -60,10 +90,30 @@ export function saveWords(
 			return { text: whose ? `${whose}key file saved` : 'Key file saved', weighty: true };
 		if (keys[0] === 'General.weatherApiKey')
 			return {
-				text: to.General?.weatherApiKey ? 'Weather key replaced' : 'Weather turned off',
+				text: !to.General?.weatherApiKey
+					? 'Weather turned off'
+					: from.General?.weatherApiKey
+						? 'Weather key replaced'
+						: 'Weather turned on',
 				weighty: true
 			};
 		return { text: `${whose}API key replaced`, weighty: true };
+	}
+	// A new server address with its key (a saved key only works for its own server): one change.
+	const connection = /^Accounts\.(\d+)\.(immichServerUrl|apiKey|apiKeyFile)$/;
+	const owners = new Set(keys.map((k) => connection.exec(k)?.[1] ?? 'other'));
+	if (
+		owners.size === 1 &&
+		!owners.has('other') &&
+		keys.some((k) => k.endsWith('.immichServerUrl')) &&
+		keys.some((k) => /\.apiKey(File)?$/.test(k))
+	) {
+		const i = Number([...owners][0]);
+		const what = 'server address and API key changed';
+		return {
+			text: toNames.length > 1 ? `${toNames[i]}’s ${what}` : `S${what.slice(1)}`,
+			weighty: true
+		};
 	}
 	const valueAt = (key: string): unknown => {
 		const [scope, a, b] = key.split('.');
