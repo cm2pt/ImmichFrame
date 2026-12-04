@@ -292,8 +292,8 @@ public class SettingsService : ISettingsProvider
             // by the page) must not block every other save.
             var password = raw.GeneralSettingsImpl?.AdminPassword;
             if (!string.IsNullOrEmpty(password) && password != _raw.GeneralSettingsImpl?.AdminPassword
-                && !IsLongEnoughAdminPassword(password))
-                throw new SettingsNotValidException(AdminPasswordTooShortChangeMessage);
+                && AdminPasswordProblem(password, AdminPasswordTooShortChangeMessage) is { } problem)
+                throw new SettingsNotValidException(problem);
             return await PersistAsync(raw, validated);
         }
         finally
@@ -310,6 +310,28 @@ public class SettingsService : ISettingsProvider
 
     /// <summary>A settings save's answer to a new admin password that's too short.</summary>
     public const string AdminPasswordTooShortChangeMessage = "The admin password is too short. Use at least 8 characters.";
+
+    /// <summary>The answer to a password with a space at either end, which could never sign in.</summary>
+    public const string AdminPasswordSpaceMessage = "A password can't start or end with a space.";
+
+    /// <summary>The answer to a password with characters a browser can't send in a request header.</summary>
+    public const string AdminPasswordCharactersMessage =
+        "A password can only use unaccented letters, numbers, spaces and symbols.";
+
+    /// <summary>
+    /// What's wrong with an admin password set here, or null. Every password accepted must be
+    /// able to sign in: the admin page sends it in the Authorization header, which the server
+    /// trims and a browser can only fill with plain ASCII (fetch refuses anything past U+00FF,
+    /// and the server refuses the Latin-1 bytes it sends for accented letters).
+    /// </summary>
+    internal static string? AdminPasswordProblem(string password, string tooShortMessage)
+    {
+        if (password.Length > 0 && (char.IsWhiteSpace(password[0]) || char.IsWhiteSpace(password[^1])))
+            return AdminPasswordSpaceMessage;
+        if (password.Any(c => c is < ' ' or > '~'))
+            return AdminPasswordCharactersMessage;
+        return IsLongEnoughAdminPassword(password) ? null : tooShortMessage;
+    }
 
     /// <summary>
     /// At least <see cref="MinAdminPasswordLength"/> characters as a person counts them: an
@@ -335,9 +357,9 @@ public class SettingsService : ISettingsProvider
                 return SetupResult.AlreadyClaimed;
             }
 
-            if (!IsLongEnoughAdminPassword(adminPassword))
+            if (AdminPasswordProblem(adminPassword, AdminPasswordTooShortMessage) is { } problem)
             {
-                throw new SettingsNotValidException(AdminPasswordTooShortMessage);
+                throw new SettingsNotValidException(problem);
             }
 
             var raw = Clone(_raw);
