@@ -10,6 +10,7 @@
 	import SettingRow from './setting-row.svelte';
 	import Toggle from './toggle.svelte';
 	import WeatherLocation from './weather-location.svelte';
+	import AlertDialog from './alert-dialog.svelte';
 	import type { PlaceLookup } from './weather-place.svelte';
 
 	interface Props {
@@ -63,6 +64,24 @@
 		if (key) general.weatherApiKey = key;
 		newWeatherKey = '';
 		replacingWeatherKey = false;
+	}
+	// Turn Off Weather…: after the alert, the key is cleared (and saved, as any change is), and
+	// the group is back to "Off · Set Up…", which takes focus.
+	let confirmTurnOff = $state(false);
+	async function turnOffWeather() {
+		confirmTurnOff = false;
+		general.weatherApiKey = null;
+		replacingWeatherKey = false;
+		settingUpWeather = false;
+		// The alert keeps the page inert until it has faded out: focus once the page takes it.
+		await tick();
+		let frames = 60;
+		const focusSetUp = () => {
+			if (document.querySelector('.if-shell[inert]') && frames-- > 0)
+				requestAnimationFrame(focusSetUp);
+			else document.getElementById('weather-set-up')?.focus();
+		};
+		requestAnimationFrame(focusSetUp);
 	}
 	// "Set Up…" opens the weather rows with the key field ready to paste into.
 	let settingUpWeather = $state(false);
@@ -254,7 +273,26 @@
 						/>
 					{/snippet}
 				</SettingRow>
+				<!-- The way back to no weather: the key goes, and the rows with it. -->
+				<button
+					type="button"
+					id="weather-turn-off"
+					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-[#d70015] focus-visible:outline-2 focus-visible:outline-primary md:text-[0.875rem] dark:text-[#ff6961]"
+					onclick={() => (confirmTurnOff = true)}>Turn Off Weather…</button
+				>
 			{/if}
 		</div>
 	{/if}
 </PageCard>
+
+{#if confirmTurnOff}
+	<AlertDialog
+		title="Turn off weather?"
+		message="The frame stops showing the weather, and the API key is removed."
+		returnFocusTo="weather-turn-off"
+		buttons={[
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmTurnOff = false) },
+			{ label: 'Turn Off', role: 'destructive', onclick: turnOffWeather }
+		]}
+	/>
+{/if}

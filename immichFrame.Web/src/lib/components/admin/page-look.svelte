@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { weatherPlace, type PlaceLookup } from './weather-place.svelte';
-	import type { GeneralSettings } from '$lib/immichFrameApi';
-	import { effective, generalDefaults } from './admin-defaults';
+	import type { GeneralSettings, ServerAccountSettings } from '$lib/immichFrameApi';
+	import { accountDefaults, effective, generalDefaults } from './admin-defaults';
 	import * as adminApi from '$lib/services/admin';
 	import LookSlideshow from './look-slideshow.svelte';
 	import LookCaptions from './look-captions.svelte';
@@ -10,13 +10,22 @@
 
 	interface Props {
 		general: GeneralSettings;
+		/** The accounts: Video sound only means something while one of them shows videos. */
+		accounts?: ServerAccountSettings[];
 		/** Clock & Captions is its own screen; the shell titles it and gives it a back button. */
 		captions?: boolean;
 		/** Showing the Weather & Calendars screen. */
 		weather?: boolean;
 	}
 
-	let { general, captions = $bindable(false), weather = $bindable(false) }: Props = $props();
+	let {
+		general,
+		accounts = [],
+		captions = $bindable(false),
+		weather = $bindable(false)
+	}: Props = $props();
+
+	let videos = $derived(accounts.some((a) => effective(a, accountDefaults, 'showVideos')));
 
 	function openCaptions() {
 		captions = true;
@@ -69,6 +78,8 @@
 		<LookSlideshow
 			{general}
 			placeName={place.name}
+			keyRefused={!!place.failed}
+			{videos}
 			onopencaptions={openCaptions}
 			onopenweather={openWeather}
 		/>

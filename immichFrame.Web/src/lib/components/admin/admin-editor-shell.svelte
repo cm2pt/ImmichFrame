@@ -1081,17 +1081,16 @@
 									/>{/if}
 							{:else if page === 'look'}
 								<div class="flex flex-col gap-7">
-									<!-- The full preview on Slideshow & Look; smaller on its sub-pages, so their
-									     settings start on the first screen; none on Weather while it's off. -->
+									<!-- The preview, as wide as the groups under it on every Look screen; none on
+									     Weather while it's off. -->
 									{#if !(lookWeather && !editor.settings.General?.weatherApiKey)}
-										<div class={lookCaptions || lookWeather ? 'mx-auto w-full max-w-[26rem]' : ''}>
-											<LivePreview general={editor.settings.General ?? {}} {preview} />
-										</div>
+										<LivePreview general={editor.settings.General ?? {}} {preview} />
 									{/if}
 									<div class="flex min-w-0 flex-col gap-7">
 										{#key editor.version}
 											<PageLook
 												general={editor.settings.General ?? (editor.settings.General = {})}
+												accounts={editor.settings.Accounts ?? []}
 												bind:captions={lookCaptions}
 												bind:weather={lookWeather}
 											/>

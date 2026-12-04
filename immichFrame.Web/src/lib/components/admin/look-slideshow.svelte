@@ -8,30 +8,41 @@
 	import PageCard from './page-card.svelte';
 	import Segmented from './segmented.svelte';
 	import SettingRow from './setting-row.svelte';
+	import { weatherRowSummary } from './look-summaries';
 
 	interface Props {
 		general: GeneralSettings;
 		/** The weather location by name, once OpenWeatherMap has named it. */
 		placeName?: string | null;
+		/** OpenWeatherMap refuses the weather key. */
+		keyRefused?: boolean;
+		/** Some account shows videos (otherwise Video sound has nothing to play). */
+		videos?: boolean;
 		/** Opens Clock & Captions. */
 		onopencaptions: () => void;
 		/** Opens Weather & Calendars. */
 		onopenweather: () => void;
 	}
 
-	let { general, placeName, onopencaptions, onopenweather }: Props = $props();
+	let {
+		general,
+		placeName,
+		keyRefused = false,
+		videos = true,
+		onopencaptions,
+		onopenweather
+	}: Props = $props();
 
 	const get = <K extends keyof GeneralSettings>(key: K) => effective(general, generalDefaults, key);
 
-	// "Lisboa · 2 calendars", "Off": what Weather & Calendars holds, on its row.
-	let weatherSummary = $derived.by(() => {
-		const cals = (general.webcalendars ?? []).length;
-		const parts = [
-			general.weatherApiKey ? (placeName ?? 'Weather on') : 'Weather off',
-			cals ? `${cals} calendar${cals === 1 ? '' : 's'}` : ''
-		].filter(Boolean);
-		return parts.join(' · ');
-	});
+	let weatherSummary = $derived(
+		weatherRowSummary({
+			hasKey: !!general.weatherApiKey,
+			keyRefused,
+			placeName,
+			calendars: (general.webcalendars ?? []).length
+		})
+	);
 	// The row that opens it says what's on, like "Clock, date taken and place".
 	let captionSummary = $derived.by(() => {
 		const on = [
@@ -239,18 +250,24 @@
 				options={[
 					{ value: 'zoom', label: 'Zoom' },
 					{ value: 'pan', label: 'Pan' },
-					{ value: 'both', label: 'Zoom and pan' },
+					{ value: 'both', label: 'Zoom and Pan' },
 					{ value: 'still', label: 'Still' }
 				]}
 				onchange={setMovement}
 			/>
 		{/snippet}
 	</SettingRow>
-	<SettingRow title="Video sound">
+	<!-- Dimmed, with the reason, while no account shows videos: there's nothing to play. -->
+	<SettingRow
+		title="Video sound"
+		description={videos ? undefined : 'Turn on Videos for an account first.'}
+		disabled={!videos}
+	>
 		{#snippet control()}
 			<Toggle
 				aria-label="Video sound"
 				checked={get('playAudio')}
+				disabled={!videos}
 				onCheckedChange={(v) => (general.playAudio = v)}
 			/>
 		{/snippet}
