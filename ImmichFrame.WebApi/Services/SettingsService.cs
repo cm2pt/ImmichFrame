@@ -312,7 +312,7 @@ public class SettingsService : ISettingsProvider
     public const string AdminPasswordTooShortChangeMessage = "The admin password is too short. Use at least 8 characters.";
 
     /// <summary>The answer to a password with a space at either end, which could never sign in.</summary>
-    public const string AdminPasswordSpaceMessage = "A password can't start or end with a space.";
+    public const string AdminPasswordSpaceMessage = "A password can’t start or end with a space.";
 
     /// <summary>The answer to a password with characters a browser can't send in a request header.</summary>
     public const string AdminPasswordCharactersMessage =

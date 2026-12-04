@@ -224,9 +224,9 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         // password it's sent, so nothing could sign in afterwards: the instance was locked. And an
         // accented password can't be sent by a browser at all (fetch sends Latin-1 bytes, which the
         // server refuses).
-        [TestCase("       a", "A password can't start or end with a space.")]
-        [TestCase("eight888 ", "A password can't start or end with a space.")]
-        [TestCase("\teight888", "A password can't start or end with a space.")]
+        [TestCase("       a", "A password can’t start or end with a space.")]
+        [TestCase("eight888 ", "A password can’t start or end with a space.")]
+        [TestCase("\teight888", "A password can’t start or end with a space.")]
         [TestCase("pässwörter", "A password can only use unaccented letters, numbers, spaces and symbols.")]
         [TestCase("password🙂", "A password can only use unaccented letters, numbers, spaces and symbols.")]
         public async Task Setup_APasswordThatCouldNeverSignIn_Returns400(string password, string message)
@@ -278,7 +278,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.Multiple(() =>
             {
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-                Assert.That(detail, Is.EqualTo("A password can't start or end with a space."));
+                Assert.That(detail, Is.EqualTo("A password can’t start or end with a space."));
             });
         }
 
