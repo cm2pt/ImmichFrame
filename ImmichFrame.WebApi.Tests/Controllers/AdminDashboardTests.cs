@@ -383,6 +383,33 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             });
         }
 
+        // The preview pairs two portraits as the frame does, so it needs each photo's shape as shown.
+        [TestCase(null, 4000L, 3000L, 4000L, 3000L)]
+        [TestCase("1", 4000L, 3000L, 4000L, 3000L)]
+        [TestCase("6", 4000L, 3000L, 3000L, 4000L)]
+        [TestCase("8", 4000L, 3000L, 3000L, 4000L)]
+        public void ToPreview_GivesTheSizeAsShown(string? orientation, long w, long h, long shownW, long shownH)
+        {
+            var dto = AdminController.ToPreview(new AssetResponseDto
+            {
+                Id = Guid.NewGuid(),
+                ExifInfo = new ExifResponseDto { ExifImageWidth = w, ExifImageHeight = h, Orientation = orientation! }
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(dto.Width, Is.EqualTo(shownW));
+                Assert.That(dto.Height, Is.EqualTo(shownH));
+            });
+        }
+
+        [Test]
+        public void ToPreview_NoExif_HasNoSize()
+        {
+            var dto = AdminController.ToPreview(new AssetResponseDto { Id = Guid.NewGuid() });
+            Assert.That(dto.Width, Is.Null);
+        }
+
         [Test]
         public void ToPreview_NoDescription_IsNull()
         {

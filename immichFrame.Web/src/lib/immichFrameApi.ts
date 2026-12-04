@@ -199,6 +199,8 @@ export type AdminPreviewAssetDto = {
     description?: string | null;
     tags?: string[] | null;
     "type"?: string | null;
+    width?: number | null;
+    height?: number | null;
 };
 export type ExifResponseDto = {
     city?: string | null;
