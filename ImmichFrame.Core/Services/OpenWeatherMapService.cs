@@ -1,3 +1,4 @@
+using System.Globalization;
 using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
 
@@ -14,15 +15,33 @@ public class OpenWeatherMapService : IWeatherService
     {
         return await _weatherCache.GetOrAddAsync("weather", async () =>
         {
-            var weatherLatLong = _settings.WeatherLatLong;
+            if (ParseLatLong(_settings.WeatherLatLong) is not var (latitude, longitude))
+            {
+                return null;
+            }
 
-            var weatherLat = !string.IsNullOrWhiteSpace(weatherLatLong) ? float.Parse(weatherLatLong!.Split(',')[0]) : 0f;
-            var weatherLong = !string.IsNullOrWhiteSpace(weatherLatLong) ? float.Parse(weatherLatLong!.Split(',')[1]) : 0f;
-
-            var weather = await GetWeather(weatherLat, weatherLong);
-
-            return weather;
+            return await GetWeather(latitude, longitude);
         });
+    }
+
+    /// <summary>
+    /// "40.7128,-74.0060" as two numbers. The setting always uses a point, whatever the server's
+    /// language, so it's read with the invariant culture. No setting means 0,0 (as before); a
+    /// value that isn't two numbers means no weather.
+    /// </summary>
+    public static (double Latitude, double Longitude)? ParseLatLong(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return (0, 0);
+        }
+
+        var parts = value.Split(',');
+        return parts.Length == 2
+               && double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude)
+               && double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude)
+            ? (latitude, longitude)
+            : null;
     }
 
     public async Task<IWeather?> GetWeather(double latitude, double longitude)
