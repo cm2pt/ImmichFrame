@@ -3,6 +3,7 @@ import {
 	describeHistoryChange,
 	describeHistoryEntry,
 	restoreMessage,
+	restoreOutcome,
 	restoreTitle
 } from './history-words';
 
@@ -84,131 +85,45 @@ describe('describeHistoryEntry', () => {
 
 describe('restoreMessage', () => {
 	const change = (line: string) => describeHistoryChange(line, names)!;
-	const entry = (...lines: string[]) => describeHistoryEntry(lines, names);
+	// History's rows, newest first, each a save's lines.
+	const rows = (...saves: string[][]) =>
+		saves.flatMap((lines) => describeHistoryEntry(lines, names));
 
-	// REGRESSION: the restore alert quoted every change ("“Turned off clock” and “Time on each
-	// photo: 45 s → 30 s” are undone") and ran to five lines; then it said "server addresses and
-	// API keys" for any one address or key, and "made since then".
-	it('counts three or more and names only what is in the undo', () => {
-		const undone = [
-			change('ShowClock: true → false'),
-			change('Interval: 45 → 30'),
-			change('Account 1 "Family": ImmichServerUrl: http://a → http://b')
-		];
-		expect(restoreMessage(undone)).toBe('Undoes 3 changes, including Family’s server address.');
-		expect(restoreMessage([...undone, change('Account 1 "Family": ApiKey changed')])).toBe(
-			'Undoes 4 changes, including Family’s server address and API key.'
-		);
-		expect(restoreMessage([...undone, change('AuthenticationSecret changed')])).toBe(
-			'Undoes 4 changes, including the frame secret and Family’s server address.'
-		);
-		expect(restoreMessage(undone.slice(0, 2).concat(change('ShowTagsDesc: false → true')))).toBe(
-			'Undoes 3 changes.'
-		);
-	});
-
-	it('says "server addresses" and "API keys" only for two or more', () => {
-		const many = [
-			change('Account 1 "Family": ImmichServerUrl: http://a → http://b'),
-			change('Account 2 "Grandma": ImmichServerUrl: http://c → http://d'),
-			change('Account 3 "Ann": ApiKey changed')
-		];
-		expect(restoreMessage(many)).toBe(
-			'Undoes 3 changes, including server addresses and an API key.'
-		);
-		expect(restoreMessage(many.slice(0, 2).concat(change('ShowClock: true → false')))).toBe(
-			'Undoes 3 changes, including Family’s server address and Grandma’s server address.'
-		);
-	});
-
-	// REGRESSION: an account added or removed since then wasn't mentioned at all.
-	it('names the accounts that go or come back, and says when none is left', () => {
-		expect(restoreMessage([change('Account 2 "Grandma" added')])).toBe('Grandma is removed.');
-		expect(restoreMessage([change('Account 2 "Grandma" removed')])).toBe('Grandma comes back.');
-		expect(
-			restoreMessage(
-				[
-					change('ShowClock: true → false'),
-					change('Account 2 "Grandma" added'),
-					change('Account 1 "Family" added')
-				],
-				{ accountsNow: 2 }
-			)
-		).toBe('Undoes 3 changes. Grandma and Family are removed, leaving no accounts.');
-		// Added and then removed again since then: nothing to say about it.
-		expect(
-			restoreMessage([
-				change('Account 2 "Grandma" removed'),
-				change('Account 2 "Grandma" added'),
-				change('ShowClock: true → false')
-			])
-		).toBe('Undoes 3 changes.');
-		// An account that goes takes its own address with it: not named twice.
-		expect(
-			restoreMessage([
-				change('Account 2 "Grandma": ImmichServerUrl: http://a → http://b'),
-				change('Account 2 "Grandma" added'),
-				change('ShowClock: true → false')
-			])
-		).toBe('Undoes 3 changes. Grandma is removed.');
-	});
-
-	// The worst case measured in the real alert (3 lines on a Mac at 226 px and an iPhone 14): six
-	// changes with the frame secret, one address and two accounts that go. An account that goes
-	// takes its own address and key with it, so a restore that leaves none names only the secret.
-	it('keeps the worst cases short', () => {
-		const six = [
-			change('AuthenticationSecret changed'),
-			change('Account 1 "Family": ImmichServerUrl: http://a → http://b'),
-			change('UnitSystem: metric → imperial'),
-			change('Interval: 45 → 30'),
-			change('ShowClock: true → false'),
-			change('Account 3 "Ann" added'),
-			change('Account 4 "Ben" added')
-		];
-		expect(restoreMessage(six, { accountsNow: 4 })).toBe(
-			'Undoes 7 changes, including the frame secret and Family’s server address. Ann and Ben are removed.'
-		);
-		expect(
-			restoreMessage(
-				[
-					...six.slice(0, 5),
-					change('Account 2 "Grandma" added'),
-					change('Account 1 "Family" added')
-				],
-				{ accountsNow: 2 }
-			)
-		).toBe(
-			'Undoes 7 changes, including the frame secret. Grandma and Family are removed, leaving no accounts.'
-		);
-	});
-
-	it('gives back the one value it restores, in the control’s words, without a subject', () => {
+	// REGRESSION: messages began with a verb ("Sets…", "Turns…", "Undoes…"); whole sentences
+	// with a subject now, agreeing with plural settings.
+	it('says one change as a whole sentence that agrees with its setting', () => {
 		expect(restoreMessage([change('Interval: 45 → 30')])).toBe(
-			'Sets time on each photo back to 45 seconds.'
+			'Time on each photo goes back to 45 seconds.'
 		);
 		expect(restoreMessage([change('Account 1 "Family": ShowVideos: true → false')])).toBe(
-			'Turns Family’s videos back on.'
+			'Family’s videos turn back on.'
 		);
-		expect(restoreMessage([change('UnitSystem: metric → imperial')])).toBe(
-			'Sets units back to °C.'
-		);
+		expect(restoreMessage([change('ShowTagsDesc: false → true')])).toBe('Tags turn back off.');
+		expect(restoreMessage([change('ShowClock: true → false')])).toBe('Clock turns back on.');
+		expect(restoreMessage([change('UnitSystem: metric → imperial')])).toBe('Units go back to °C.');
 		expect(restoreMessage([change('RenewImagesDuration: 7 → 30')])).toBe(
-			'Sets image downloads back to 1 Week.'
+			'Image downloads go back to 1 Week.'
 		);
 		expect(restoreMessage([change('RefreshAlbumPeopleInterval: 6 → 12')])).toBe(
-			'Sets album and people refresh back to Every 6 Hours.'
+			'Album and people refresh goes back to Every 6 Hours.'
 		);
 		expect(restoreMessage([change('Account 1 "Family": ImagesFromDays: 365 → 30')])).toBe(
-			'Sets Family’s photo dates back to Past Year.'
+			'Family’s photo dates go back to Past Year.'
 		);
 		// "not set" isn't a value to give back; an address is never read out.
 		expect(restoreMessage([change('Webhook: (empty) → https://hooks.example.com/x')])).toBe(
-			'Changes webhook back.'
+			'Webhook goes back to how it was.'
 		);
 		expect(
 			restoreMessage([change('Account 1 "Family": ImmichServerUrl: http://a → http://b')])
-		).toBe('Changes Family’s server address back.');
+		).toBe('Family’s server address goes back to how it was.');
+		for (const m of [
+			restoreMessage([change('ShowClock: true → false')]),
+			restoreMessage(
+				rows(['ShowClock: true → false'], ['Interval: 45 → 30'], ['Layout: single → splitview'])
+			)
+		])
+			expect(m).not.toMatch(/^(Sets|Undoes|Turns|Changes)/);
 	});
 
 	it('names both of two changes', () => {
@@ -220,45 +135,182 @@ describe('restoreMessage', () => {
 		).toBe('Place format and date taken format go back to how they were.');
 		expect(
 			restoreMessage([change('ShowClock: true → false'), change('Account 2 "Grandma" added')])
-		).toBe('Turns clock back on, and Grandma is removed.');
+		).toBe('Clock turns back on, and Grandma is removed.');
+	});
+
+	// REGRESSION: a count ("Undoes 7 changes, including …") came before what mattered, and the
+	// alert ran to four lines. Outcomes, in one sentence.
+	it('says what matters as outcomes, without a count', () => {
+		const row16 = rows(
+			['Interval: 45 → 30'],
+			['ImageLocationFormat: City,State,Country → City,Country'],
+			['Account 2 "Grandma" removed'],
+			['Account 3 "Ann" added'],
+			['Account 2 "Grandma": ApiKey changed'],
+			['Account 1 "Family": ImmichServerUrl: http://a → http://b'],
+			['AuthenticationSecret changed']
+		);
+		expect(restoreMessage(row16, { accountsNow: 2 })).toBe(
+			'Ann is removed, and Grandma, the frame secret and Family’s server address come back.'
+		);
+		expect(restoreMessage(row16, { accountsNow: 2, unsaved: true })).toBe(
+			'Ann is removed, and Grandma, the frame secret and Family’s server address come back.\nUnsaved changes will be lost.'
+		);
+		expect(
+			restoreMessage(
+				rows(
+					['ShowClock: true → false'],
+					['Interval: 45 → 30'],
+					['Account 1 "Family": ApiKey changed']
+				)
+			)
+		).toBe('Family’s API key comes back.');
+	});
+
+	it('only counts when nothing that matters is involved', () => {
+		expect(
+			restoreMessage(
+				rows(['ShowClock: true → false'], ['Interval: 45 → 30'], ['ShowTagsDesc: false → true'])
+			)
+		).toBe('3 changes will be undone.');
+	});
+
+	it('says "server addresses" and "API keys" only for two or more', () => {
+		const many = [
+			change('Account 1 "Family": ImmichServerUrl: http://a → http://b'),
+			change('Account 2 "Grandma": ImmichServerUrl: http://c → http://d'),
+			change('Account 3 "Ann": ApiKey changed')
+		];
+		expect(restoreMessage(many)).toBe('Server addresses and an API key come back.');
+		expect(restoreMessage(many.slice(0, 2).concat(change('ShowClock: true → false')))).toBe(
+			'Family’s server address and Grandma’s server address come back.'
+		);
+	});
+
+	// REGRESSION: changes that cancel out were still counted ("The 2 changes…" for an account
+	// added and removed again).
+	it('drops pairs that cancel out, and says when nothing is left', () => {
+		expect(
+			restoreMessage(rows(['Account 2 "Grandma" removed'], ['Account 2 "Grandma" added']))
+		).toBe('Nothing changed since then.');
+		expect(restoreMessage(rows(['WeatherApiKey removed'], ['WeatherApiKey set']))).toBe(
+			'Nothing changed since then.'
+		);
+		expect(restoreMessage(rows(['ShowClock: false → true'], ['ShowClock: true → false']))).toBe(
+			'Nothing changed since then.'
+		);
+		expect(restoreMessage(rows(['Interval: 30 → 60'], ['Interval: 45 → 30']))).toBe(
+			'Time on each photo goes back to 45 seconds.'
+		);
+		expect(
+			restoreMessage(
+				rows(['WeatherApiKey removed'], ['WeatherApiKey set'], ['ShowClock: true → false'])
+			)
+		).toBe('Clock turns back on.');
+	});
+
+	// REGRESSION: an account renamed after it was added was taken for another account, so the
+	// alert said "Granny comes back" when no Granny returns.
+	it('follows an account through a rename', () => {
+		expect(
+			restoreMessage(
+				rows(['Account 2 "Granny": Name: Grandma → Granny'], ['Account 2 "Grandma" added'])
+			)
+		).toBe('Granny is removed.');
+		expect(
+			restoreMessage(
+				rows(
+					['Account 2 "Granny" removed'],
+					['Account 2 "Granny": Name: Grandma → Granny'],
+					['Account 2 "Grandma" added']
+				)
+			)
+		).toBe('Nothing changed since then.');
+		expect(
+			restoreMessage(
+				rows(['Account 2 "Granny" removed'], ['Account 2 "Granny": Name: Grandma → Granny'])
+			)
+		).toBe('Grandma comes back.');
+		expect(
+			restoreMessage(
+				rows(['Account 2 "Granny": Name: Grandma → Granny'], ['ShowClock: true → false'])
+			)
+		).toBe('Granny is renamed back to Grandma, and clock turns back on.');
+		// Removed and added again under one name: can't tell they're the same account.
+		expect(
+			restoreMessage(rows(['Account 2 "Grandma" added'], ['Account 2 "Grandma" removed']))
+		).toBe('Changes to accounts are undone.');
+	});
+
+	// REGRESSION: a restore that leaves no accounts was an ordinary Restore.
+	it('says when no account is left, and makes Restore destructive then', () => {
+		const all = rows(
+			['Account 1 "Family" added', 'Account 2 "Grandma" added'],
+			['ShowClock: true → false'],
+			['Interval: 45 → 30']
+		);
+		expect(restoreOutcome(all, { accountsNow: 2 })).toEqual({
+			message: 'Family and Grandma are removed, leaving no accounts.',
+			destructive: true
+		});
+		expect(restoreOutcome(all, { accountsNow: 3 }).destructive).toBe(false);
+		// An account that goes takes its own address with it: not named twice.
+		expect(
+			restoreMessage(
+				rows(
+					['Account 2 "Grandma": ImmichServerUrl: http://a → http://b'],
+					['Account 2 "Grandma" added'],
+					['ShowClock: true → false']
+				)
+			)
+		).toBe('Clock turns back on, and Grandma is removed.');
 	});
 
 	// REGRESSION: the frame secret going back didn't say screens set up since then stop working.
 	// (Only alone: next to another change the note would push the alert past three lines.)
 	it('says what a restored frame secret does', () => {
 		expect(restoreMessage([change('AuthenticationSecret changed')])).toBe(
-			'Sets the frame secret back. Screens added since then will need it.'
+			'The frame secret goes back to how it was. Screens added since then will need it.'
 		);
 		expect(
-			restoreMessage([
-				change('AuthenticationSecret changed'),
-				change('Account 1 "Family": ImmichServerUrl: http://a → http://b')
-			])
-		).toBe('The frame secret and Family’s server address go back to how they were.');
+			restoreMessage([change('AuthenticationSecret changed'), change('ShowClock: true → false')])
+		).toBe('The frame secret goes back to how it was, and clock turns back on.');
 	});
 
 	// REGRESSION: "Went back to an earlier version" counted as a change of its own.
 	it('counts a restore by what it changed, and says when nothing did', () => {
-		expect(restoreMessage(entry('Restored version 3', 'Interval: 30 → 45'))).toBe(
-			'Sets time on each photo back to 30 seconds.'
+		expect(restoreMessage(rows(['Restored version 3', 'Interval: 30 → 45']))).toBe(
+			'Time on each photo goes back to 30 seconds.'
 		);
-		expect(restoreMessage(entry('Restored version 3'))).toBe('Nothing changed since then.');
+		expect(restoreMessage(rows(['Restored version 3']))).toBe('Nothing changed since then.');
 	});
 
-	it('warns about unsaved changes', () => {
+	// REGRESSION: the unsaved-changes note ran on from the message and pushed it to four lines;
+	// it's a line of its own.
+	it('warns about unsaved changes on a line of its own', () => {
 		expect(restoreMessage([change('ShowClock: true → false')], true)).toBe(
-			'Turns clock back on. Unsaved changes will be lost.'
+			'Clock turns back on.\nUnsaved changes will be lost.'
 		);
 		expect(restoreMessage([change('ShowClock: true → false')], { unsaved: true })).toBe(
-			'Turns clock back on. Unsaved changes will be lost.'
+			'Clock turns back on.\nUnsaved changes will be lost.'
 		);
 	});
 });
 
 describe('restoreTitle', () => {
 	it('is a sentence, with the day only when it is not today', () => {
-		expect(restoreTitle('Today, 6:32 PM')).toBe('Restore settings from 6:32 PM?');
-		expect(restoreTitle('Yesterday, 6:32 PM')).toBe('Restore settings from yesterday at 6:32 PM?');
+		expect(restoreTitle('Today, 6:32 PM')).toBe('Restore settings from 6:32\u00a0PM?');
+		expect(restoreTitle('Yesterday, 6:32 PM')).toBe(
+			'Restore settings from yesterday at 6:32\u00a0PM?'
+		);
 		expect(restoreTitle('12 Nov, 10:00')).toBe('Restore settings from 12 Nov at 10:00?');
+	});
+
+	// REGRESSION: on an iPhone the title broke between the time and "PM".
+	it('keeps the time and AM or PM together', () => {
+		expect(restoreTitle('Today, 6:32 PM')).toBe('Restore settings from 6:32\u00a0PM?');
+		expect(restoreTitle('Yesterday, 9:05 am')).toBe(
+			'Restore settings from yesterday at 9:05\u00a0am?'
+		);
 	});
 });

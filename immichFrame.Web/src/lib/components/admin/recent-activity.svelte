@@ -9,7 +9,7 @@
 	import {
 		describeHistoryChange,
 		describeHistoryEntry,
-		restoreMessage,
+		restoreOutcome,
 		restoreTitle,
 		type HistoryChange
 	} from './history-words';
@@ -295,12 +295,21 @@
 	{@const index = rows.findIndex((r) => r.version === confirming)}
 	{@const row = rows[index]}
 	{#if row}
+		{@const outcome = restoreOutcome(undoneBy(index), {
+			unsaved: dirty,
+			accountsNow: accounts.length
+		})}
+		<!-- Restore is red when it would leave no accounts. -->
 		<AlertDialog
 			title={restoreTitle(savedAt(new Date(row.savedAtUtc).getTime()))}
-			message={restoreMessage(undoneBy(index), { unsaved: dirty, accountsNow: accounts.length })}
+			message={outcome.message}
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirming = null) },
-				{ label: 'Restore', onclick: () => restore(row) }
+				{
+					label: 'Restore',
+					...(outcome.destructive ? { role: 'destructive' as const } : {}),
+					onclick: () => restore(row)
+				}
 			]}
 		/>
 	{/if}

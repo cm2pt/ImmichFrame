@@ -99,7 +99,12 @@
 				{title}
 			</h2>
 			{#if message}
-				<p id="{uid}-message" class="mt-1 text-[0.8125rem] leading-snug md:text-[0.75rem]">
+				<!-- A line break in the message starts a new line (a note of its own, like "Unsaved
+				     changes will be lost."). -->
+				<p
+					id="{uid}-message"
+					class="mt-1 text-[0.8125rem] leading-snug whitespace-pre-line md:text-[0.75rem]"
+				>
 					{message}
 				</p>
 			{/if}

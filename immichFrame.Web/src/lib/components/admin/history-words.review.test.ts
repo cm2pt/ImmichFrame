@@ -1,40 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { describeHistoryChange, describeHistoryEntry, restoreMessage } from './history-words';
 
-// Reviewer's tests for P4 (history wording). Each fails on r1-p4-pages at e861b59.
+// Reviewer's tests for P4 (history wording). Each failed on r1-p4-pages at e861b59; the
+// sentences were updated in round 2 (whole sentences with a subject), the assertions kept.
 const names = ['Family', 'Grandma'];
 const c = (line: string) => describeHistoryChange(line, names)!;
 
 describe('restoreMessage: grammar', () => {
 	// "Family’s videos turns back on", "Units goes back to Metric": a plural setting can't take
-	// "turns"/"goes". A subject-free sentence ("Turns … back on.") reads right for every setting.
+	// "turns"/"goes". Each setting says whether it's a plural, and the verb agrees.
 	it('agrees with plural settings', () => {
-		for (const line of [
+		const said = [
 			'Account 1 "Family": ShowVideos: true → false',
 			'ShowTagsDesc: false → true',
 			'UnitSystem: metric → imperial',
 			'Account 1 "Family": ImagesFromDays: (empty) → 365'
-		]) {
-			expect(restoreMessage([c(line)])).not.toMatch(/(s|People) (turns|goes) back/);
-		}
+		].map((line) => restoreMessage([c(line)]));
+		for (const m of said) expect(m).not.toMatch(/(s|People) (turns|goes) back/);
+		expect(said).toEqual([
+			'Family’s videos turn back on.',
+			'Tags turn back off.',
+			'Units go back to °C.',
+			'Family’s photo dates go back to Any Time.'
+		]);
 	});
 });
 
 describe('restoreMessage: what matters', () => {
 	// Restoring to before an account was added (or after it was removed) takes that account's
-	// server and key with it: the alert must say so, as it does for a changed address or key.
+	// server and key with it: the alert must say so, by name.
 	it('warns when an account comes or goes', () => {
 		const undone = [c('ShowClock: true → false'), c('Account 2 "Grandma" added')];
-		expect(restoreMessage(undone)).toMatch(/Grandma|server addresses and API keys/);
+		expect(restoreMessage(undone)).toBe('Clock turns back on, and Grandma is removed.');
 		const back = [c('ShowClock: true → false'), c('Account 2 "Grandma" removed')];
-		expect(restoreMessage(back)).toMatch(/Grandma|server addresses and API keys/);
+		expect(restoreMessage(back)).toBe('Clock turns back on, and Grandma comes back.');
 	});
 
 	// A restore's own "Went back to an earlier version" line isn't a change of its own: one
 	// setting changed by a restore is one change.
 	it('counts a restore by what it changed', () => {
 		const restore = describeHistoryEntry(['Restored version 3', 'Interval: 30 → 45'], names);
-		expect(restoreMessage(restore)).not.toMatch(/The 2 changes/);
+		expect(restoreMessage(restore)).toBe('Time on each photo goes back to 30 seconds.');
 	});
 
 	// The frame secret going back stops screens set up since then: a lone secret change says so.
