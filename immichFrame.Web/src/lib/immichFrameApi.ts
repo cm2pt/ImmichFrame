@@ -495,6 +495,9 @@ export function testAccount(serverAccountSettings?: ServerAccountSettings, opts?
         status: 200;
         data: AccountTestResultDto;
     } | {
+        status: 400;
+        data: ProblemDetails;
+    } | {
         status: 401;
         data: string;
     }>("/api/Admin/Settings/TestAccount", oazapfts.json({
@@ -519,6 +522,9 @@ export function getAccountLibrary(serverAccountSettings?: ServerAccountSettings,
         status: 200;
         data: AccountLibraryDto;
     } | {
+        status: 400;
+        data: ProblemDetails;
+    } | {
         status: 401;
         data: string;
     }>("/api/Admin/Library", oazapfts.json({
@@ -531,6 +537,9 @@ export function countMatchingAssets(serverAccountSettings?: ServerAccountSetting
     return oazapfts.fetchJson<{
         status: 200;
         data: MatchingCountDto;
+    } | {
+        status: 400;
+        data: ProblemDetails;
     } | {
         status: 401;
         data: string;
@@ -545,6 +554,9 @@ export function getWeatherPlace(weatherPlaceRequestDto?: WeatherPlaceRequestDto,
         status: 200;
         data: WeatherPlaceDto;
     } | {
+        status: 400;
+        data: ProblemDetails;
+    } | {
         status: 401;
         data: string;
     }>("/api/Admin/Weather/Place", oazapfts.json({
@@ -557,6 +569,9 @@ export function searchWeatherPlaces(weatherSearchRequestDto?: WeatherSearchReque
     return oazapfts.fetchJson<{
         status: 200;
         data: WeatherSearchDto;
+    } | {
+        status: 400;
+        data: ProblemDetails;
     } | {
         status: 401;
         data: string;
