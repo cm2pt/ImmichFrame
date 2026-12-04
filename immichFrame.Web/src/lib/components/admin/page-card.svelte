@@ -25,12 +25,12 @@
 			{#if title}
 				<!-- iOS: small capitals in secondary gray. macOS: sentence case, semibold, label color. -->
 				<h2
-					class="text-label-2 text-[0.8125rem] tracking-[0.02em] uppercase sm:font-semibold sm:tracking-normal sm:!text-current sm:normal-case"
+					class="if-group-header text-label-2 text-[0.8125rem] tracking-[0.02em] uppercase sm:font-semibold sm:tracking-normal sm:!text-current sm:normal-case"
 				>
 					{title}
 				</h2>
 			{/if}
-			{#if actions}<div class="flex items-baseline gap-3 text-[0.8125rem]">
+			{#if actions}<div class="if-group-header flex items-baseline gap-3 text-[0.8125rem]">
 					{@render actions()}
 				</div>{/if}
 		</div>
@@ -39,7 +39,7 @@
 		{@render children?.()}
 	</div>
 	{#if note}
-		<p class="text-label-2 mt-1.5 px-4 text-[0.8125rem] leading-snug">{note}</p>
+		<p class="if-group-footer text-label-2 mt-1.5 px-4 text-[0.8125rem] leading-snug">{note}</p>
 	{/if}
 	{@render after?.()}
 </section>

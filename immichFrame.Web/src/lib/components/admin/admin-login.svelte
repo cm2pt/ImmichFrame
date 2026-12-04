@@ -3,18 +3,27 @@
 
 	interface Props {
 		error?: string;
-		onlogin: (password: string) => void;
+		/** Signs in; the button shows progress and ignores Return until the promise settles. */
+		onlogin: (password: string) => void | Promise<unknown>;
 	}
 
 	let { error = '', onlogin }: Props = $props();
 	let password = $state('');
 	let empty = $state(false);
+	let signingIn = $state(false);
 
-	function submit(e: SubmitEvent) {
+	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		// One attempt at a time: Return again while it's being checked doesn't send it twice.
+		if (signingIn) return;
 		empty = !password;
 		if (empty) return;
-		onlogin(password);
+		signingIn = true;
+		try {
+			await onlogin(password);
+		} finally {
+			signingIn = false;
+		}
 	}
 
 	let field: HTMLInputElement | undefined = $state();
@@ -23,12 +32,12 @@
 	}
 	// A wrong password comes back selected, ready to retype, as on a Mac.
 	$effect(() => {
-		if (error) field?.select();
+		if (error && !signingIn) field?.select();
 	});
 </script>
 
 <!-- Like signing in to iCloud.com: the app's icon, a title, one field with its own arrow. -->
-<div
+<main
 	class="mx-auto flex min-h-[80dvh] max-w-sm flex-col items-center justify-center px-4 text-center"
 >
 	<img src="/logo.svg" alt="" class="h-16 w-16" />
@@ -51,16 +60,41 @@
 				aria-invalid={!!error || undefined}
 				aria-describedby="admin-login-message"
 				bind:value={password}
+				readonly={signingIn}
 				class="h-10 min-w-0 flex-1 bg-transparent text-[1.0625rem] outline-none placeholder:text-[#8e8e93]"
 			/>
 			<button
 				type="submit"
 				aria-label="Sign in"
+				disabled={signingIn}
+				aria-busy={signingIn || undefined}
 				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition {password
 					? 'bg-accent'
 					: 'bg-fill text-label-2'}"
 			>
-				<Glyph name="arrowRight" size={18} stroke={2.2} />
+				{#if signingIn}
+					<!-- Checking the password: a spinner in place of the arrow, as iCloud.com does. -->
+					<svg class="animate-spin" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+						<circle
+							cx="12"
+							cy="12"
+							r="9"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="3"
+							opacity="0.3"
+						/>
+						<path
+							d="M21 12a9 9 0 0 0-9-9"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="3"
+							stroke-linecap="round"
+						/>
+					</svg>
+				{:else}
+					<Glyph name="arrowRight" size={18} stroke={2.2} />
+				{/if}
 			</button>
 		</div>
 		<p
@@ -77,4 +111,4 @@
 	<p class="text-label-2 mt-6 text-[0.8125rem]">
 		Forgot it? Whoever runs ImmichFrame can reset it.
 	</p>
-</div>
+</main>

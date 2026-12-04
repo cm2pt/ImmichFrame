@@ -126,6 +126,7 @@
 		{target}
 		rel={target === '_blank' ? 'noreferrer' : undefined}
 		class={classes}
+		data-size={size}
 		{...rest}
 	>
 		{@render content()}
@@ -135,6 +136,7 @@
 	<button
 		{type}
 		class={classes}
+		data-size={size}
 		disabled={disabled || loading}
 		aria-busy={loading || undefined}
 		{...rest}

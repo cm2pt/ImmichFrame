@@ -9,6 +9,7 @@
 	import AdminEditorShell from './admin-editor-shell.svelte';
 	import AdminLogin from './admin-login.svelte';
 	import AdminSetup from './admin-setup.svelte';
+	import { signInError } from './sign-in';
 	import { invalidFormats } from './format-presets';
 	import { settingLabel } from './admin-history';
 	import AlertDialog from './alert-dialog.svelte';
@@ -118,6 +119,11 @@
 				adminApi.setSavedAccounts(res.data.Accounts ?? []);
 				pageState = 'editor';
 				loginError = '';
+			} else if ((res.status as number) === 429) {
+				// Too many wrong passwords: the server holds off for a while.
+				adminPasswordStore.set(null);
+				loginError = signInError(429) ?? '';
+				pageState = 'login';
 			} else {
 				adminPasswordStore.set(null);
 				loginError = 'Incorrect password.';
@@ -128,9 +134,10 @@
 		}
 	}
 
+	/** Settles once the password has been checked, so the sign-in button can show progress. */
 	function login(password: string) {
 		adminPasswordStore.set(password);
-		loadSettings();
+		return loadSettings();
 	}
 
 	function logout() {

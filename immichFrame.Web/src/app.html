@@ -13,6 +13,30 @@
 	<!-- Android/Desktop PWA -->
 	<link rel="manifest" href="/manifest.webmanifest" />
 	<meta name="theme-color" content="#000000" />
+	<!-- The admin page paints its own light or dark canvas before any script loads, so it never
+	     flashes the frame's black; the frame itself stays black. Same choice as the theme manager
+	     makes later (its saved preference, else the system's). -->
+	<style>
+		html { background-color: #000; }
+		html.if-admin-root { background-color: #f5f5f7; color-scheme: light; }
+		html.if-admin-root.dark { background-color: #000; color-scheme: dark; }
+		@media (min-width: 768px) { html.if-admin-root.dark { background-color: #1e1e1e; } }
+	</style>
+	<script>
+		(function () {
+			if (!/\/admin\/?$/.test(location.pathname)) return;
+			var root = document.documentElement;
+			var saved = '';
+			try {
+				saved = localStorage.getItem('immich-ui-theme') || '';
+				saved = JSON.parse(saved);
+			} catch (e) {}
+			var dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+			root.classList.add('if-admin-root', dark ? 'dark' : 'light');
+			var meta = document.querySelector('meta[name="theme-color"]');
+			if (meta) meta.content = dark ? '#000000' : '#f5f5f7';
+		})();
+	</script>
 	%sveltekit.head%
 </head>
 

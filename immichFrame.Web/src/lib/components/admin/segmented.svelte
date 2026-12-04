@@ -83,7 +83,7 @@
 	aria-label={label}
 	class="{asMenu
 		? 'hidden'
-		: 'hidden sm:inline-flex'} bg-fill relative max-w-full rounded-[9px] p-[2px]"
+		: 'hidden sm:inline-flex'} if-seg bg-fill relative max-w-full rounded-[9px] p-[2px]"
 >
 	{#if thumb.width}
 		<span

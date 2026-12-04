@@ -267,9 +267,23 @@ img.icon-weather {
 		background: #30d158;
 	}
 }
+/* A fill with white text on it (Done, the selected result) takes a deeper blue than the
+   control accent, the one Apple's own site puts behind white text: #007aff gives white only
+   4:1, under the 4.5:1 small text needs (WCAG 1.4.3). */
+.if-admin {
+	--if-accent-strong: #0071e3;
+}
 .if-admin .bg-accent {
-	background: var(--if-accent-fill);
+	background: var(--if-accent-strong);
 	color: #fff;
+}
+/* The selected sidebar row: macOS's own selected-row blue (selectedContentBackgroundColor),
+   5.4:1 with white in light, 6.4:1 in dark. */
+.if-admin aside .bg-accent {
+	background: #0063e1;
+}
+.dark .if-admin aside .bg-accent {
+	background: #0058d0;
 }
 .if-admin .rounded-group {
 	border-radius: var(--if-r-group);
@@ -448,6 +462,47 @@ body.if-sheet-open .if-savebar {
 		border-radius: 5px;
 		box-shadow: 0 0 0 3px var(--if-accent-fill);
 	}
+	/* An editable value says so, as in System Settings: a text cursor and a soft rounded fill
+	   under the pointer and while editing, so it can't be mistaken for a read-only value. */
+	.if-admin .if-field {
+		cursor: text;
+		border-radius: 5px;
+		transition: background-color 0.15s;
+	}
+	.if-admin .if-field:hover,
+	.if-admin .if-field:focus {
+		background-color: rgb(0 0 0 / 0.05);
+	}
+	.dark .if-admin .if-field:hover,
+	.dark .if-admin .if-field:focus {
+		background-color: rgb(255 255 255 / 0.08);
+	}
+}
+/* A row that is itself the button (Albums, Clock & Captions, Add Calendar…) gets its ring inside
+   its own bounds, rounded, reaching just short of the group's edges, so it never covers the
+   neighbouring rows or spills out of the group (as System Settings draws it). */
+.if-admin .bg-group :is(button, a).w-full:not([class*='rounded']) {
+	position: relative;
+}
+.if-admin .bg-group :is(button, a).w-full:not([class*='rounded']):focus-visible {
+	outline: none;
+}
+.if-admin .bg-group :is(button, a).w-full:not([class*='rounded']):focus-visible::after {
+	content: '';
+	position: absolute;
+	inset: 3px -11px;
+	border-radius: 7px;
+	box-shadow: 0 0 0 3px var(--if-accent-fill);
+	pointer-events: none;
+}
+/* Sidebar rows sit 2 px apart: their ring goes inside them, and in white on the blue of the
+   selected row. */
+.if-admin aside :is(a, button).rounded-\[6px\]:focus-visible {
+	outline: 2px solid var(--if-accent-fill);
+	outline-offset: -2px;
+}
+.if-admin aside .bg-accent.rounded-\[6px\]:focus-visible {
+	outline-color: rgb(255 255 255 / 0.9);
 }
 /* Containers that receive focus from code (sheets, menus) to move it along never show a ring. */
 .if-admin [tabindex='-1']:focus-visible {
@@ -492,9 +547,32 @@ html.dark.if-admin-root {
 	.if-admin .if-mac-only .text-\[0\.9375rem\] {
 		font-size: 15px;
 	}
+	/* A group's header is no larger than the rows' labels (13 px semibold) and its footer is
+	   small print (11 px, secondary), as System Settings sets them. */
+	.if-admin .if-group-header {
+		font-size: 13px;
+	}
+	.if-admin .if-group-footer {
+		font-size: 11px;
+		line-height: 1.4;
+	}
+	/* Every single-line row is the same 40 px, whatever its control: pop-up buttons, segmented
+	   controls and small buttons are sized to sit inside it, not to stretch it. */
 	.if-admin .bg-group .min-h-11,
 	.if-admin .bg-group .min-h-14 {
-		min-height: 2.25rem;
+		min-height: 40px;
+	}
+	.if-admin .bg-group .if-popup {
+		height: 24px;
+	}
+	.if-admin .if-seg > button {
+		padding-top: 2px;
+		padding-bottom: 2px;
+		font-size: 13px;
+		line-height: 18px;
+	}
+	.if-admin .bg-group [data-size='small'] {
+		height: 24px;
 	}
 	.if-admin .bg-group .py-2\.5 {
 		padding-top: 0.375rem;

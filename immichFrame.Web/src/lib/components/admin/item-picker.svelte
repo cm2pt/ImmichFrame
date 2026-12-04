@@ -201,68 +201,82 @@
 	{:else if items}
 		<div class="bg-fill rounded-control flex items-center gap-1.5 px-2.5 py-1.5">
 			<Glyph name="search" size={15} class="text-label-2" />
+			<!-- The search field keeps focus; ↑ ↓ move the highlight through the results, which it
+			     names to VoiceOver as the active option, as a native combo box does. -->
 			<input
 				use:focusOnMount
 				bind:value={query}
+				role="combobox"
+				aria-expanded="true"
+				aria-autocomplete="list"
 				placeholder="Search"
 				aria-label="Search {noun.toLowerCase()}s"
-				aria-controls="picker-results"
-				aria-activedescendant={matches[active] ? `picker-option-${active}` : undefined}
+				aria-controls="{uid}-results"
+				aria-activedescendant={matches[active] && pickable(matches[active])
+					? `${uid}-option-${active}`
+					: undefined}
 				onkeydown={onSearchKey}
 				class="w-full bg-transparent text-[1rem] outline-none placeholder:text-[#6e6e73] md:text-[0.875rem] dark:placeholder:text-[#a1a1a6]"
 			/>
 		</div>
 		<ul
 			bind:this={list}
-			id="picker-results"
+			id="{uid}-results"
 			role="listbox"
 			aria-label="{noun}s"
-			class="mt-1.5 overflow-y-auto overscroll-contain {phone ? 'flex-1' : ''}"
+			class="mt-1.5 overflow-y-auto overscroll-contain {phone ? 'flex-1' : ''} {matches.length
+				? ''
+				: 'hidden'}"
 			style={phone ? '' : `max-height:${place.maxList}px`}
 		>
 			{#each matches as item, i (item.id)}
 				{@const elsewhere = usedElsewhere?.get(item.id.toLowerCase())}
+				{@const highlighted = !phone && i === active && !elsewhere}
+				<!-- An option is the row itself (no button inside it): picked with a click or tap, or
+				     with Return from the search field. Nothing listed is chosen yet (chosen ones
+				     are left out), so no option is aria-selected; the highlight is the field's
+				     aria-activedescendant. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<li
-					id="picker-option-{i}"
+					id="{uid}-option-{i}"
 					role="option"
-					aria-selected={i === active}
-					aria-disabled={!!elsewhere}
+					aria-selected="false"
+					aria-disabled={elsewhere ? 'true' : undefined}
 					data-index={i}
+					class="flex w-full items-center justify-between gap-3 rounded-md px-2.5 text-left {elsewhere
+						? 'cursor-not-allowed opacity-45'
+						: 'cursor-default'} {phone
+						? 'min-h-11 py-1.5 text-[1rem]'
+						: 'py-1.5 text-[0.875rem]'} {highlighted
+						? 'bg-accent text-white'
+						: elsewhere
+							? ''
+							: 'hover:bg-black/5 active:bg-black/10 dark:hover:bg-white/10'}"
+					onmouseenter={() => !elsewhere && (active = i)}
+					onclick={() => !elsewhere && onpick(item.id)}
 				>
-					<button
-						type="button"
-						tabindex="-1"
-						class="flex w-full items-center justify-between gap-3 rounded-md px-2.5 text-left disabled:cursor-not-allowed disabled:opacity-45 {phone
-							? 'min-h-11 py-1.5 text-[1rem]'
-							: 'py-1.5 text-[0.875rem]'} {!phone && i === active && !elsewhere
-							? 'bg-accent text-white'
-							: 'hover:bg-black/5 dark:hover:bg-white/10'}"
-						disabled={!!elsewhere}
-						onmouseenter={() => !elsewhere && (active = i)}
-						onclick={() => onpick(item.id)}
+					<span class="flex min-w-0 items-center gap-2.5">
+						<Thumbnail
+							name={item.name}
+							{accountIndex}
+							thumb={item.thumb}
+							{glyph}
+							size={phone ? 32 : 24}
+							onAccent={highlighted}
+						/>
+						<span class="min-w-0 truncate">{item.name}</span>
+					</span>
+					<span
+						class="shrink-0 text-[0.75rem] tabular-nums {highlighted
+							? 'text-white'
+							: 'text-label-2'}">{elsewhere ?? item.detail ?? ''}</span
 					>
-						<span class="flex min-w-0 items-center gap-2.5">
-							<Thumbnail
-								name={item.name}
-								{accountIndex}
-								thumb={item.thumb}
-								{glyph}
-								size={phone ? 32 : 24}
-								onAccent={!phone && i === active && !elsewhere}
-							/>
-							<span class="min-w-0 truncate">{item.name}</span>
-						</span>
-						<span
-							class="shrink-0 text-[0.75rem] tabular-nums {!phone && i === active && !elsewhere
-								? 'text-white/80'
-								: 'text-label-2'}">{elsewhere ?? item.detail ?? ''}</span
-						>
-					</button>
 				</li>
-			{:else}
-				<li class="text-label-2 px-2.5 py-2 text-[0.8125rem]">No matches</li>
 			{/each}
 		</ul>
+		{#if !matches.length}
+			<p class="text-label-2 px-2.5 py-2 text-[0.8125rem]" role="status">No matches</p>
+		{/if}
 	{:else}
 		<p class="text-label-2 px-1 pb-2 text-[0.8125rem]">
 			Immich can’t be reached, so there’s no list to choose from. Open it in Immich and paste its
@@ -336,9 +350,7 @@
 						class="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 dark:bg-white/25"
 					></span>
 				{/if}
-				<header
-					class="grid grid-cols-[1fr_auto_1fr] items-center {pushed ? 'pt-3 pb-2.5' : 'py-2.5'}"
-				>
+				<div class="grid grid-cols-[1fr_auto_1fr] items-center {pushed ? 'pt-3 pb-2.5' : 'py-2.5'}">
 					{#if pushed}
 						<button
 							type="button"
@@ -354,7 +366,7 @@
 					{/if}
 					<h2 class="text-[1.0625rem] font-semibold">Add {noun}</h2>
 					<span></span>
-				</header>
+				</div>
 				<div class="bg-group rounded-group flex min-h-0 flex-1 flex-col p-2">
 					{@render body()}
 				</div>

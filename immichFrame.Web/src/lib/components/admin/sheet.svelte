@@ -104,7 +104,7 @@
 			tabindex="-1"
 			onclick={onclose}
 		></button>
-		<header
+		<div
 			class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5 md:hidden"
 		>
 			{#if confirm}
@@ -129,7 +129,7 @@
 				disabled={confirm ? confirm.disabled : doneDisabled}
 				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
 			>
-		</header>
+		</div>
 		<div class="flex-1 overflow-y-auto px-4 py-5 md:px-5 md:pt-6">
 			{#if !hideTitle}
 				<!-- macOS sheets have no title bar: the sheet says what it is, centred, in bold. -->

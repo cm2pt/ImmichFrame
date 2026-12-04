@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fieldCommitter } from './field-commit';
+
 	interface Props {
 		title: string;
 		value: string | null | undefined;
@@ -6,7 +8,8 @@
 		type?: 'text' | 'password' | 'url';
 		autocomplete?: HTMLInputElement['autocomplete'];
 		oninput: (value: string) => void;
-		/** When editing ends (the field loses focus with a changed value), e.g. to tidy it up. */
+		/** When editing ends (Return, or the field loses focus, with a changed value), e.g. to tidy
+		 * it up. */
 		onchange?: (value: string) => void;
 		/** Marks the value as wrong, and names the element that says why. */
 		invalid?: boolean;
@@ -33,6 +36,8 @@
 	}: Props = $props();
 	const uid = $props.id();
 	let focused = $state(false);
+	// Return commits the value just as leaving the field does, and focus stays in the field.
+	const committer = fieldCommitter((v) => onchange?.(v));
 	// Long paths, while not being edited: the folder shrinks with an ellipsis and the file name
 	// always shows ("/private/tmp/c…/immich.key"), by the room there is, like Finder.
 	const parts = $derived.by(() => {
@@ -58,10 +63,19 @@
 			{autocomplete}
 			value={value ?? ''}
 			title={truncate && value ? value : undefined}
-			onfocus={() => (focused = true)}
+			onfocus={(e) => {
+				focused = true;
+				committer.focus(e.currentTarget);
+			}}
 			onblur={() => (focused = false)}
-			oninput={(e) => oninput(e.currentTarget.value)}
-			onchange={(e) => onchange?.(e.currentTarget.value)}
+			oninput={(e) => {
+				committer.input(e.currentTarget);
+				oninput(e.currentTarget.value);
+			}}
+			onkeydown={(e) => {
+				if (e.key === 'Enter' && !e.isComposing) committer.commit(e.currentTarget);
+			}}
+			onchange={(e) => committer.commit(e.currentTarget)}
 			aria-invalid={invalid || undefined}
 			aria-describedby={describedby}
 			{maxlength}
