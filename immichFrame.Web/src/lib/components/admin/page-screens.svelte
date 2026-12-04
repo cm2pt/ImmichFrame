@@ -12,6 +12,7 @@
 	import InlineConfirm from './inline-confirm.svelte';
 	import PageCard from './page-card.svelte';
 	import RowMenu from './row-menu.svelte';
+	import { unnamedNumbers as numberUnnamed } from './screen-names';
 
 	interface Props {
 		secret: string | null | undefined;
@@ -165,26 +166,16 @@
 		return `${why} Open the frame on ${one ? 'it' : 'them'} again with the current secret.`;
 	});
 	// A screen without a name is called by what it is ("Unnamed iPad"), never by its raw ID; a
-	// second unnamed iPad is "Unnamed iPad 2", numbered by when each was first seen, so the
-	// numbers don't move as screens come and go.
-	const unnamedNumbers = $derived.by(() => {
-		const numbers: Record<string, number> = {};
-		const counts: Record<string, number> = {};
-		const first = (s: ScreenDto | RejectedScreenDto) =>
-			('firstSeenUtc' in s ? s.firstSeenUtc : 'firstRejectedUtc' in s ? s.firstRejectedUtc : '') ??
-			'';
-		const all = [...(screens ?? []), ...rejected];
-		const unnamed = all
-			.filter((s, i) => all.findIndex((t) => t.clientIdentifier === s.clientIdentifier) === i)
-			.filter((s) => !s.name?.trim())
-			.sort((a, b) => first(a).localeCompare(first(b)));
-		for (const screen of unnamed) {
-			const kind = describeDevice(screen.userAgent).label;
-			counts[kind] = (counts[kind] ?? 0) + 1;
-			numbers[screen.clientIdentifier ?? ''] = counts[kind];
-		}
-		return numbers;
-	});
+	// second iPad is "Unnamed iPad 2", numbered by when each was first seen, so the numbers don't
+	// move when one is renamed.
+	const unnamedNumbers = $derived.by(() =>
+		numberUnnamed(
+			[
+				...(screens ?? []).map((s) => ({ ...s, firstSeen: s.firstSeenUtc ?? '' })),
+				...rejected.map((s) => ({ ...s, firstSeen: s.firstRejectedUtc ?? '' }))
+			].map((s) => ({ ...s, kind: describeDevice(s.userAgent).label }))
+		)
+	);
 	// Where the screen asks from ("192.168.1.40"), so two unnamed iPads can be told apart.
 	const addressOf = (screen: ScreenDto) => {
 		const address = screen.remoteAddress?.replace(/^::ffff:/, '') ?? '';
