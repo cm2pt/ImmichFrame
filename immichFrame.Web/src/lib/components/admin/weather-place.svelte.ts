@@ -4,3 +4,10 @@
  * invented one, and goes away when the key was refused.
  */
 export const weatherPlace = $state({ name: null as string | null, failed: false });
+
+/** What the Look page's lookup found: the place's name, or why OpenWeatherMap said no. */
+export interface PlaceLookup {
+	name?: string | null;
+	message?: string | null;
+	failed?: boolean;
+}
