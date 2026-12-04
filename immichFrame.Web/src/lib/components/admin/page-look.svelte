@@ -16,13 +16,20 @@
 		captions?: boolean;
 		/** Showing the Weather & Calendars screen. */
 		weather?: boolean;
+		/**
+		 * Turn Off Weather was confirmed (called just before the key is cleared). It can't be
+		 * undone, so the shell's toast says "Turned off weather" with no Undo, and the save goes
+		 * on no undo stack.
+		 */
+		onweatheroff?: () => void;
 	}
 
 	let {
 		general,
 		accounts = [],
 		captions = $bindable(false),
-		weather = $bindable(false)
+		weather = $bindable(false),
+		onweatheroff
 	}: Props = $props();
 
 	let videos = $derived(accounts.some((a) => effective(a, accountDefaults, 'showVideos')));
@@ -52,7 +59,12 @@
 				const res = await adminApi.getWeatherPlace({ apiKey, latLong, language });
 				place =
 					res.status === 200
-						? { name: res.data.name, message: res.data.message, failed: res.data.failed }
+						? {
+								name: res.data.name,
+								message: res.data.message,
+								failed: res.data.failed,
+								refused: res.data.refused
+							}
 						: {};
 			} catch {
 				place = {};
@@ -72,13 +84,14 @@
 	{#if captions}
 		<LookCaptions {general} />
 	{:else if weather}
-		<LookWeather {general} {place} />
+		<LookWeather {general} {place} {onweatheroff} />
 		<LookCalendars {general} />
 	{:else}
 		<LookSlideshow
 			{general}
 			placeName={place.name}
-			keyRefused={!!place.failed}
+			keyRefused={!!place.refused}
+			weatherUnavailable={!!place.failed && !place.refused}
 			{videos}
 			onopencaptions={openCaptions}
 			onopenweather={openWeather}

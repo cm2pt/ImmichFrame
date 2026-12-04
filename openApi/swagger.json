@@ -3717,6 +3717,9 @@
           },
           "failed": {
             "type": "boolean"
+          },
+          "refused": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

@@ -62,6 +62,40 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             Assert.That(WeatherPlace.Describe(new HttpRequestException("no route")), Does.Contain("can’t be reached"));
         }
 
+        // REGRESSION: every failed lookup counted as a refused key, so a rate limit (429), an
+        // OpenWeatherMap outage (5xx) or no answer at all made the page say "Key not accepted".
+        [TestCase(System.Net.HttpStatusCode.Unauthorized, true)]
+        [TestCase(System.Net.HttpStatusCode.TooManyRequests, false)]
+        [TestCase(System.Net.HttpStatusCode.BadGateway, false)]
+        [TestCase(System.Net.HttpStatusCode.ServiceUnavailable, false)]
+        [TestCase(System.Net.HttpStatusCode.Forbidden, false)]
+        public void IsRefused_OnlyFor401(System.Net.HttpStatusCode status, bool refused)
+        {
+            Assert.That(WeatherPlace.IsRefused(new HttpRequestException("x", null, status)), Is.EqualTo(refused));
+        }
+
+        [Test]
+        public void IsRefused_NotForTimeoutsOrNoConnection()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(WeatherPlace.IsRefused(new TaskCanceledException()), Is.False);
+                Assert.That(WeatherPlace.IsRefused(new TimeoutException()), Is.False);
+                Assert.That(WeatherPlace.IsRefused(new HttpRequestException("no route")), Is.False);
+            });
+        }
+
+        [Test]
+        public async Task Lookup_WithoutKey_IsNeitherFailedNorRefused()
+        {
+            var result = await WeatherPlace.Lookup(new WeatherPlaceRequestDto { LatLong = "38.7,-9.1" });
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Failed, Is.False);
+                Assert.That(result.Refused, Is.False);
+            });
+        }
+
         [Test]
         public void ParsePlaces_UsesTheFramesLanguageAndDotDecimals()
         {

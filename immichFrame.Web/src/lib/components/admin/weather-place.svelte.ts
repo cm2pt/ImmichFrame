@@ -9,5 +9,8 @@ export const weatherPlace = $state({ name: null as string | null, failed: false 
 export interface PlaceLookup {
 	name?: string | null;
 	message?: string | null;
+	/** The lookup failed: the key was refused, or OpenWeatherMap couldn't be asked. */
 	failed?: boolean;
+	/** OpenWeatherMap refused the key (a 401); only then is the key itself the problem. */
+	refused?: boolean;
 }

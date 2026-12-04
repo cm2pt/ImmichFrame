@@ -14,8 +14,10 @@
 		general: GeneralSettings;
 		/** The weather location by name, once OpenWeatherMap has named it. */
 		placeName?: string | null;
-		/** OpenWeatherMap refuses the weather key. */
+		/** OpenWeatherMap refuses the weather key (a 401). */
 		keyRefused?: boolean;
+		/** OpenWeatherMap can't be asked right now (too many requests, an outage, no answer). */
+		weatherUnavailable?: boolean;
 		/** Some account shows videos (otherwise Video sound has nothing to play). */
 		videos?: boolean;
 		/** Opens Clock & Captions. */
@@ -28,6 +30,7 @@
 		general,
 		placeName,
 		keyRefused = false,
+		weatherUnavailable = false,
 		videos = true,
 		onopencaptions,
 		onopenweather
@@ -39,6 +42,7 @@
 		weatherRowSummary({
 			hasKey: !!general.weatherApiKey,
 			keyRefused,
+			unavailable: weatherUnavailable,
 			placeName,
 			calendars: (general.webcalendars ?? []).length
 		})
@@ -260,7 +264,7 @@
 	<!-- Dimmed, with the reason, while no account shows videos: there's nothing to play. -->
 	<SettingRow
 		title="Video sound"
-		description={videos ? undefined : 'Turn on Videos for an account first.'}
+		description={videos ? undefined : 'Turn on Videos for an account first'}
 		disabled={!videos}
 	>
 		{#snippet control()}
@@ -300,8 +304,11 @@
 	>
 		<span class="min-w-0">
 			<span class="block text-[0.9375rem] md:text-[0.875rem]">Weather & Calendars</span>
-			<span class="text-label-2 block text-[0.8125rem] md:truncate md:text-[0.75rem]"
-				>{weatherSummary}</span
+			<!-- A refused key is a problem to fix, in red; off or unavailable is just how it is. -->
+			<span
+				class="block text-[0.8125rem] md:truncate md:text-[0.75rem] {weatherSummary.problem
+					? 'text-[#d70015] dark:text-[#ff6961]'
+					: 'text-label-2'}">{weatherSummary.text}</span
 			>
 		</span>
 		<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>

@@ -146,6 +146,7 @@ export type WeatherPlaceDto = {
     name?: string | null;
     message?: string | null;
     failed?: boolean;
+    refused?: boolean;
 };
 export type WeatherSearchRequestDto = {
     apiKey?: string | null;

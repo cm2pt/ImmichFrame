@@ -20,6 +20,11 @@ namespace ImmichFrame.WebApi.Helpers
         public string Message { get; set; } = string.Empty;
         /// <summary>The lookup failed (key refused, no answer): the page shows Message as a problem.</summary>
         public bool Failed { get; set; }
+        /// <summary>
+        /// OpenWeatherMap refused the key (HTTP 401). Only then does the page say the key wasn't
+        /// accepted; any other failure (too many requests, an outage, no answer) leaves the key alone.
+        /// </summary>
+        public bool Refused { get; set; }
     }
 
     public class WeatherSearchRequestDto
@@ -94,7 +99,7 @@ namespace ImmichFrame.WebApi.Helpers
             }
             catch (Exception ex)
             {
-                return new WeatherPlaceDto { Message = Describe(ex), Failed = true };
+                return new WeatherPlaceDto { Message = Describe(ex), Failed = true, Refused = IsRefused(ex) };
             }
         }
 
@@ -190,6 +195,10 @@ namespace ImmichFrame.WebApi.Helpers
 
             return places;
         }
+
+        /// <summary>The key itself was refused: a 401 from OpenWeatherMap, and nothing else.</summary>
+        internal static bool IsRefused(Exception ex) =>
+            ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized };
 
         /// <summary>What went wrong, in the page's words (never .NET's exception text).</summary>
         internal static string Describe(Exception ex) => ex switch

@@ -17,9 +17,15 @@
 		general: GeneralSettings;
 		/** The weather location by name, or OpenWeatherMap's refusal of the key. */
 		place: PlaceLookup;
+		/**
+		 * Turn Off Weather was confirmed, just before the key is cleared. The change can't be
+		 * undone (the saved key is gone), so the shell's toast says "Turned off weather" without
+		 * Undo and keeps it off the undo stack.
+		 */
+		onweatheroff?: () => void;
 	}
 
-	let { general, place }: Props = $props();
+	let { general, place, onweatheroff }: Props = $props();
 
 	const get = <K extends keyof GeneralSettings>(key: K) => effective(general, generalDefaults, key);
 
@@ -66,23 +72,19 @@
 		replacingWeatherKey = false;
 	}
 	// Turn Off Weather…: after the alert, the key is cleared (and saved, as any change is), and
-	// the group is back to "Off · Set Up…", which takes focus.
+	// the group is back to "Off · Set Up…". The alert gives focus to Set Up… when it has gone
+	// (Turn Off Weather… went with the rows). It can't be undone: the key is gone from the server,
+	// so the page tells the shell, which says so in its toast and offers no Undo.
 	let confirmTurnOff = $state(false);
-	async function turnOffWeather() {
+	function turnOffWeather() {
 		confirmTurnOff = false;
+		onweatheroff?.();
 		general.weatherApiKey = null;
 		replacingWeatherKey = false;
 		settingUpWeather = false;
-		// The alert keeps the page inert until it has faded out: focus once the page takes it.
-		await tick();
-		let frames = 60;
-		const focusSetUp = () => {
-			if (document.querySelector('.if-shell[inert]') && frames-- > 0)
-				requestAnimationFrame(focusSetUp);
-			else document.getElementById('weather-set-up')?.focus();
-		};
-		requestAnimationFrame(focusSetUp);
 	}
+	const afterTurnOffAlert = () =>
+		document.getElementById('weather-turn-off') ?? document.getElementById('weather-set-up');
 	// "Set Up…" opens the weather rows with the key field ready to paste into.
 	let settingUpWeather = $state(false);
 	async function setUpWeather() {
@@ -135,9 +137,9 @@
 					<span class="text-[0.9375rem] md:text-[0.875rem]">API key</span>
 					<span class="flex items-center gap-3">
 						<span
-							class="text-[0.9375rem] md:text-[0.875rem] {place.failed
+							class="text-[0.9375rem] md:text-[0.875rem] {place.refused
 								? 'text-[#d70015] dark:text-[#ff6961]'
-								: 'text-label-2'}">{place.failed ? 'Not accepted' : 'Saved'}</span
+								: 'text-label-2'}">{place.refused ? 'Not accepted' : 'Saved'}</span
 						>
 						<button
 							type="button"
@@ -183,18 +185,23 @@
 					placeholder="Paste key"
 					value={general.weatherApiKey}
 					oninput={(v) => (general.weatherApiKey = v)}
-					invalid={!!place.failed}
+					invalid={!!place.refused}
 					describedby={place.failed ? 'weather-problem' : undefined}
 				/>
 			{/if}
 			<!-- A refused key or an OpenWeatherMap that doesn't answer is about the key's row, not the
-			     location's. -->
-			{#if place.failed}
+			     location's. Only a refused key (a 401) is a problem with the key, in red; too many
+			     requests, an outage or no answer is said plainly, in grey. -->
+			{#if place.refused}
 				<p
 					id="weather-problem"
 					class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
 					role="alert"
 				>
+					{place.message}
+				</p>
+			{:else if place.failed}
+				<p id="weather-problem" class="text-label-2 pb-2.5 text-[0.8125rem]" role="status">
 					{place.message}
 				</p>
 			{/if}
@@ -288,8 +295,8 @@
 {#if confirmTurnOff}
 	<AlertDialog
 		title="Turn off weather?"
-		message="The frame stops showing the weather, and the API key is removed."
-		returnFocusTo="weather-turn-off"
+		message="The frame stops showing the weather, and the API key is removed. To turn weather back on, you’ll need to enter the key again."
+		returnFocusTo={afterTurnOffAlert}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmTurnOff = false) },
 			{ label: 'Turn Off', role: 'destructive', onclick: turnOffWeather }

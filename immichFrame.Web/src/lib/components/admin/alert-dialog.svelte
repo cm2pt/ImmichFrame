@@ -12,15 +12,19 @@
 <script lang="ts">
 	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { holdFocus } from './modal-focus';
+	import { untrack } from 'svelte';
+	import { holdFocus, type FocusReturn } from './modal-focus';
 
 	interface Props {
 		title: string;
 		message?: string;
 		/** In reading order. Two buttons sit side by side; three or more stack, as in iOS. */
 		buttons: AlertButton[];
-		/** id of the element to focus again when the alert closes. */
-		returnFocusTo?: string;
+		/**
+		 * What to focus again when the alert closes: an element's id, or a function asked then
+		 * (when the alert's action removes its opener).
+		 */
+		returnFocusTo?: FocusReturn;
 	}
 
 	let { title, message, buttons, returnFocusTo }: Props = $props();
@@ -38,7 +42,8 @@
 	let root: HTMLElement | undefined = $state();
 	$effect(() => {
 		// The page behind goes inert, Tab stays in the alert, and focus returns when it closes.
-		const release = root ? holdFocus(root, returnFocusTo) : () => {};
+		const returnTo = untrack(() => returnFocusTo);
+		const release = root ? holdFocus(root, returnTo) : () => {};
 		const timer = setTimeout(() => {
 			// The buttons shown on this device (the iPhone and Mac rows are both in the page).
 			const shown = (sel: string) =>
