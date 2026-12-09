@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { pressesDefault, type DefaultActionKey } from './sheet-default';
+import {
+	nextRequired,
+	pressesDefault,
+	pressFromField,
+	returnAction,
+	type DefaultActionKey,
+	type DefaultButton
+} from './sheet-default';
 
 const field = (type = 'text') => ({ tagName: 'INPUT', type }) as unknown as EventTarget;
 const press = (over: Partial<DefaultActionKey> = {}): DefaultActionKey => ({
@@ -11,6 +18,10 @@ const press = (over: Partial<DefaultActionKey> = {}): DefaultActionKey => ({
 	altKey: false,
 	shiftKey: false,
 	target: field(),
+	...over
+});
+const button = (over: Partial<DefaultButton> = {}): DefaultButton => ({
+	onconfirm: () => {},
 	...over
 });
 
@@ -31,6 +42,13 @@ describe('pressesDefault', () => {
 		expect(pressesDefault(press({ shiftKey: true }))).toBe(false);
 	});
 
+	// REGRESSION: Safari's Return that commits an input method's word arrives with isComposing
+	// false; only keyCode 229 says an input method has it.
+	it('Safari’s input method Return (keyCode 229) isn’t the default action', () => {
+		expect(pressesDefault(press({ keyCode: 229 }))).toBe(false);
+		expect(pressesDefault(press({ keyCode: 13 }))).toBe(true);
+	});
+
 	it('a field that answers Return itself keeps it', () => {
 		// The Change Password sheet moves on to Repeat, and calls preventDefault.
 		expect(pressesDefault(press({ defaultPrevented: true }))).toBe(false);
@@ -44,5 +62,89 @@ describe('pressesDefault', () => {
 		expect(pressesDefault(press({ target: button }))).toBe(false);
 		expect(pressesDefault(press({ target: area }))).toBe(false);
 		expect(pressesDefault(press({ target: null }))).toBe(false);
+	});
+});
+
+describe('returnAction', () => {
+	it('presses a button that can be pressed', () => {
+		expect(returnAction(press(), button())).toBe('confirm');
+		expect(returnAction(press(), undefined)).toBeNull();
+	});
+
+	// REGRESSION: a second Return after a refused key pressed Add Anyway and added the account
+	// that had just failed its check.
+	it('never presses a plain button (Add Anyway), nor one whose check is running', () => {
+		expect(returnAction(press(), button({ plain: true }))).toBeNull();
+		expect(returnAction(press(), button({ busy: true }))).toBeNull();
+		expect(returnAction(press(), button({ busy: true, disabled: true }))).toBeNull();
+	});
+
+	it('while the button is off, goes on to the next field to fill in', () => {
+		expect(returnAction(press(), button({ disabled: true }))).toBe('next');
+		expect(returnAction(press({ key: 'a' }), button({ disabled: true }))).toBeNull();
+	});
+});
+
+describe('nextRequired', () => {
+	const f = (value: string) => ({ value });
+	it('the next empty one after the field, else the first empty one before it', () => {
+		const [server, key, file] = [f('immich:2283'), f(''), f('')];
+		expect(nextRequired([server, key, file], server)).toBe(key);
+		const [a, b] = [f(''), f('x')];
+		expect(nextRequired([a, b], b)).toBe(a);
+	});
+
+	it('nothing left to fill in: nothing', () => {
+		const [a, b] = [f('x'), f('y')];
+		expect(nextRequired([a, b], a)).toBeNull();
+		// The field itself, still empty, isn't "next".
+		const empty = f(' ');
+		expect(nextRequired([empty], empty)).toBeNull();
+	});
+});
+
+describe('pressFromField', () => {
+	const fieldLog = (log: string[], connected = () => true) => ({
+		blur: () => log.push('blur'),
+		focus: () => log.push('focus'),
+		get isConnected() {
+			return connected();
+		}
+	});
+
+	// REGRESSION: in Chromium, Return in Server address added the account, then the field's own
+	// change event fired on its way out of the closed sheet and read the account that was gone
+	// (a TypeError). The field is now left first, as a click on Add leaves it.
+	it('leaves the field before the button acts, then comes back to it', async () => {
+		const log: string[] = [];
+		const ok = await pressFromField(
+			fieldLog(log),
+			() => button({ onconfirm: () => log.push('confirm') }),
+			async () => void log.push('settle')
+		);
+		expect(ok).toBe(true);
+		expect(log).toEqual(['blur', 'confirm', 'settle', 'focus']);
+	});
+
+	it('the sheet closed: focus isn’t put back', async () => {
+		const log: string[] = [];
+		await pressFromField(
+			fieldLog(log, () => false),
+			() => button({ onconfirm: () => log.push('confirm') }),
+			async () => {}
+		);
+		expect(log).toEqual(['blur', 'confirm']);
+	});
+
+	it('the committed change turned the button off: it isn’t pressed', async () => {
+		const log: string[] = [];
+		let committed = false;
+		const ok = await pressFromField(
+			{ ...fieldLog(log), blur: () => (committed = true) },
+			() => button({ disabled: committed, onconfirm: () => log.push('confirm') }),
+			async () => {}
+		);
+		expect(ok).toBe(false);
+		expect(log).toEqual(['focus']);
 	});
 });

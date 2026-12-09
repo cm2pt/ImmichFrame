@@ -212,7 +212,11 @@
 			if (inline) typedAddress = v;
 			else onedit({ immichServerUrl: v });
 		}}
+		required={!inline}
+		enterkeyhint={inline ? undefined : 'next'}
 		onchange={(v) => {
+			// A field left as its sheet closes (Chromium sends its change then) has no account.
+			if (!account) return;
 			typedAddress = null;
 			const address = withScheme(v);
 			const before = account.immichServerUrl ?? '';
@@ -259,6 +263,8 @@
 				if (!inline) onedit({ apiKeyFile: v });
 			}}
 			onchange={commitKeyFile}
+			required={!inline}
+			enterkeyhint={inline ? undefined : 'done'}
 			invalid={!!keyFileProblem}
 			describedby={keyFileProblem ? `${uid}-keyfile-why` : undefined}
 		/>
@@ -358,6 +364,8 @@
 			type="password"
 			placeholder="Required"
 			value={account.apiKey}
+			required={!inline}
+			enterkeyhint={inline ? undefined : 'done'}
 			oninput={(v) => {
 				if (!inline) onedit({ apiKey: v });
 			}}
@@ -455,6 +463,7 @@
 		maxlength={40}
 		placeholder={immichName || 'Optional'}
 		value={account.name}
+		enterkeyhint={inline ? undefined : 'done'}
 		oninput={(v) => onedit({ name: v.trim() ? v : null })}
 		invalid={nameTaken}
 		describedby={nameTaken ? `${uid}-name` : undefined}
