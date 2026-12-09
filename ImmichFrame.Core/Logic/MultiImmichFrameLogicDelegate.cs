@@ -49,15 +49,18 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
             : assets.ToList();
 
 
+    // A photo's details load like its image (see GetAsset): a short deadline while its account rests.
     public Task<AssetResponseDto> GetAssetInfoById(Guid assetId)
-        => _accountSelectionStrategy.ForAsset(assetId, async logic => (await logic.GetAssetInfoById(assetId)).WithAccount(logic));
+        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+            _health.Load(logic, async () => (await logic.GetAssetInfoById(assetId)).WithAccount(logic), standIn: _accountToDelegate.Count > 1));
 
     public Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId)
-        => _accountSelectionStrategy.ForAsset(assetId, async logic => await logic.GetAssetFacesById(assetId));
-
+        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+            _health.Load(logic, () => logic.GetAssetFacesById(assetId), standIn: _accountToDelegate.Count > 1));
 
     public Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId)
-        => _accountSelectionStrategy.ForAsset(assetId, logic => logic.GetAlbumInfoById(assetId));
+        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+            _health.Load(logic, () => logic.GetAlbumInfoById(assetId), standIn: _accountToDelegate.Count > 1));
 
 
     public Task<AssetResponse> GetAsset(Guid assetId, AssetTypeEnum? assetType = null, string? rangeHeader = null)
@@ -68,7 +71,7 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
             {
                 late.FileStream.Dispose();
                 late.Owner?.Dispose();
-            }));
+            }, standIn: _accountToDelegate.Count > 1));
 
     /// <summary>The settings changed without touching the accounts (the slideshow's order, say).</summary>
     public void SettingsChanged() => _health.ForgetLateAnswers();

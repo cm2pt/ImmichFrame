@@ -102,11 +102,15 @@ builder.Services.AddSingleton<IServerBehaviorSettings>(srv => srv.GetRequiredSer
 // Register services
 builder.Services.AddSingleton<IWeatherService, OpenWeatherMapService>();
 builder.Services.AddSingleton<ICalendarService, IcalCalendarService>();
-// One per build of the accounts (each strategy gets its own): a record kept across builds would
-// still list removed accounts and send a photo request to one of them.
-builder.Services.AddTransient<IAssetAccountTracker, BloomFilterAssetAccountTracker>();
+// One record of where each photo is, kept across rebuilds of the accounts (photos a screen queued
+// before a change still load); each rebuild drops the accounts that are gone.
+builder.Services.AddSingleton<IAssetAccountTracker, BloomFilterAssetAccountTracker>();
 builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, AccountHealth, IAccountSelectionStrategy>>(srv =>
-    (accounts, health) => ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts, health));
+    (accounts, health) =>
+    {
+        srv.GetRequiredService<IAssetAccountTracker>().KeepOnly(accounts);
+        return ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts, health);
+    });
 builder.Services.AddHttpClient(); // Ensures IHttpClientFactory is available
 builder.Services.AddImmichApiHttpClient(); // Client carrying the Immich API key; must not follow redirects
 

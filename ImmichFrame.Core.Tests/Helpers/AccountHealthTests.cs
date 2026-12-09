@@ -290,23 +290,101 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (re-review round 2, S1): 30 frame requests that come at the same moment, before
-    // anyone knows the account hangs, each made their own call to it. Calls to one account now go
-    // one at a time: the others wait for the call in progress, and past the deadline go ahead
-    // without the account. Each request still makes its own call (nothing dealt is shared).
+    // REGRESSION (review round 3, T2): calls to one account went one at a time, so three screens
+    // asking a slow but healthy Immich (4 s a call) waited 4, 8 and 12 s, and a screen that waited
+    // behind another's call went ahead without the account. Until a call is overdue they run side
+    // by side.
     [Test]
-    public async Task RequestsAtOnce_ToAHangingAccount_ReachItOnce()
+    public async Task RequestsAtOnce_ToASlowHealthyAccount_RunSideBySide()
     {
-        var hung = Silent();
-        var health = Health(TimeSpan.FromMilliseconds(100));
+        var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = new Account("slow", () => gate.Task);
+        var health = Health(TimeSpan.FromSeconds(5));
 
-        var answers = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => health.FromEach([hung, Good()], a => a.Total(), "deal")));
+        var screens = Enumerable.Range(0, 3).Select(_ => health.FromEach([slow, Good("other")], a => a.Total(), "batch")).ToList();
+        await Task.Delay(50);
+        Assert.That(slow.Asked, Is.EqualTo(3), "a screen waited behind another's call");
+        gate.SetResult(4);
+        var answers = await Task.WhenAll(screens);
 
         Assert.Multiple(() =>
         {
-            Assert.That(hung.Asked, Is.EqualTo(1));
-            Assert.That(answers.All(a => a.Single().Account.ToString() == "good"), Is.True);
+            Assert.That(answers.All(a => a.Any(x => x.Account == slow && x.Result == 4)), Is.True, "a screen went ahead without the slow account");
+            Assert.That(health.IsResting(slow, out _), Is.False);
         });
+    }
+
+    // Once a call is overdue (running past the deadline, even with nobody able to stop waiting for
+    // it), requests wait for it instead of making another: a hung account is reached once.
+    [Test]
+    public async Task OnceACallIsOverdue_RequestsWaitForIt()
+    {
+        var late = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var only = new Account("only", () => late.Task);
+        var health = Health(TimeSpan.FromSeconds(8));
+
+        var first = health.FromEach([only], a => a.Total(), "batch");
+        _clock.Advance(TimeSpan.FromSeconds(9)); // the call is now overdue
+        var more = Enumerable.Range(0, 30).Select(_ => health.FromEach([only], a => a.Total(), "batch")).ToList();
+        await Task.Delay(50);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(only.Asked, Is.EqualTo(1), "a second call beside an overdue one");
+            Assert.That(health.IsResting(only, out _), Is.True, "an account with an overdue call rests");
+        });
+        late.SetResult(7);
+        await first;
+        await Task.WhenAll(more);
+    }
+
+    // REGRESSION (review round 3, T3): a photo load from an account that hung waited the HTTP
+    // client's 100 s every time, and its failure didn't count, so the account never rested.
+    [Test]
+    public async Task Load_ThatCantReachTheAccount_RestsIt_AndTheNextLoadFailsFast()
+    {
+        var health = Health(TimeSpan.FromMilliseconds(100));
+        var account = new object();
+
+        Assert.ThrowsAsync<TaskCanceledException>(() => health.Load<int>(account, () => Task.FromException<int>(new TaskCanceledException("HttpClient.Timeout")), standIn: true));
+        var next = health.Load(account, () => new TaskCompletionSource<int>().Task, standIn: true);
+        var finished = await Task.WhenAny(next, Task.Delay(TimeSpan.FromSeconds(5)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(health.IsResting(account, out _), Is.True);
+            Assert.That(_log.Lines.Any(l => l.Message.Contains("left out")), Is.True, "no \"left out\" line");
+            Assert.That(finished, Is.SameAs(next), "the second load waited for the HTTP timeout");
+            Assert.That(next.Exception?.InnerException, Is.TypeOf<TimeoutException>());
+        });
+    }
+
+    // A photo the account doesn't have (404) is not the account's failure.
+    [Test]
+    public void Load_OfAPhotoTheAccountDoesntHave_DoesntRestIt()
+    {
+        var health = Health();
+        var account = new object();
+        var missing = new ImmichFrame.Core.Api.ApiException("Not found", 404, "", new Dictionary<string, IEnumerable<string>>(), null!);
+
+        Assert.ThrowsAsync<ImmichFrame.Core.Api.ApiException>(() => health.Load<int>(account, () => Task.FromException<int>(missing), standIn: true));
+
+        Assert.That(health.IsResting(account, out _), Is.False);
+    }
+
+    // While a call to the account is overdue, a load gets the deadline (T3).
+    [Test]
+    public async Task Load_WhileACallIsOverdue_GetsTheDeadline()
+    {
+        var health = new AccountHealth(_log, _clock) { Deadline = TimeSpan.FromMilliseconds(100) };
+        var only = Silent("only");
+        _ = health.FromEach([only], a => a.Total(), "batch");
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        var load = health.Load(only, () => new TaskCompletionSource<int>().Task);
+        var finished = await Task.WhenAny(load, Task.Delay(TimeSpan.FromSeconds(5)));
+
+        Assert.That(finished, Is.SameAs(load));
     }
 
     // Requests at once to a healthy account each get their own call, one after the other.

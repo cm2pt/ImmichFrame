@@ -10,13 +10,13 @@ namespace ImmichFrame.Core.Helpers;
 /// ahead without that account. The call itself isn't cut off: when it finishes later, its answer
 /// is kept for the next request of that kind, which gets it at once (so a dealt batch of an
 /// ordered slideshow isn't lost).</item>
-/// <item>An account is resting while a call to it has missed its deadline and is still running
-/// (it hangs), and for a while after it failed. A resting account is left out while another can
+/// <item>An account is resting while a call to it is overdue (still running past the deadline:
+/// it hangs), and for a while after it failed. A resting account is left out while another can
 /// stand in. When none can, it's asked anyway, without a deadline, since there is nothing else to
 /// show (a large library can take a while to list).</item>
-/// <item>Calls to one account go one at a time: a request waits for the call in progress (until
-/// its deadline, when it has one) before making its own. So requests that come at the same
-/// moment never pile up on an account that hangs: it is reached once.</item>
+/// <item>Calls to a healthy account run side by side. Once a call to it is overdue, a request
+/// waits for that call to end (until its own deadline, when it has one) instead of making
+/// another, so requests never pile up on an account that hangs.</item>
 /// <item>A call that finishes after all, even late, ends the rest.</item>
 /// <item>Only reads that give every asker the same answer ("total", "peek") are shared between
 /// requests that come at the same moment. Every other call (dealing photos) is a request's own,
@@ -39,7 +39,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     private readonly object _lock = new();
     private readonly Dictionary<object, Failure> _failures = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, HashSet<Task>> _hanging = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<object, HashSet<Task>> _running = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, HashSet<Pending>> _running = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<CallKey, Pending> _shared = new();
     private readonly Dictionary<CallKey, Leftover> _leftovers = new();
     private int _generation;
@@ -59,9 +59,10 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         public Exception Error = null!;
     }
 
-    private sealed class Pending(Task task, int generation, bool standIn)
+    private sealed class Pending(Task task, int generation, bool standIn, DateTimeOffset started)
     {
         public Task Task { get; } = task;
+        public DateTimeOffset Started { get; } = started;
         public int Generation { get; } = generation;
 
         /// <summary>Whether another account could stand in when it was asked (for the log's words).</summary>
@@ -123,7 +124,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// <summary>
     /// Asks one account. Takes the answer of an earlier call of this kind that finished after its
     /// request stopped waiting; joins a read-only call of this kind already in progress; otherwise
-    /// makes its own call, once the call in progress to that account (if any) has ended. With a
+    /// makes its own call, once an overdue call to that account (if any) has ended. With a
     /// deadline, gives up waiting (a <see cref="TimeoutException"/>) after <see cref="Deadline"/>;
     /// the call goes on.
     /// </summary>
@@ -151,7 +152,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                     break;
                 }
 
-                busy = _running.TryGetValue(account, out var calls) ? calls.ToArray() : [];
+                busy = Overdue(account);
                 if (busy.Length == 0)
                 {
                     pending = Register(key, withDeadline, out started);
@@ -169,8 +170,8 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                 break;
             }
 
-            // One call at a time per account: wait for the one in progress, then look again (its
-            // answer, when it is of this kind and nobody waits for it, is then taken as a leftover).
+            // A call to this account is overdue: no second one beside it. Wait for it, then look
+            // again (its answer, when it is of this kind and nobody waits for it, is a leftover).
             var ended = Task.WhenAny(busy).ContinueWith(static _ => true, CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             try
@@ -179,15 +180,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
             }
             catch (TimeoutException)
             {
-                bool hangs;
-                lock (_lock)
-                {
-                    hangs = _hanging.ContainsKey(account);
-                }
-
-                // A call that hangs is the account's failure; a slow one that is still within its
-                // own deadline isn't: this request just goes ahead without the account.
-                throw hangs ? TimedOut(account, standIn: true) : NoAnswer();
+                throw TimedOut(account, standIn: true);
             }
         }
 
@@ -224,14 +217,35 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     private Pending Register<TResult>(CallKey key, bool standIn, out TaskCompletionSource<TResult> started)
     {
         started = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = new Pending(started.Task, _generation, standIn) { Waiting = 1 };
+        var pending = new Pending(started.Task, _generation, standIn, _time.GetUtcNow()) { Waiting = 1 };
         if (SharedKinds.Contains(key.Kind))
         {
             _shared[key] = pending;
         }
 
-        Add(_running, key.Account, pending.Task);
+        if (!_running.TryGetValue(key.Account, out var running))
+        {
+            _running[key.Account] = running = [];
+        }
+
+        running.Add(pending);
         return pending;
+    }
+
+    /// <summary>
+    /// The calls to the account that are overdue (under the lock): one a request gave up on, or
+    /// one running past the deadline although nobody could stop waiting for it.
+    /// </summary>
+    private Task[] Overdue(object account)
+    {
+        var late = _hanging.TryGetValue(account, out var hanging) ? hanging.ToList() : [];
+        if (_running.TryGetValue(account, out var running))
+        {
+            var dueBy = _time.GetUtcNow() - Deadline;
+            late.AddRange(running.Where(p => p.Started <= dueBy).Select(p => p.Task));
+        }
+
+        return late.Distinct().ToArray();
     }
 
     private void Run<TResult>(CallKey key, Pending pending, TaskCompletionSource<TResult> started, Func<Task<TResult>> call)
@@ -293,21 +307,19 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     }
 
     /// <summary>
-    /// Loads something from an account that isn't dealt by the slideshow (a photo's image). An
-    /// account that is resting gets the short deadline, so a request fails fast instead of waiting
-    /// for the HTTP client's timeout; a late answer is handed to <paramref name="discardLate"/>.
+    /// Loads something from an account that isn't dealt by the slideshow (a photo's image). A
+    /// load that fails because the account can't be reached counts like any failed call (the
+    /// account rests). While it rests, or a call to it is overdue, a load gets the short deadline,
+    /// so a request fails fast instead of waiting for the HTTP client's timeout; a late answer is
+    /// handed to <paramref name="discardLate"/>.
     /// </summary>
-    public async Task<T> Load<T>(object account, Func<Task<T>> call, Action<T>? discardLate = null)
+    /// <param name="standIn">Whether another account can stand in (for the log's words).</param>
+    public async Task<T> Load<T>(object account, Func<Task<T>> call, Action<T>? discardLate = null, bool standIn = false)
     {
-        if (!IsResting(account, out _))
-        {
-            return await call();
-        }
-
         var task = Start(call);
         try
         {
-            var result = await task.WaitAsync(Deadline, _time);
+            var result = IsResting(account, out _) ? await task.WaitAsync(Deadline, _time) : await task;
             Answered(account);
             return result;
         }
@@ -325,14 +337,25 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                     _ = t.Exception;
                 }
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            throw TimedOut(account, standIn: false);
+            throw TimedOut(account, standIn);
         }
-        catch (Exception ex) when (ex is not TimeoutException)
+        catch (Exception ex) when (CantBeReached(ex))
         {
-            Failed(account, ex, standIn: false);
+            Failed(account, ex, standIn);
             throw;
         }
     }
+
+    /// <summary>
+    /// Whether a failure is the account's (no answer, refused, a server error) rather than about
+    /// the one thing asked (a photo it doesn't have, a range it can't give).
+    /// </summary>
+    private static bool CantBeReached(Exception ex) => ex switch
+    {
+        Api.ApiException api => api.StatusCode is 401 or 403 or >= 500,
+        Exceptions.AssetNotFoundException => false,
+        _ => true,
+    };
 
     /// <summary>
     /// The settings changed (the slideshow's order, say): answers kept from before, and those of
@@ -370,7 +393,11 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                 _shared.Remove(key);
             }
 
-            Remove(_running, key.Account, pending.Task);
+            if (_running.TryGetValue(key.Account, out var running) && running.Remove(pending) && running.Count == 0)
+            {
+                _running.Remove(key.Account);
+            }
+
             Remove(_hanging, key.Account, pending.Task);
 
             if (task.IsCompletedSuccessfully && pending.Waiting == 0 && pending.Generation == _generation)
@@ -390,15 +417,15 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     }
 
     /// <summary>
-    /// Whether the account should be left out while another can stand in: a call to it hangs past
-    /// its deadline, or it failed lately.
+    /// Whether the account should be left out while another can stand in: a call to it is overdue,
+    /// or it failed lately.
     /// </summary>
     public bool IsResting(object account, out Exception? error)
     {
         lock (_lock)
         {
             _failures.TryGetValue(account, out var failure);
-            if (_hanging.ContainsKey(account) || (failure != null && _time.GetUtcNow() < failure.RestUntil))
+            if (Overdue(account).Length > 0 || (failure != null && _time.GetUtcNow() < failure.RestUntil))
             {
                 error = failure?.Error;
                 return true;
