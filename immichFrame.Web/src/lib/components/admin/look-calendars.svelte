@@ -113,7 +113,7 @@
 					class="bg-fill text-label-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px]"
 					><Glyph name="calendarHeart" size={15} stroke={2} /></span
 				>
-				<span class="min-w-0 flex-1 truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+				<span class="min-w-0 flex-1 truncate text-[0.9375rem] mac:text-[13px] md:text-[17px]"
 					>{calendarLabel(url)}</span
 				>
 				<button
@@ -142,7 +142,7 @@
 					aria-label="Calendar link"
 					aria-invalid={!!calendarProblem}
 					aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
-					class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
+					class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] md:text-[17px]"
 					onkeydown={(e) => e.key === 'Escape' && cancelCalendar()}
 				/>
 				<button
@@ -169,7 +169,7 @@
 			<button
 				id="add-calendar"
 				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[0.875rem]"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[17px]"
 				onclick={() => (addingCalendar = true)}>Add Calendar…</button
 			>
 		{/if}

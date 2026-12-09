@@ -86,7 +86,7 @@
 		class="hidden min-h-11 items-center justify-between gap-3 py-2 md:flex"
 		data-setting="Backup"
 	>
-		<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Settings file</span>
+		<span class="text-[0.9375rem] mac:text-[13px] md:text-[17px]">Settings file</span>
 		<span class="flex gap-2">
 			<!-- Export first, as on a phone. -->
 			<Btn size="small" variant="outline" color="secondary" class="if-hit" onclick={download}

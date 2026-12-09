@@ -34,7 +34,7 @@
      17 px, so h-6 would be 25.5 px. -->
 <span class="flex max-w-full min-w-0 mac:translate-x-[8px] mac:rtl:-translate-x-[8px]">
 	<label
-		class="if-popup relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:ps-2 text-[0.875rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary md:text-[0.8125rem] mac:h-[24px] mac:pe-[8px] mac:text-[13px] mac:leading-[1.375] transition-[background-color] pointer-fine:hover:bg-black/5 dark:pointer-fine:hover:bg-white/8 {disabled
+		class="if-popup relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:ps-2 text-[0.875rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary md:text-[17px] mac:h-[24px] mac:pe-[8px] mac:text-[13px] mac:leading-[1.375] transition-[background-color] pointer-fine:hover:bg-black/5 dark:pointer-fine:hover:bg-white/8 {disabled
 			? 'pointer-events-none opacity-40'
 			: ''}"
 	>

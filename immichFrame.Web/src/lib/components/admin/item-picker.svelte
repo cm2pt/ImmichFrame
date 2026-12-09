@@ -230,7 +230,7 @@
 				aria-controls="{uid}-results"
 				aria-activedescendant={combo.activeDescendant}
 				onkeydown={onSearchKey}
-				class="w-full bg-transparent text-[1rem] mac:text-[13px] outline-none placeholder:text-[#6e6e73] md:text-[0.875rem] dark:placeholder:text-[#a1a1a6]"
+				class="w-full bg-transparent text-[1rem] mac:text-[13px] outline-none placeholder:text-[#6e6e73] md:text-[17px] dark:placeholder:text-[#a1a1a6]"
 			/>
 		</div>
 		<ul
@@ -328,7 +328,7 @@
 					)
 						manualError = 'That doesn’t look like an ID or an Immich address with one.';
 				}}
-				class="bg-fill rounded-control w-full px-2.5 py-1.5 text-[1rem] mac:text-[13px] outline-none md:text-[0.875rem]"
+				class="bg-fill rounded-control w-full px-2.5 py-1.5 text-[1rem] mac:text-[13px] outline-none md:text-[17px]"
 			/>
 			<Btn type="submit" size="small" disabled={!manual.trim()}>Add</Btn>
 		</form>

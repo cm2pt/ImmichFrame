@@ -72,12 +72,12 @@
 	});
 </script>
 
-<!-- A sheet: on a computer it comes down from the top of the window, as a macOS sheet hangs
-     from the title bar; full screen on a phone. -->
+<!-- A sheet: on a Mac it comes down from the top of the window, as a macOS sheet hangs from the
+     title bar; an iPadOS form sheet, centred, on an iPad; full screen on a phone. -->
 <div
 	use:portal
 	bind:this={root}
-	class="if-admin fixed inset-0 z-50 flex items-end justify-center md:items-start md:px-6 md:pt-[52px] md:pb-6"
+	class="if-admin fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6 mac:items-start mac:pt-[52px]"
 	style="background:transparent"
 >
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -95,8 +95,8 @@
 		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none md:mt-0 md:h-auto md:max-h-[calc(100dvh-76px)] md:w-[30rem] md:rounded-[12px] mac:rounded-t-none md:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:md:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 		transition:sheetMotion
 	>
-		<!-- Phone: an iOS page sheet, with a grabber and a nav bar. Desktop: a macOS sheet, with
-		     no title bar and its buttons at the bottom right. -->
+		<!-- Phone: an iOS page sheet, with a grabber and a nav bar; an iPad's has the nav bar too.
+		     Mac: a macOS sheet, with no title bar and its buttons at the bottom right. -->
 		<!-- The grabber is a picture of a handle, as on iOS: not a control for VoiceOver or the
 		     keyboard (Cancel and Done are), though a tap on it still closes, with a full-size hit area. -->
 		<button
@@ -107,19 +107,19 @@
 			onclick={onclose}
 		></button>
 		<div
-			class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5 md:hidden"
+			class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5 mac:hidden"
 		>
 			{#if confirm}
 				<button
 					type="button"
-					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary"
+					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary md:text-[17px]"
 					onclick={onclose}>Cancel</button
 				>
 			{:else}
 				<span></span>
 			{/if}
 			<h2
-				class="truncate text-[1.0625rem] mac:text-[13px] font-semibold md:text-[0.9375rem] {hideTitle
+				class="truncate text-[1.0625rem] mac:text-[13px] font-semibold md:text-[17px] {hideTitle
 					? 'invisible'
 					: ''}"
 			>
@@ -127,7 +127,7 @@
 			</h2>
 			<button
 				type="button"
-				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
+				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[17px]"
 				disabled={confirm ? confirm.disabled : doneDisabled}
 				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
 			>
@@ -135,7 +135,9 @@
 		<div class="flex-1 overflow-y-auto px-4 py-5 md:px-5 md:pt-6">
 			{#if !hideTitle}
 				<!-- macOS sheets have no title bar: the sheet says what it is, centred, in bold. -->
-				<h2 class="mb-4 hidden text-center text-[0.9375rem] mac:text-[13px] font-semibold md:block">
+				<h2
+					class="mb-4 hidden text-center text-[0.9375rem] mac:text-[13px] font-semibold mac:block"
+				>
 					{title}
 				</h2>
 			{/if}
@@ -143,7 +145,7 @@
 				{@render children()}
 			</div>
 		</div>
-		<div class="hidden justify-end gap-2 px-5 pt-1 pb-5 md:flex">
+		<div class="hidden justify-end gap-2 px-5 pt-1 pb-5 mac:flex">
 			{#if actions}
 				{@render actions()}
 			{:else if confirm}

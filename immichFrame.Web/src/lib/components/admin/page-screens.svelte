@@ -201,10 +201,10 @@
 					<Glyph name="triangleAlert" size={17} stroke={2} />
 				</span>
 				<div class="min-w-0 flex-1">
-					<p class="truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">
+					<p class="truncate text-[0.9375rem] mac:text-[13px] md:text-[17px]">
 						{screenName(screen)}
 					</p>
-					<p class="text-label-2 text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]">
+					<p class="text-label-2 text-[0.8125rem] mac:text-[11px] md:text-[15px]">
 						{[
 							device.label,
 							screen.sentSecret ? 'Wrong secret' : 'No secret',
@@ -264,7 +264,7 @@
 		{#if connected && screens.some((x) => x.clientIdentifier === connected)}
 			{@const fresh = screens.find((x) => x.clientIdentifier === connected)!}
 			<p
-				class="flex items-center gap-2 border-b border-sep py-2.5 text-[0.9375rem] mac:text-[13px] font-medium md:text-[0.875rem]"
+				class="flex items-center gap-2 border-b border-sep py-2.5 text-[0.9375rem] mac:text-[13px] font-medium md:text-[17px]"
 				role="status"
 				transition:slide={{ duration: 200 }}
 			>
@@ -311,7 +311,7 @@
 										? `rename-error-${screen.clientIdentifier}`
 										: undefined}
 									placeholder={screenName(screen)}
-									class="bg-fill h-8 min-w-0 flex-[1_1_12rem] rounded-[7px] px-2.5 text-[0.9375rem] mac:text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
+									class="bg-fill h-8 min-w-0 flex-[1_1_12rem] rounded-[7px] px-2.5 text-[0.9375rem] mac:text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-primary mac:h-7 md:text-[17px]"
 									onkeydown={(e) => {
 										if (e.key === 'Escape') {
 											e.preventDefault();
@@ -339,13 +339,11 @@
 						{:else}
 							<!-- Wraps rather than cutting off: the number that tells two unnamed tablets apart
 							     is at the end. -->
-							<p
-								class="text-[0.9375rem] mac:text-[13px] [overflow-wrap:anywhere] md:text-[0.875rem]"
-							>
+							<p class="text-[0.9375rem] mac:text-[13px] [overflow-wrap:anywhere] md:text-[17px]">
 								{screenName(screen)}
 							</p>
 							<p
-								class="text-label-2 flex items-start gap-1.5 text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]"
+								class="text-label-2 flex items-start gap-1.5 text-[0.8125rem] mac:text-[11px] md:text-[15px]"
 							>
 								<span
 									class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {live

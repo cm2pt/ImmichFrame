@@ -121,11 +121,11 @@
 			<!-- While checking, the two lines keep their room (the card doesn't change height) and
 			     "Checking…" sits centred in it with a small spinner. -->
 			<div class={checking ? 'invisible' : ''} aria-hidden={checking}>
-				<p class="text-[1.0625rem] mac:text-[13px] font-semibold md:text-[0.9375rem]">
+				<p class="text-[1.0625rem] mac:text-[13px] font-semibold md:text-[17px]">
 					{status.title}
 				</p>
 				<p
-					class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] mac:text-[11px] leading-snug md:text-[0.8125rem]"
+					class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] mac:text-[11px] leading-snug md:text-[15px]"
 				>
 					{#if status.text}
 						<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
@@ -137,7 +137,7 @@
 			</div>
 			{#if checking}
 				<p
-					class="text-label-2 absolute inset-0 flex items-center gap-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+					class="text-label-2 absolute inset-0 flex items-center gap-2 text-[0.9375rem] mac:text-[13px] md:text-[17px]"
 				>
 					<ActivitySpinner />
 					Checking…
@@ -161,7 +161,7 @@
 {#snippet action(cls: string)}
 	<button
 		type="button"
-		class="{cls} if-hit min-h-11 shrink-0 items-center gap-0.5 text-left text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary md:min-h-0 md:rounded-full md:px-3 md:py-1 md:text-[0.8125rem] md:font-medium md:hover:bg-primary/10"
+		class="{cls} if-hit min-h-11 shrink-0 items-center gap-0.5 text-left text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary md:min-h-0 md:rounded-full md:px-3 md:py-1 md:text-[15px] md:font-medium md:hover:bg-primary/10"
 		onclick={act}
 	>
 		<span

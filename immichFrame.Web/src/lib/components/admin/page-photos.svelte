@@ -358,11 +358,11 @@
 			>
 				<Monogram name={monogramOf(accountLabel(account, i, libraries[i]))} avatarOf={i} />
 				<span class="min-w-0 flex-1">
-					<span class="block truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+					<span class="block truncate text-[0.9375rem] mac:text-[13px] md:text-[17px]"
 						>{accountLabel(account, i, libraries[i])}</span
 					>
 					<span
-						class="text-label-2 flex items-center gap-1.5 text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]"
+						class="text-label-2 flex items-center gap-1.5 text-[0.8125rem] mac:text-[11px] md:text-[15px]"
 						>{#if unreachable(i)}<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"
 							></span>{/if}<span class="min-w-0 truncate">{summary(account, i)}</span></span
 					>
@@ -382,7 +382,7 @@
 		<button
 			type="button"
 			id="photos-add-account"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[0.875rem]"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[17px]"
 			onclick={startNewAccount}
 		>
 			Add Immich Account…
@@ -406,7 +406,7 @@
 			</p>
 		{/if}
 		<p
-			class="text-label-2 text-[0.875rem] mac:text-[11px] transition-opacity md:text-[0.8125rem] {recounting &&
+			class="text-label-2 text-[0.875rem] mac:text-[11px] transition-opacity md:text-[15px] {recounting &&
 			matching[i] != null
 				? 'opacity-40'
 				: ''}"
@@ -466,7 +466,7 @@
 		<button
 			type="button"
 			id="remove-account-{i}"
-			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[17px] dark:text-[#ff6961]"
 			onclick={() => (confirmRemove = i)}
 		>
 			Remove Account…
@@ -477,7 +477,7 @@
 			<button
 				type="button"
 				id="photos-add-account"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
 				onclick={startNewAccount}
 			>
 				Add Immich Account…

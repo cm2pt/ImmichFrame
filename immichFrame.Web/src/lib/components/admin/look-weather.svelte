@@ -108,13 +108,13 @@
 			     OpenWeatherMap. -->
 	{#if !general.weatherApiKey && !settingUpWeather}
 		<div class="flex min-h-11 items-center justify-between gap-3 py-2" data-setting="API key">
-			<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Weather</span>
+			<span class="text-[0.9375rem] mac:text-[13px] md:text-[17px]">Weather</span>
 			<span class="flex items-center gap-3">
-				<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Off</span>
+				<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[17px]">Off</span>
 				<button
 					type="button"
 					id="weather-set-up"
-					class="if-hit text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
+					class="if-hit text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
 					onclick={setUpWeather}>Set Up…</button
 				>
 			</span>
@@ -135,16 +135,16 @@
 			{#if general.weatherApiKey?.startsWith('saved-key:') && !replacingWeatherKey}
 				<!-- A saved key is never sent to the page: it shows as Saved, and Replace… takes a new one. -->
 				<div class="flex min-h-11 items-center justify-between gap-4 py-1" data-setting="API key">
-					<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">API key</span>
+					<span class="text-[0.9375rem] mac:text-[13px] md:text-[17px]">API key</span>
 					<span class="flex items-center gap-3">
 						<span
-							class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem] {place.refused
+							class="text-[0.9375rem] mac:text-[13px] md:text-[17px] {place.refused
 								? 'text-[#d70015] dark:text-[#ff6961]'
 								: 'text-label-2'}">{place.refused ? 'Not Accepted' : 'Saved'}</span
 						>
 						<button
 							type="button"
-							class="if-hit text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
+							class="if-hit text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
 							onclick={async () => {
 								newWeatherKey = '';
 								replacingWeatherKey = true;
@@ -219,9 +219,9 @@
 				aria-describedby={badLatLong ? 'latlong-error' : undefined}
 				onclick={() => (locationSheet = true)}
 			>
-				<span class="flex-1 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Location</span>
+				<span class="flex-1 text-[0.9375rem] mac:text-[13px] md:text-[17px]">Location</span>
 				<span
-					class="min-w-0 truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem] {badLatLong
+					class="min-w-0 truncate text-[0.9375rem] mac:text-[13px] md:text-[17px] {badLatLong
 						? 'text-[#d70015] dark:text-[#ff6961]'
 						: 'text-label-2'}">{locationLabel}</span
 				>
@@ -255,7 +255,7 @@
 				/>
 				<button
 					type="button"
-					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
+					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
 					onclick={() => (general.weatherIconUrl = null)}>Use the Standard Icons</button
 				>
 			{/if}
@@ -289,7 +289,7 @@
 				<button
 					type="button"
 					id="weather-turn-off"
-					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] focus-visible:outline-2 focus-visible:outline-primary md:text-[0.875rem] dark:text-[#ff6961]"
+					class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] focus-visible:outline-2 focus-visible:outline-primary md:text-[17px] dark:text-[#ff6961]"
 					onclick={() => (confirmTurnOff = true)}>Turn Off Weather…</button
 				>
 			{/if}

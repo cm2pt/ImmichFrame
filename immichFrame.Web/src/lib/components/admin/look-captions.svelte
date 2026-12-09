@@ -115,7 +115,7 @@
 					aria-label={color.name}
 					title={color.name}
 					{disabled}
-					class="if-hit h-[30px] w-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {selected
+					class="if-hit h-[30px] w-[30px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 mac:h-6 mac:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {selected
 						? 'outline-2 outline-offset-2 outline-primary'
 						: ''}"
 					style="background:{color.value}"
@@ -124,7 +124,7 @@
 			{/each}
 		</div>
 		<label
-			class="if-hit relative h-[30px] w-[30px] cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary md:h-6 md:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {custom
+			class="if-hit relative h-[30px] w-[30px] cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary mac:h-6 mac:w-6 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)] {custom
 				? 'outline-2 outline-offset-2 outline-primary'
 				: ''} {disabled ? 'pointer-events-none opacity-40' : ''}"
 			style="background:{custom

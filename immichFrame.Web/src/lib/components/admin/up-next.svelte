@@ -35,7 +35,7 @@
 			</p>
 		{:else if empty}
 			<!-- Nothing to sample: no account yet, or nothing matches what's turned on. -->
-			<p class="text-label-2 text-center text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]">
+			<p class="text-label-2 text-center text-[0.875rem] mac:text-[11px] md:text-[15px]">
 				No photos to show yet. Add an account, or turn on more photos for one.
 			</p>
 		{:else}

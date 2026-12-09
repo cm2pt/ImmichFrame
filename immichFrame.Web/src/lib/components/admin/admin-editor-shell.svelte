@@ -1030,7 +1030,7 @@
 							<h1
 								data-page-title
 								tabindex="-1"
-								class="text-[2.125rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[2rem] md:tracking-[-0.025em]"
+								class="text-[2.125rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[34px] md:tracking-[-0.025em]"
 							>
 								{title}
 							</h1>

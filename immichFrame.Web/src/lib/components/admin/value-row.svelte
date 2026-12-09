@@ -31,14 +31,14 @@
 	class="border-sep flex min-h-11 flex-wrap items-center gap-x-4 gap-y-0.5 border-t py-1.5 first:border-t-0"
 	data-setting={title}
 >
-	<span class="shrink-0 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">{title}</span>
+	<span class="shrink-0 text-[0.9375rem] mac:text-[13px] md:text-[17px]">{title}</span>
 	<span
 		class="flex max-w-full items-center justify-end gap-4 {secret && !revealed
 			? 'min-w-0 flex-1'
 			: 'shrink-0 grow'}"
 	>
 		<span
-			class="text-label-2 min-w-0 text-right text-[0.9375rem] mac:text-[13px] select-all md:text-[0.875rem] {secret &&
+			class="text-label-2 min-w-0 text-right text-[0.9375rem] mac:text-[13px] select-all md:text-[17px] {secret &&
 			!revealed
 				? 'truncate tracking-[0.15em]'
 				: '[overflow-wrap:anywhere]'}">{secret && !revealed ? '••••••••••••' : value}</span
@@ -46,14 +46,14 @@
 		{#if secret}
 			<button
 				type="button"
-				class="if-hit shrink-0 text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
+				class="if-hit shrink-0 text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
 				onclick={() => (revealed = !revealed)}>{revealed ? 'Hide' : 'Show'}</button
 			>
 		{/if}
 		{#if copyable}
 			<button
 				type="button"
-				class="if-hit shrink-0 text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
+				class="if-hit shrink-0 text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
 				onclick={copy}>{copied ? 'Copied' : 'Copy'}</button
 			>
 		{/if}

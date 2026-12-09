@@ -51,7 +51,7 @@
 			<div class="min-w-0">
 				<p
 					id="{uid}-title"
-					class="text-[0.9375rem] mac:text-[13px] leading-snug md:text-[0.875rem] {disabled
+					class="text-[0.9375rem] mac:text-[13px] leading-snug md:text-[17px] {disabled
 						? 'text-label-3'
 						: ''}"
 				>
@@ -59,7 +59,7 @@
 				</p>
 				{#if description}
 					<p
-						class="text-label-2 mt-0.5 text-[0.8125rem] mac:text-[11px] leading-snug md:text-[0.75rem]"
+						class="text-label-2 mt-0.5 text-[0.8125rem] mac:text-[11px] leading-snug md:text-[15px]"
 					>
 						{description}
 					</p>

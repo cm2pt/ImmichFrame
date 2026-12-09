@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { createRawSnippet } from 'svelte';
+import { render } from 'svelte/server';
+import Sheet from './sheet.svelte';
+import AlertDialog from './alert-dialog.svelte';
+
+const children = createRawSnippet(() => ({ render: () => '<p>Made-up content</p>' }));
+const sheet = () =>
+	render(Sheet, { props: { title: 'Change Password', onclose: () => {}, children } }).body;
+/** The opening tag of the first element whose class list contains `marker`. */
+const tag = (body: string, marker: string) =>
+	new RegExp(`<[a-z0-9]+\\b[^>]*class="[^"]*${marker}[^"]*"[^>]*>`).exec(body)![0];
+
+describe('a sheet on each platform', () => {
+	it('REGRESSION: an iPad gets the nav bar with Cancel and Done, not the Mac’s bottom buttons', () => {
+		// From 768 px every device got the macOS sheet: no nav bar, and 13.8 px push buttons at
+		// the bottom, under a finger on an iPad.
+		const body = sheet();
+		expect(tag(body, 'grid-cols-\\[1fr_auto_1fr\\]')).toMatch(/(\s|")mac:hidden(\s|")/);
+		expect(tag(body, 'justify-end gap-2 px-5')).toMatch(/hidden[^"]*(\s)mac:flex(\s|")/);
+	});
+
+	it('hangs from the toolbar only on a Mac; an iPad’s is centred', () => {
+		const body = sheet();
+		const backdrop = tag(body, 'fixed inset-0 z-50');
+		expect(backdrop).toContain('md:items-center');
+		expect(backdrop).toContain('mac:items-start mac:pt-[52px]');
+	});
+});
+
+describe('an alert on each platform', () => {
+	it('REGRESSION: an iPad gets iOS’s alert; the app icon and push buttons are a Mac’s', () => {
+		const { body } = render(AlertDialog, {
+			props: {
+				title: 'Remove Grandma?',
+				buttons: [
+					{ label: 'Cancel', role: 'cancel', onclick: () => {} },
+					{ label: 'Remove', role: 'destructive', onclick: () => {} }
+				]
+			}
+		});
+		expect(body).not.toMatch(/(?<![\w-])md:/);
+		expect(tag(body, 'mb-2\\.5 hidden h-12')).toContain('mac:block');
+	});
+});

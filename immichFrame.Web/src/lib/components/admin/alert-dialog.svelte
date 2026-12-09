@@ -154,32 +154,32 @@
 		aria-modal="true"
 		aria-labelledby="{uid}-title"
 		aria-describedby={message ? `${uid}-message` : undefined}
-		class="relative w-[270px] overflow-hidden rounded-[14px] bg-[rgb(242_242_247/0.97)] text-center shadow-[0_16px_48px_rgb(0_0_0/0.25)] backdrop-blur-xl md:w-[260px] md:rounded-[12px] dark:bg-[rgb(44_44_46/0.97)]"
+		class="relative w-[270px] overflow-hidden rounded-[14px] bg-[rgb(242_242_247/0.97)] text-center shadow-[0_16px_48px_rgb(0_0_0/0.25)] backdrop-blur-xl mac:w-[260px] mac:rounded-[12px] dark:bg-[rgb(44_44_46/0.97)]"
 		transition:scale={{ start: 1.08, duration: 180, easing: cubicOut }}
 	>
 		<div class="px-4 pt-5 pb-4">
 			<!-- A Mac alert carries the app's icon. -->
-			<img src="/logo.svg" alt="" class="mx-auto mb-2.5 hidden h-12 w-12 md:block" />
+			<img src="/logo.svg" alt="" class="mx-auto mb-2.5 hidden h-12 w-12 mac:block" />
 			<h2
 				id="{uid}-title"
-				class="text-[17px] leading-snug font-semibold md:text-[13px] md:font-bold"
+				class="text-[17px] leading-snug font-semibold mac:text-[13px] mac:font-bold"
 			>
 				{title}
 			</h2>
 			{#if message}
 				<!-- A line break in the message starts a note of its own ("Unsaved changes will be
 				     lost."), a little apart from the rest. -->
-				<div id="{uid}-message" class="mt-1 text-[13px] leading-snug md:text-[11px]">
+				<div id="{uid}-message" class="mt-1 text-[13px] leading-snug mac:text-[11px]">
 					{#each message.split('\n') as part, i (i)}
 						<p class={i ? 'mt-1' : ''}>{part}</p>
 					{/each}
 				</div>
 			{/if}
 		</div>
-		<!-- iPhone: text buttons under a hairline. -->
+		<!-- iPhone and iPad: text buttons under a hairline. -->
 		<div
 			data-alert-row
-			class="border-sep border-t md:hidden {stacked
+			class="border-sep border-t mac:hidden {stacked
 				? 'flex flex-col'
 				: buttons.length === 1
 					? 'grid grid-cols-1'
@@ -204,10 +204,10 @@
 		<div
 			data-alert-row
 			class="hidden gap-2 px-4 pb-4 {stacked
-				? 'md:flex md:flex-col'
+				? 'mac:flex mac:flex-col'
 				: buttons.length === 1
-					? 'md:grid md:grid-cols-1'
-					: 'md:grid md:grid-cols-2'}"
+					? 'mac:grid mac:grid-cols-1'
+					: 'mac:grid mac:grid-cols-2'}"
 		>
 			{#each macOrder as button (button.label)}
 				<button
