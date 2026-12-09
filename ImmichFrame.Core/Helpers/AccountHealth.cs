@@ -257,13 +257,13 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         return pending;
     }
 
+    /// <summary>Whether the account answered in time lately and has nothing overdue (under the lock).</summary>
+    private bool Proven(object account) => _proven.Contains(account) && Overdue(account).Length == 0;
+
     /// <summary>
     /// The calls to the account that are overdue (under the lock): one a request gave up on, or
     /// one running past the deadline although nobody could stop waiting for it.
     /// </summary>
-    /// <summary>Whether the account answered in time lately and has nothing overdue (under the lock).</summary>
-    private bool Proven(object account) => _proven.Contains(account) && Overdue(account).Length == 0;
-
     private Task[] Overdue(object account)
     {
         var late = _hanging.TryGetValue(account, out var hanging) ? hanging.ToList() : [];

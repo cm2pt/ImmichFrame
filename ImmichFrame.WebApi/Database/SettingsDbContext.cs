@@ -52,10 +52,10 @@ public class SettingsHistoryEntry
     /// <summary>The <see cref="SettingsDocument.Version"/> this JSON had while it was current.</summary>
     public long Version { get; set; }
 
-    // Raw ServerSettings V2 JSON, same form as SettingsDocument.Json
     /// <summary>Copied from the document: the version this one restored, if any.</summary>
     public long? RestoredFromVersion { get; set; }
 
+    /// <summary>Raw ServerSettings V2 JSON, same form as <see cref="SettingsDocument.Json"/>.</summary>
     public string Json { get; set; } = "{}";
 
     /// <summary>When this version was saved (became current).</summary>
