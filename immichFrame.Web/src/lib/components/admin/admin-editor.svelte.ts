@@ -326,7 +326,8 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		'hours',
 		advanced('Refresh albums and people')
 	);
-	range(g.calendarDaysAhead, 0, 365, 'Show events for', 'days', {
+	// The frame shows events for at most a month ahead (the server checks the same range).
+	range(g.calendarDaysAhead, 1, 31, 'Show events for', 'days', {
 		...weather('Show events for'),
 		then: ['Calendars']
 	});

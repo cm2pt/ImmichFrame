@@ -61,6 +61,20 @@ describe('generalProblems', () => {
 	});
 });
 
+// REGRESSION: the page took 0 to 365 days ahead, but the frame shows at most 31 and the server
+// refuses the rest with this same message.
+describe('Show events for', () => {
+	const said = (calendarDaysAhead: number) =>
+		generalProblems({ calendarDaysAhead }).map((p) => p.text);
+	it('takes whole days from 1 to 31, in the server’s words', () => {
+		expect([1, 7, 31].flatMap(said)).toEqual([]);
+		for (const days of [0, 32, 200])
+			expect(said(days)).toEqual([
+				'“Show events for” must be a whole number of days from 1 to 31.'
+			]);
+	});
+});
+
 describe('isLatLong and validDays', () => {
 	it('reads coordinates', () => {
 		expect(isLatLong('38.72, -9.14')).toBe(true);
