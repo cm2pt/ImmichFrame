@@ -9,6 +9,7 @@
 	import Segmented from './segmented.svelte';
 	import SettingRow from './setting-row.svelte';
 	import { weatherRowSummary } from './look-summaries';
+	import { shortDuration, spelledDuration } from './admin-history';
 
 	interface Props {
 		general: GeneralSettings;
@@ -73,14 +74,6 @@
 		});
 		return best;
 	});
-	// Seconds, minutes or hours, as a person would say it (a saved 86400 is "24 h", not "1440 min").
-	const duration = (s: number) => {
-		if (s < 60) return s === 1 ? '1 second' : `${s} seconds`;
-		if (s < 3600) return s % 60 === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${s % 60} s`;
-		const h = Math.floor(s / 3600);
-		const m = Math.round((s % 3600) / 60);
-		return m ? `${h} h ${m} min` : `${h} h`;
-	};
 	let perHour = $derived((3600 / Math.max(interval, 1)) * (get('layout') === 'splitview' ? 2 : 1));
 	let perHourText = $derived(
 		perHour < 1
@@ -145,14 +138,14 @@
 				step="1"
 				value={stepIndex}
 				aria-label="Time on each photo"
-				aria-valuetext={duration(interval)}
+				aria-valuetext={spelledDuration(interval)}
 				class="if-slider min-w-0 flex-1 sm:w-52 sm:flex-none"
 				style="--fill:{(stepIndex / (steps.length - 1)) * 100}%"
 				oninput={(e) => (general.interval = steps[Number(e.currentTarget.value)])}
 			/>
 			<span
 				class="text-label-2 shrink-0 text-right text-[0.875rem] mac:text-[13px] tabular-nums sm:w-20"
-				>{duration(interval)}</span
+				>{shortDuration(interval)}</span
 			>
 		{/snippet}
 	</SettingRow>

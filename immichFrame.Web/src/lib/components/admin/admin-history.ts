@@ -105,9 +105,10 @@ const values: Record<string, Record<string, string>> = {
 	}
 };
 
-// "1 second", "30 seconds", "1 minute 30 seconds", "2 hours": units spelled out, in a sentence.
+// "1 second", "30 seconds", "1 minute 30 seconds", "2 hours": units spelled out, as a sentence
+// says them (toasts, History, VoiceOver's aria-valuetext).
 const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-function spelledDuration(s: number): string {
+export function spelledDuration(s: number): string {
 	if (s < 60) return unit(s, 'second');
 	if (s < 3600) {
 		const m = Math.floor(s / 60);
@@ -116,6 +117,19 @@ function spelledDuration(s: number): string {
 	const h = Math.floor(s / 3600);
 	const m = Math.round((s % 3600) / 60);
 	return m ? `${unit(h, 'hour')} ${unit(m, 'minute')}` : unit(h, 'hour');
+}
+
+/**
+ * A duration as a control's value label shows it, abbreviated in one style: "45 s", "1 min",
+ * "1 min 30 s", "2 h 5 min" (a saved 86400 is "24 h", not "1440 min"). Sentences spell the units
+ * out (spelledDuration).
+ */
+export function shortDuration(s: number): string {
+	if (s < 60) return `${s} s`;
+	if (s < 3600) return s % 60 === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${s % 60} s`;
+	const h = Math.floor(s / 3600);
+	const m = Math.round((s % 3600) / 60);
+	return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 /**
