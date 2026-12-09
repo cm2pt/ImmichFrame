@@ -133,6 +133,25 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
+        // A frame's first requests (config, photos, weather, calendar) arrive together: the name
+        // went to whichever request didn't create the shared entry, and was lost.
+        [Test]
+        public async Task ExpectNamed_SurvivesTheScreensFirstRequestsArrivingTogether()
+        {
+            var registry = CreateRegistry();
+            var ids = Enumerable.Range(1, 20).Select(i => $"Screen {i}").ToList();
+            foreach (var id in ids) await registry.ExpectNamedAsync(id);
+
+            await Task.WhenAll(ids.SelectMany(id => Enumerable.Range(0, 8).Select(_ => Task.Run(() => registry.RecordAsync(id, null, null)))));
+
+            await using var db = _db.CreateDbContext();
+            Assert.Multiple(async () =>
+            {
+                Assert.That((await registry.GetScreensAsync()).Select(s => s.Name), Is.EquivalentTo(ids));
+                Assert.That(await db.Screens.AsNoTracking().Select(s => s.Name).ToListAsync(), Is.EquivalentTo(ids));
+            });
+        }
+
         [Test]
         public async Task ExpectNamed_OnlyNamesThatScreen_AndNotWithATakenName()
         {

@@ -113,23 +113,32 @@ public class ScreenRegistry
                 await ForgetAsync(oldest);
             }
 
-            // A link from Add a Screen names the screen by its identifier: that's its name.
-            var named = _expected.TryRemove(id, out var expectedAt) && now - expectedAt <= ExpectedRetention
-                ? FreeName(id, id)
-                : null;
             entry = _screens.GetOrAdd(id, _ => new Entry
             {
-                Record = new ScreenRecord { ClientIdentifier = id, Name = named, FirstSeenUtc = now, LastSeenUtc = now }
+                Record = new ScreenRecord { ClientIdentifier = id, FirstSeenUtc = now, LastSeenUtc = now }
             });
         }
+
+        // A link from Add a Screen calls the screen by the name typed there: that's its name. A
+        // screen's first requests come in parallel, so whichever takes the name gives it to the one
+        // entry they share, and writes it.
+        var expectedName = !_expected.IsEmpty && _expected.TryRemove(id, out var expectedAt) && now - expectedAt <= ExpectedRetention
+            ? FreeName(id, id)
+            : null;
 
         bool persist;
         lock (entry)
         {
+            var named = expectedName != null && string.IsNullOrEmpty(entry.Record.Name);
+            if (named)
+            {
+                entry.Record.Name = expectedName;
+            }
+
             entry.Record.LastSeenUtc = now;
             entry.Record.UserAgent = userAgent ?? entry.Record.UserAgent;
             entry.Record.RemoteAddress = remoteAddress ?? entry.Record.RemoteAddress;
-            persist = entry.PersistedAtUtc == null || now - entry.PersistedAtUtc.Value >= PersistInterval;
+            persist = named || entry.PersistedAtUtc == null || now - entry.PersistedAtUtc.Value >= PersistInterval;
             if (persist)
             {
                 entry.PersistedAtUtc = now;
