@@ -86,4 +86,11 @@ describe('signedInAs', () => {
 		expect(signedInAs(account('Grandpa'), library(null))).toBeNull();
 		expect(signedInAs(account('Grandpa'), undefined)).toBeNull();
 	});
+
+	// REGRESSION: a lookup that failed after one that worked kept the user's name, so "Signed in
+	// as Rosa" stayed above "Immich didn’t accept the API key".
+	it('says nothing unless the library was just read', () => {
+		expect(signedInAs(account('Grandpa'), { ...library('Rosa'), state: 'error' })).toBeNull();
+		expect(signedInAs(account('Grandpa'), { ...library('Rosa'), state: 'loading' })).toBeNull();
+	});
 });

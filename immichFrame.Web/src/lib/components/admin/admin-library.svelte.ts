@@ -211,10 +211,12 @@ export function accountLabel(
  * Whose Immich account the key opens, for an account that goes by another name here ("Signed in
  * as Rosa" under Grandpa), as Internet Accounts shows the signed-in identity. Read by the server
  * from Immich with the account's key (the key never reaches the page); nothing when Immich didn't
- * say, or when the name here is already that user's.
+ * say, when the name here is already that user's, or while the library isn't read (a failed
+ * lookup keeps the name it read before, which would sit above the error as if all were well).
  */
 export function signedInAs(account: ServerAccountSettings, library?: AccountLibrary) {
-	const user = cleanName(library?.userName);
+	if (library?.state !== 'ready') return null;
+	const user = cleanName(library.userName);
 	if (!user || !cleanName(account.name) || nameKey(account.name) === nameKey(user)) return null;
 	return `Signed in as ${user}`;
 }

@@ -414,29 +414,34 @@
 				{accountLabel(accounts[i], i, libraries[i])}
 			</p>
 		{/if}
-		{#if signedIn}
-			<!-- Whose Immich account the key opens, when the account goes by another name here. -->
-			<p class="text-label-2 text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]">{signedIn}</p>
-		{/if}
-		<p
-			class="text-label-2 text-[0.875rem] mac:text-[11px] transition-opacity md:text-[0.8125rem] {recounting &&
-			matching[i] != null
-				? 'opacity-40'
-				: ''}"
-			aria-live="polite"
-			aria-busy={recounting}
-		>
-			{[
-				hostOf(accounts[i].immichServerUrl),
+		<!-- The caption lines sit together, as under an account in Internet Accounts. -->
+		<div class="flex flex-col">
+			{#if signedIn}
+				<!-- Whose Immich account the key opens, when the account goes by another name here. -->
+				<p class="text-label-2 text-[0.875rem] mac:text-[11px] leading-snug md:text-[0.8125rem]">
+					{signedIn}
+				</p>
+			{/if}
+			<p
+				class="text-label-2 text-[0.875rem] mac:text-[11px] leading-snug transition-opacity md:text-[0.8125rem] {recounting &&
 				matching[i] != null
-					? inRotation(matching[i]!, memoriesOn(accounts[i])).replace(/\.$/, '')
-					: unreachable(i)
-						? ''
-						: summary(accounts[i], i)
-			]
-				.filter(Boolean)
-				.join(' · ')}
-		</p>
+					? 'opacity-40'
+					: ''}"
+				aria-live="polite"
+				aria-busy={recounting}
+			>
+				{[
+					hostOf(accounts[i].immichServerUrl),
+					matching[i] != null
+						? inRotation(matching[i]!, memoriesOn(accounts[i])).replace(/\.$/, '')
+						: unreachable(i)
+							? ''
+							: summary(accounts[i], i)
+				]
+					.filter(Boolean)
+					.join(' · ')}
+			</p>
+		</div>
 	</div>
 	{@const status = stillCurrent(statuses[i], accounts[i])}
 	<!-- The account's server, key and name, edited in place: they save as you leave each field,
@@ -528,6 +533,8 @@
 					? 'Add Anyway'
 					: 'Add',
 			disabled: !draftReady || verifying,
+			// After a failed check: going ahead anyway is never the default (only a click adds it).
+			plain: !verifying && !!draft && failedFor === connectionOf(draft),
 			onconfirm: addDraft
 		}}
 	>
