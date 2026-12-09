@@ -39,7 +39,10 @@ public class ScreenRegistry
 {
     public static readonly TimeSpan PersistInterval = TimeSpan.FromMinutes(1);
 
-    /// <summary>A cap on remembered screens, so a misbehaving client cannot fill the database.</summary>
+    /// <summary>
+    /// A cap on remembered screens, so a misbehaving client cannot fill the database. A new screen
+    /// past it takes the place of the one seen longest ago.
+    /// </summary>
     public const int MaxScreens = 200;
 
     /// <summary>A cap on remembered rejections, which are kept in memory only.</summary>
@@ -95,9 +98,11 @@ public class ScreenRegistry
 
         if (!_screens.TryGetValue(id, out var entry))
         {
-            if (_screens.Count >= MaxScreens)
+            // Full: the screen seen longest ago makes room. A screen in use now must not be
+            // turned away because of old ones that were never forgotten.
+            while (_screens.Count >= MaxScreens && OldestScreen() is { } oldest)
             {
-                return;
+                await ForgetAsync(oldest);
             }
 
             entry = _screens.GetOrAdd(id, _ => new Entry
@@ -107,7 +112,6 @@ public class ScreenRegistry
         }
 
         bool persist;
-        ScreenRecord snapshot;
         lock (entry)
         {
             entry.Record.LastSeenUtc = now;
@@ -118,15 +122,32 @@ public class ScreenRegistry
             {
                 entry.PersistedAtUtc = now;
             }
-
-            snapshot = Copy(entry.Record);
         }
 
         if (persist)
         {
-            await WriteAsync(snapshot);
+            await WriteAsync(id, entry);
         }
     }
+
+    /// <summary>
+    /// The screen to forget when the list is full: the one seen longest ago among those nobody
+    /// has named, since a name is the admin's own work. A named screen goes only when every
+    /// screen has a name.
+    /// </summary>
+    private string? OldestScreen() =>
+        _screens
+            .Select(e =>
+            {
+                lock (e.Value)
+                {
+                    return (Id: e.Key, Named: !string.IsNullOrEmpty(e.Value.Record.Name), e.Value.Record.LastSeenUtc);
+                }
+            })
+            .OrderBy(e => e.Named)
+            .ThenBy(e => e.LastSeenUtc)
+            .Select(e => e.Id)
+            .FirstOrDefault();
 
     /// <summary>
     /// Records a request turned away for a wrong or missing secret. Kept in memory only, capped
@@ -235,16 +256,14 @@ public class ScreenRegistry
             return false;
         }
 
-        ScreenRecord snapshot;
         lock (entry)
         {
             // Invisible characters alone aren't a name (as for accounts): the row would be blank.
             var clean = SettingsService.CleanName(name);
             entry.Record.Name = clean.Length == 0 ? null : Truncate(clean, MaxNameLength);
-            snapshot = Copy(entry.Record);
         }
 
-        await WriteAsync(snapshot);
+        await WriteAsync(clientIdentifier, entry);
         return true;
     }
 
@@ -319,7 +338,12 @@ public class ScreenRegistry
         }
     }
 
-    private async Task WriteAsync(ScreenRecord snapshot)
+    /// <summary>
+    /// Writes a screen as it is now. The record is read under the write lock, not when the write
+    /// was asked for: a heartbeat's older copy can't land after a rename and undo it, and a screen
+    /// forgotten in the meantime isn't written back.
+    /// </summary>
+    private async Task WriteAsync(string id, Entry entry)
     {
         if (_dbFactory == null)
         {
@@ -329,7 +353,18 @@ public class ScreenRegistry
         await _writeLock.WaitAsync();
         try
         {
+            if (!_screens.TryGetValue(id, out var current) || !ReferenceEquals(current, entry))
+            {
+                return;
+            }
+
             await using var db = await _dbFactory.CreateDbContextAsync();
+            ScreenRecord snapshot;
+            lock (entry)
+            {
+                snapshot = Copy(entry.Record);
+            }
+
             var row = await db.Screens.FindAsync(snapshot.ClientIdentifier);
             if (row == null)
             {
@@ -347,7 +382,7 @@ public class ScreenRegistry
         }
         catch (Exception ex)
         {
-            _logger.LogWarning("Could not save screen '{id}' to the database: {message}", snapshot.ClientIdentifier, ex.Message);
+            _logger.LogWarning("Could not save screen '{id}' to the database: {message}", id, ex.Message);
         }
         finally
         {

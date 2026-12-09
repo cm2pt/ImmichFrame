@@ -35,15 +35,16 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             Is.EqualTo("immich.example.com didn’t answer in time. Check the address and that Immich is running."));
 
         // REGRESSION: an empty New Account test showed "Either ApiKey or ApiKeyFile must be provided."
+        // (and later named a "Use Key File" switch the page doesn't have).
         [Test]
         public void NoKey_AsksForOne() => Assert.That(
-            ImmichErrors.DescribeSettings(new InvalidOperationException("Either ApiKey or ApiKeyFile must be provided."), null),
-            Is.EqualTo("Enter an API key, or turn on Use Key File and give its path."));
+            ImmichErrors.DescribeSettings(new InvalidOperationException("Either ApiKey or ApiKeyFile must be provided.")),
+            Is.EqualTo("Enter an API key, or choose Use a key file instead and give its path."));
 
+        // REGRESSION: a key file problem named the path and said whether it existed.
         [Test]
-        public void MissingKeyFile_NamesThePath() => Assert.That(
-            ImmichErrors.DescribeSettings(new FileNotFoundException("x"), "/run/secrets/k"),
-            Is.EqualTo("There’s no key file at /run/secrets/k on the ImmichFrame server."));
+        public void KeyFileProblem_IsThePlainSentence() => Assert.That(
+            ImmichErrors.DescribeSettings(new KeyFileException("/run/secrets/immich.key")), Is.EqualTo(KeyFile.Problem));
 
         // REGRESSION: "immich.local:2283" (no scheme) surfaced as "The 'immich.local' scheme is not supported."
         [Test]

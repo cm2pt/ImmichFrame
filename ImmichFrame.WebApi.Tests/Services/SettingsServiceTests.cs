@@ -298,51 +298,20 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
-        // REGRESSION: an unreadable key file (permissions changed, a directory, a huge file) made every
-        // save fail with a 500 from File.ReadAllText; it reads as "can't be read" instead.
+        // The example says "like" and writes west with a real minus (U+2212), as the admin page
+        // does; the stored value keeps the plain hyphen (IsLatLong_AcceptsOnlyCoordinates).
         [Test]
-        public void ReadKeyFile_NeverThrows()
+        public async Task UpdateAsync_BadWeatherLocation_GivesAnExampleWithARealMinus()
         {
-            var dir = Path.Combine(Path.GetTempPath(), "kf-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-            try
-            {
-                var good = Path.Combine(dir, "good.key");
-                File.WriteAllText(good, "abc123\n");
-                Assert.That(SettingsService.ReadKeyFile(good), Is.EqualTo("abc123"));
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.WeatherLatLong = "somewhere nice";
 
-                var big = Path.Combine(dir, "big.key");
-                File.WriteAllText(big, new string('x', 5000));
-                Assert.That(SettingsService.ReadKeyFile(big), Is.Null);
-
-                Assert.That(SettingsService.ReadKeyFile(dir), Is.Null);
-                Assert.That(SettingsService.ReadKeyFile(Path.Combine(dir, "gone.key")), Is.Null);
-
-                if (!OperatingSystem.IsWindows())
-                {
-                    var locked = Path.Combine(dir, "locked.key");
-                    File.WriteAllText(locked, "abc123");
-                    File.SetUnixFileMode(locked, UnixFileMode.None);
-                    // Root can read anything; elsewhere the read is refused and must come back null.
-                    if (Environment.UserName != "root")
-                        Assert.That(SettingsService.ReadKeyFile(locked), Is.Null);
-                    File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                }
-            }
-            finally
-            {
-                Directory.Delete(dir, recursive: true);
-            }
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(ex!.Message, Is.EqualTo("The weather location must be latitude, longitude, like 38.72, \u22129.14."));
         }
-
-        // REGRESSION: a key file with more than the key (e.g. /etc/hosts) was saved, and the
-        // slideshow rebuild then threw "New-line characters are not allowed in header values".
-        [TestCase("abc123", true)]
-        [TestCase("abc 123", false)]
-        [TestCase("line1\nline2", false)]
-        [TestCase("", false)]
-        public void IsJustAKey_RefusesMoreThanAKey(string key, bool ok) =>
-            Assert.That(SettingsService.IsJustAKey(key), Is.EqualTo(ok));
 
         // REGRESSION: a colour, text size or icon address of only spaces was stored as-is (the checks
         // skip it as "not set"), and the admin page then refused it on every save.
@@ -440,7 +409,8 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(service.GetRawSettings().AccountsImpl.First().ImmichServerUrl, Is.EqualTo(url));
         }
 
-        // REGRESSION: a missing key file came back as the raw .NET exception text.
+        // REGRESSION: a missing key file came back as the raw .NET exception text, and later as
+        // "there's no key file at …", which told anyone with the admin password which files exist.
         [Test]
         public async Task UpdateAsync_MissingKeyFile_SaysSoPlainly()
         {
@@ -454,7 +424,114 @@ namespace ImmichFrame.WebApi.Tests.Services
             account.ApiKeyFile = "/no/such/dir/key";
 
             var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
-            Assert.That(ex!.Message, Does.Contain("there’s no key file at /no/such/dir/key"));
+            Assert.That(ex!.Message, Does.EndWith(ImmichFrame.WebApi.Helpers.KeyFile.Problem).And.Not.Contain("/no/such/dir"));
+        }
+
+        private sealed class LogLines : ILoggerProvider
+        {
+            public List<(LogLevel Level, string Text)> Lines { get; } = new();
+            public ILogger CreateLogger(string categoryName) => new Logger(this);
+            public void Dispose() { }
+
+            private sealed class Logger(LogLines owner) : ILogger
+            {
+                public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+                public bool IsEnabled(LogLevel logLevel) => true;
+                public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                    Func<TState, Exception?, string> formatter)
+                {
+                    lock (owner.Lines) owner.Lines.Add((logLevel, formatter(state, exception)));
+                }
+            }
+        }
+
+        private LogLines CaptureLogs()
+        {
+            var lines = new LogLines();
+            _loggerFactory.Dispose();
+            _loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(lines).SetMinimumLevel(LogLevel.Trace));
+            return lines;
+        }
+
+        // REGRESSION (review F2): the admin page rightly says only "can't read the key file", but the
+        // server log said no more, so whoever runs the server couldn't tell which account or file.
+        [Test]
+        public async Task UpdateAsync_MissingKeyFile_LogsTheAccountAndFile()
+        {
+            var logs = CaptureLogs();
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetRawSettings();
+            var account = settings.AccountsImpl.First();
+            account.Name = "Family";
+            account.ApiKey = "";
+            account.ApiKeyFile = "/no/such/dir/family.key";
+
+            Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(logs.Lines, Has.Some.Matches<(LogLevel Level, string Text)>(l =>
+                l.Level == LogLevel.Warning && l.Text.Contains("Family") && l.Text.Contains("/no/such/dir/family.key")));
+        }
+
+        // REGRESSION (review F2): at startup an unreadable key file was logged as "…on one line.. Starting
+        // with the valid subset", without the account or the file.
+        [Test]
+        public async Task Startup_UnreadableKeyFile_LogsTheAccountAndFile_WithoutADoublePeriod()
+        {
+            var logs = CaptureLogs();
+            WriteSettingsJson("""
+                {
+                    "General": { "Interval": 10, "AuthenticationSecret": "secret" },
+                    "Accounts": [
+                        { "Name": "Family", "ImmichServerUrl": "http://immich.local", "ApiKeyFile": "/no/such/dir/family.key" },
+                        { "ImmichServerUrl": "http://immich-two.local", "ApiKey": "key123" }
+                    ]
+                }
+                """);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(logs.Lines, Has.Some.Matches<(LogLevel Level, string Text)>(l =>
+                    l.Text.Contains("Skipping account Family") && l.Text.Contains("/no/such/dir/family.key")));
+                Assert.That(logs.Lines.Select(l => l.Text), Has.None.Contains(".."));
+                Assert.That(service.Current.Accounts.Count(), Is.EqualTo(1));
+            });
+        }
+
+        // A short password saved before the minimum existed (or sent back unchanged by the page)
+        // must not block other saves; only a new password is checked.
+        [Test]
+        public async Task UpdateAsync_OnlyANewAdminPasswordIsChecked()
+        {
+            WriteSettingsJson("""
+                {
+                    "General": { "Interval": 10, "AdminPassword": "old" },
+                    "Accounts": [ { "ImmichServerUrl": "http://immich.local", "ApiKey": "key123" } ]
+                }
+                """);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var unchanged = service.GetRawSettings();
+            unchanged.GeneralSettingsImpl!.Interval = 20;
+            await service.UpdateAsync(unchanged);
+
+            var shorter = service.GetRawSettings();
+            shorter.GeneralSettingsImpl!.AdminPassword = "new";
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(shorter));
+
+            var longer = service.GetRawSettings();
+            longer.GeneralSettingsImpl!.AdminPassword = "long-enough";
+            await service.UpdateAsync(longer);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(ex!.Message, Is.EqualTo(SettingsService.AdminPasswordTooShortChangeMessage));
+                Assert.That(service.Current.GeneralSettings.AdminPassword, Is.EqualTo("long-enough"));
+            });
         }
 
         // REGRESSION: "Hello" saved as the clock format and the frame went blank.
@@ -665,8 +742,9 @@ namespace ImmichFrame.WebApi.Tests.Services
                 Assert.That(json, Does.Not.Contain("key-family").And.Not.Contain("key-grandma").And.Not.Contain("weather-secret"));
                 Assert.That(forAdmin.AccountsImpl.First().ApiKey, Does.StartWith(SettingsService.SavedKeyPrefix));
                 Assert.That(forAdmin.GeneralSettingsImpl!.WeatherApiKey, Does.StartWith(SettingsService.SavedKeyPrefix));
-                Assert.That(service.ResolveSavedKey(forAdmin.AccountsImpl.ElementAt(1).ApiKey), Is.EqualTo("key-grandma"));
-                Assert.That(service.ResolveSavedKey("typed-key"), Is.EqualTo("typed-key"));
+                Assert.That(service.ResolveAccountKey(forAdmin.AccountsImpl.ElementAt(1).ApiKey, "http://immich.local"), Is.EqualTo("key-grandma"));
+                Assert.That(service.ResolveAccountKey("typed-key", "http://anywhere.example"), Is.EqualTo("typed-key"));
+                Assert.That(service.ResolveWeatherKey(forAdmin.GeneralSettingsImpl!.WeatherApiKey), Is.EqualTo("weather-secret"));
             });
         }
 
@@ -683,11 +761,12 @@ namespace ImmichFrame.WebApi.Tests.Services
             };
             await service.UpdateAsync(settings);
 
-            // The page sends back what it got, with the accounts swapped and one renamed and moved.
+            // The page sends back what it got, with the accounts swapped and one renamed (its
+            // address written differently, as the same server).
             var edited = service.GetSettingsForAdmin();
             edited.AccountsImpl = edited.AccountsImpl.Reverse().ToList();
             edited.AccountsImpl.First().Name = "Granny";
-            edited.AccountsImpl.First().ImmichServerUrl = "http://moved.local";
+            edited.AccountsImpl.First().ImmichServerUrl = "HTTP://Other.local:80/";
             await service.UpdateAsync(edited);
 
             var raw = service.GetRawSettings();
@@ -712,6 +791,120 @@ namespace ImmichFrame.WebApi.Tests.Services
 
             var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
             Assert.That(ex!.Message, Does.Contain("Family").And.Contain("Reload the page"));
+        }
+
+        private async Task<SettingsService> ServiceWithTwoServers()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.WeatherApiKey = "weather-secret";
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local", ApiKey = "key-family" },
+                new() { Name = "Grandma", ImmichServerUrl = "http://other.local", ApiKey = "key-grandma" }
+            };
+            await service.UpdateAsync(settings);
+            return service;
+        }
+
+        // REGRESSION: a placeholder resolved to its key whatever server address came with it, so
+        // changing an account's address (or sending the placeholder with another one) had the frame
+        // send a saved key to a server of the sender's choosing.
+        [Test]
+        public async Task UpdateAsync_PlaceholderWithANewServerAddress_IsRefused()
+        {
+            var service = await ServiceWithTwoServers();
+            var edited = service.GetSettingsForAdmin();
+            edited.AccountsImpl.First().ImmichServerUrl = "http://attacker.example";
+
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(edited));
+            Assert.That(ex!.Message, Is.EqualTo("Family: enter the API key again for the new server address."));
+            Assert.That(service.GetRawSettings().AccountsImpl.First().ImmichServerUrl, Is.EqualTo("http://immich.local"));
+        }
+
+        // REGRESSION: the weather key's placeholder could stand for an Immich key and the other way
+        // round, sending a key to a service it wasn't meant for.
+        [Test]
+        public async Task Placeholders_OnlyStandForKeysOfTheirOwnKind()
+        {
+            var service = await ServiceWithTwoServers();
+            var forAdmin = service.GetSettingsForAdmin();
+            var familyKey = forAdmin.AccountsImpl.First().ApiKey;
+            var weatherKey = forAdmin.GeneralSettingsImpl!.WeatherApiKey!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(service.ResolveWeatherKey(familyKey), Is.Null);
+                Assert.That(() => service.ResolveAccountKey(weatherKey, "http://immich.local"),
+                    Throws.TypeOf<ImmichFrame.Core.Exceptions.SettingsNotValidException>());
+                Assert.That(() => service.ResolveAccountKey(familyKey, "http://other.local"),
+                    Throws.TypeOf<ImmichFrame.Core.Exceptions.SettingsNotValidException>()
+                        .With.Message.EqualTo(SettingsService.KeyForOtherServerMessage));
+                Assert.That(() => service.ResolveAccountKey(SettingsService.SavedKeyPrefix + "0000000000000000", "http://immich.local"),
+                    Throws.TypeOf<ImmichFrame.Core.Exceptions.SettingsNotValidException>()
+                        .With.Message.EqualTo(SettingsService.KeyChangedMessage));
+                Assert.That(service.ResolveAccountKey(familyKey, "http://IMMICH.local/"), Is.EqualTo("key-family"));
+            });
+
+            var edited = service.GetSettingsForAdmin();
+            edited.GeneralSettingsImpl!.WeatherApiKey = familyKey;
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(edited));
+            Assert.That(ex!.Message, Is.EqualTo(SettingsService.WeatherKeyChangedMessage));
+        }
+
+        [TestCase("http://immich:2283", "HTTP://IMMICH:2283/", true)]
+        [TestCase("http://immich", "http://immich:80", true)]
+        [TestCase("https://immich.example.com/sub/", "https://immich.example.com/sub", true)]
+        [TestCase("http://immich:2283", "http://immich:2284", false)]
+        [TestCase("http://immich:2283", "https://immich:2283", false)]
+        [TestCase("http://immich", "http://immich.evil", false)]
+        [TestCase("http://immich/a", "http://immich/A", false)]
+        [TestCase("http://immich", "http://user@immich", false)]
+        public void ServerKey_ComparesAddressesAsRequestsUseThem(string a, string b, bool same) =>
+            Assert.That(SettingsService.ServerKey(a) == SettingsService.ServerKey(b), Is.EqualTo(same));
+
+        // REGRESSION: the PUT answered with the ETag of whatever version was current once it
+        // finished, so of two saves close together both could carry the later one's version.
+        [Test]
+        public async Task UpdateAsync_ReturnsTheVersionItWrote_EvenForConcurrentSaves()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var start = service.CurrentVersion;
+            var saves = Enumerable.Range(0, 8).Select(i =>
+            {
+                var settings = service.GetRawSettings();
+                settings.GeneralSettingsImpl!.Interval = 10 + i;
+                return Task.Run(() => service.UpdateAsync(settings));
+            }).ToList();
+            var results = await Task.WhenAll(saves);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(results.Select(r => r.Version), Is.Unique);
+                Assert.That(results.Select(r => r.Version).OrderBy(v => v),
+                    Is.EqualTo(Enumerable.Range(1, 8).Select(i => start + i)));
+                // Each result is the settings that save wrote.
+                foreach (var (result, i) in results.Select((r, i) => (r, i)))
+                    Assert.That(result.Settings.GeneralSettings.Interval, Is.EqualTo(10 + i));
+            });
+        }
+
+        // REGRESSION: a typed key with a line break saved, then broke building the slideshow.
+        [Test]
+        public async Task UpdateAsync_TypedKeyWithALineBreak_IsRefused()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local", ApiKey = "abc\ndef" }
+            };
+
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(ex!.Message, Does.StartWith("Family: an API key has no spaces or line breaks."));
         }
     }
 }

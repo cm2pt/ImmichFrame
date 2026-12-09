@@ -76,7 +76,7 @@ namespace ImmichFrame.WebApi.Tests.Services
             NullLogger<SettingsService>.Instance,
             new SettingsServiceOptions(_db.Directory));
 
-        private static ServerSettings Settings(string layout, string adminPassword = "admin-1", string? secret = null) => new()
+        private static ServerSettings Settings(string layout, string adminPassword = "admin-password-1", string? secret = null) => new()
         {
             GeneralSettingsImpl = new GeneralSettings
             {
@@ -116,8 +116,8 @@ namespace ImmichFrame.WebApi.Tests.Services
         {
             var service = CreateService();
             await service.InitializeAsync();
-            await service.UpdateAsync(Settings("single", adminPassword: "first"));
-            await service.UpdateAsync(Settings("splitview", adminPassword: "second"));
+            await service.UpdateAsync(Settings("single", adminPassword: "first-password"));
+            await service.UpdateAsync(Settings("splitview", adminPassword: "second-password"));
 
             var restored = await service.RestoreAsync(1);
 
@@ -126,7 +126,7 @@ namespace ImmichFrame.WebApi.Tests.Services
             {
                 Assert.That(restored, Is.Not.Null);
                 Assert.That(service.Current.GeneralSettings.Layout, Is.EqualTo("single"));
-                Assert.That(service.GetRawSettings().GeneralSettingsImpl!.AdminPassword, Is.EqualTo("second"));
+                Assert.That(service.GetRawSettings().GeneralSettingsImpl!.AdminPassword, Is.EqualTo("second-password"));
                 Assert.That(history.First().Version, Is.EqualTo(3));
                 Assert.That(history.First().Changes, Is.EqualTo(new[] { "Restored version 1", "Layout: splitview → single" }));
             });

@@ -82,7 +82,7 @@ namespace ImmichFrame.WebApi.Helpers
 
             if (!TryParseLatLong(request.LatLong, out var latitude, out var longitude))
             {
-                return new WeatherPlaceDto { Message = "Enter latitude and longitude, e.g. 38.72, -9.14." };
+                return new WeatherPlaceDto { Message = "Enter latitude and longitude, like 38.72, −9.14." };
             }
 
             try

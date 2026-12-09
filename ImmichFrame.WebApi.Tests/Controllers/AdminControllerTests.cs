@@ -200,6 +200,138 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
 
+        // REGRESSION: first-time setup accepted a 3-character admin password.
+        [TestCase("abc")]
+        [TestCase("seven77")]
+        public async Task Setup_WithAShortPassword_Returns400AndStaysOpen(string password)
+        {
+            Environment.SetEnvironmentVariable("IMMICHFRAME_ADMIN_PASSWORD", null);
+            var client = _factory.CreateClient();
+
+            var response = await client.PostAsJsonAsync("/api/Admin/Setup", new { AdminPassword = password });
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+            var status = JsonNode.Parse(await client.GetStringAsync("/api/Admin/Status"))!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo("Use at least 8 characters."));
+                Assert.That((string)status["state"]!, Is.EqualTo("setup"), "a refused password doesn't claim the instance");
+            });
+        }
+
+        // REGRESSION (re-review, R3): "       a" was accepted at setup, but the sign-in check trims the
+        // password it's sent, so nothing could sign in afterwards: the instance was locked. And an
+        // accented password can't be sent by a browser at all (fetch sends Latin-1 bytes, which the
+        // server refuses).
+        [TestCase("       a", "A password can’t start or end with a space.")]
+        [TestCase("eight888 ", "A password can’t start or end with a space.")]
+        [TestCase("\teight888", "A password can’t start or end with a space.")]
+        [TestCase("pässwörter", "A password can only use unaccented letters, numbers, spaces and symbols.")]
+        [TestCase("password🙂", "A password can only use unaccented letters, numbers, spaces and symbols.")]
+        public async Task Setup_APasswordThatCouldNeverSignIn_Returns400(string password, string message)
+        {
+            Environment.SetEnvironmentVariable("IMMICHFRAME_ADMIN_PASSWORD", null);
+            var client = _factory.CreateClient();
+
+            var response = await client.PostAsJsonAsync("/api/Admin/Setup", new { AdminPassword = password });
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo(message));
+            });
+        }
+
+        // Every password setup accepts can sign in afterwards.
+        [TestCase("eight888")]
+        [TestCase("with spaces inside")]
+        [TestCase("~!@#$%^&*()_+{}|:\"<>?`-=[]\\;',./")]
+        public async Task Setup_AnAcceptedPassword_SignsIn(string password)
+        {
+            Environment.SetEnvironmentVariable("IMMICHFRAME_ADMIN_PASSWORD", null);
+            var client = _factory.CreateClient();
+
+            var setup = await client.PostAsJsonAsync("/api/Admin/Setup", new { AdminPassword = password });
+            var signedIn = await CreateAdminClient(password).GetAsync("/api/Admin/Info");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(setup.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(signedIn.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            });
+        }
+
+        // REGRESSION (re-review, R3): the same through a settings save: a new password with a space at
+        // either end locked the admin out.
+        [Test]
+        public async Task PutSettings_ANewPasswordWithASpaceAtTheEnd_Returns400()
+        {
+            var client = CreateAdminClient();
+            var body = ValidSettingsBody();
+            body["General"]!["AdminPassword"] = "long-enough ";
+
+            var response = await client.PutAsJsonAsync("/api/Admin/Settings", body);
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo("A password can’t start or end with a space."));
+            });
+        }
+
+        // Change Password goes through a settings save: it refuses what setup refuses, in the same
+        // words, so a password that could never sign in can't be set there either.
+        [TestCase("pässwörter", "A password can only use unaccented letters, numbers, spaces and symbols.")]
+        [TestCase("password🙂", "A password can only use unaccented letters, numbers, spaces and symbols.")]
+        [TestCase(" pässwordé ", "A password can’t start or end with a space.")]
+        public async Task PutSettings_ANewPasswordThatCouldNeverSignIn_Returns400(string password, string message)
+        {
+            var client = CreateAdminClient();
+            var body = ValidSettingsBody();
+            body["General"]!["AdminPassword"] = password;
+
+            var response = await client.PutAsJsonAsync("/api/Admin/Settings", body);
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo(message));
+            });
+        }
+
+        [Test]
+        public async Task Setup_WithEightCharacters_IsAccepted()
+        {
+            Environment.SetEnvironmentVariable("IMMICHFRAME_ADMIN_PASSWORD", null);
+            var client = _factory.CreateClient();
+
+            var response = await client.PostAsJsonAsync("/api/Admin/Setup", new { AdminPassword = "eight888" });
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // REGRESSION: a settings save could change the admin password to a short one.
+        [Test]
+        public async Task PutSettings_ANewShortAdminPassword_Returns400()
+        {
+            var client = CreateAdminClient();
+            var body = ValidSettingsBody();
+            body["General"]!["AdminPassword"] = "abc";
+
+            var response = await client.PutAsJsonAsync("/api/Admin/Settings", body);
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo("The admin password is too short. Use at least 8 characters."));
+            });
+        }
+
         [Test]
         public async Task PutAndGetSettings_RoundTrips()
         {

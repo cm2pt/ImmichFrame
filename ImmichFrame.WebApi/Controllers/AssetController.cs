@@ -21,6 +21,7 @@ namespace ImmichFrame.WebApi.Controllers
 
     [ApiController]
     [TrackScreen]
+    [ImmichProblems]
     [Route("api/[controller]")]
     [Authorize]
     public class AssetController : ControllerBase
