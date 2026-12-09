@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { frameStatus, screensOnline, troubleSentence } from './frame-status';
+import {
+	frameStatus,
+	namedTrouble,
+	screensOnline,
+	SHORT_MAX,
+	TEXT_MAX,
+	troubleSentence
+} from './frame-status';
 
 describe('frameStatus', () => {
 	it('REGRESSION: the subtitle fits one line on an iPhone, in the sidebar’s words', () => {
@@ -97,5 +104,77 @@ describe('what the card says is wrong with the accounts', () => {
 		expect(frameStatus({ accounts: 2, broken: 2, liveScreens: 0 }).text).toBe(
 			'2 accounts can’t connect to Immich.'
 		);
+	});
+});
+
+describe('naming the accounts', () => {
+	const card = (over: Partial<Parameters<typeof frameStatus>[0]>) =>
+		frameStatus({ accounts: 2, broken: 1, liveScreens: 0, ...over });
+
+	it('one or two accounts with the same trouble are named, as their rows name them', () => {
+		expect(card({ troubles: ['key'], names: ['Grandma'], working: ['Family'] })).toMatchObject({
+			title: 'Showing Some Photos',
+			text: 'Immich didn’t accept Grandma’s API key. Family still shows photos.'
+		});
+		expect(card({ accounts: 1, troubles: ['keyFile'], names: ['Grandma'], working: [] }).text).toBe(
+			'ImmichFrame can’t read Grandma’s key file.'
+		);
+		expect(
+			card({ broken: 2, troubles: ['connect', 'connect'], names: ['Family', 'Grandma'] }).text
+		).toBe('Family and Grandma can’t connect to Immich.');
+		expect(namedTrouble('key', ['Mum', 'Dad'])).toBe(
+			'Immich didn’t accept the API keys for Mum and Dad.'
+		);
+		expect(namedTrouble('setup', ['Dad'])).toBe('Dad needs a server address and an API key.');
+	});
+
+	it('three or more, or different troubles, are counted', () => {
+		expect(
+			card({
+				accounts: 4,
+				broken: 3,
+				troubles: ['key', 'key', 'key'],
+				names: ['A', 'B', 'C'],
+				working: ['D']
+			}).text
+		).toBe(
+			'Immich didn’t accept the API keys for 3 accounts. The other account still shows photos.'
+		);
+		expect(
+			card({ broken: 2, troubles: ['key', 'connect'], names: ['Family', 'Grandma'] }).text
+		).toBe('2 accounts need attention.');
+	});
+
+	it('more than two still working: “the others”', () => {
+		expect(
+			card({
+				accounts: 4,
+				troubles: ['key'],
+				names: ['Grandma'],
+				working: ['Family', 'Dad', 'Mum']
+			}).text
+		).toBe('Immich didn’t accept Grandma’s API key. The others still show photos.');
+	});
+
+	// The card keeps to three lines: TEXT_MAX on a 375-point phone, SHORT_MAX on a 320-point one.
+	it('long names give way to counts, and the narrowest phones get a short form', () => {
+		const long = card({
+			troubles: ['key'],
+			names: ['Grandma and Grandpa’s Holidays'],
+			working: ['Family']
+		});
+		expect(long.text).toBe(
+			'Immich didn’t accept the API key for 1 account. The other account still shows photos.'
+		);
+		expect(long.short).toBe('1 account needs attention.');
+
+		const usual = card({ troubles: ['key'], names: ['Grandma'], working: ['Family'] });
+		expect(usual.text.length).toBeLessThanOrEqual(TEXT_MAX);
+		expect(usual.short).toBe('Immich didn’t accept Grandma’s API key.');
+		expect(usual.short!.length).toBeLessThanOrEqual(SHORT_MAX);
+
+		// Already short: no short form.
+		const one = card({ accounts: 1, troubles: ['connect'], names: ['Dad'], working: [] });
+		expect(one).toMatchObject({ text: 'Dad can’t connect to Immich.', short: undefined });
 	});
 });

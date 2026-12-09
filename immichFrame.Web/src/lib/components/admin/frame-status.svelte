@@ -1,7 +1,12 @@
 <script lang="ts" module>
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import { slide, type SlideParams, type TransitionConfig } from 'svelte/transition';
-	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
+	import {
+		accountLabel,
+		hasConnection,
+		librariesPending,
+		peekLibrary
+	} from './admin-library.svelte';
 	import { troubleOf, type AccountTrouble } from './account-messages';
 
 	// On the phone the same card also sits in the pane that isn't showing (the list behind a
@@ -73,12 +78,18 @@
 	}: Props = $props();
 	// The Mac layout (md and up), where the action sits at the end of the row instead.
 	const wide = new MediaQuery('(min-width: 48rem)');
+	// The narrowest phones, where a long status gives way to its short form.
+	const narrow = new MediaQuery('(max-width: 374px)');
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
+	// What an account is called on its row.
+	const labelOf = (i: number) => accountLabel(accounts[i], i, peekLibrary(accounts[i]));
 	let status = $derived(
 		frameStatus({
 			accounts: accounts.length,
 			broken: broken.length,
 			troubles: broken.map((i) => accountTrouble(accounts[i])),
+			names: broken.map((i) => labelOf(i)),
+			working: accounts.flatMap((_, i) => (broken.includes(i) ? [] : [labelOf(i)])),
 			liveScreens,
 			screensUnknown,
 			pending: librariesPending(accounts),
@@ -136,7 +147,7 @@
 				>
 					{#if status.text}
 						<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
-						<span>{status.text}</span>
+						<span>{narrow.current && status.short ? status.short : status.text}</span>
 					{:else}
 						<span aria-hidden="true">&nbsp;</span>
 					{/if}
