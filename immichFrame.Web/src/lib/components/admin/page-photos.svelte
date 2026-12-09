@@ -16,6 +16,7 @@
 		monogramOf,
 		refreshLibrary,
 		refusal,
+		UNREACHABLE,
 		withScheme
 	} from './admin-library.svelte';
 	import { SAVED_KEY, pairAccounts } from './admin-save-words';
@@ -99,7 +100,7 @@
 			return {
 				testing: false,
 				success: false,
-				message: 'Couldn’t reach the ImmichFrame server.',
+				message: UNREACHABLE,
 				for: checked
 			};
 		}

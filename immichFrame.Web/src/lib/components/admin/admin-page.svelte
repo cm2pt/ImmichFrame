@@ -14,6 +14,7 @@
 	import { serverMessage, signInError } from './sign-in';
 	import { settingLabel } from './admin-history';
 	import { SaveEngine, type PutResult } from './admin-save.svelte';
+	import { UNREACHABLE } from './admin-library.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
 	const NBSP = '\u00a0';
@@ -29,9 +30,10 @@
 
 	// The tab says where you are; signing in is a screen of its own.
 	$effect(() => {
-		if (pageState === 'login') document.title = 'Sign In – ImmichFrame';
-		else if (pageState === 'setup') document.title = 'Set Up – ImmichFrame';
-		else if (pageState === 'error') document.title = 'Can’t Connect – ImmichFrame';
+		// One suffix everywhere, the editor's own ("Photos – ImmichFrame Admin").
+		if (pageState === 'login') document.title = 'Sign In – ImmichFrame Admin';
+		else if (pageState === 'setup') document.title = 'Set Up – ImmichFrame Admin';
+		else if (pageState === 'error') document.title = 'Can’t Connect – ImmichFrame Admin';
 	});
 
 	onMount(loadStatus);
@@ -86,7 +88,7 @@
 			adminPasswordStore.set(password);
 			await loadSettings();
 		} catch {
-			setupError = 'Setup failed. Is the server reachable?';
+			setupError = `${UNREACHABLE} Try again.`;
 		}
 	}
 
@@ -210,7 +212,7 @@
 				(unreadable
 					? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
 					: '') ||
-				'Couldn’t save. Check the connection to ImmichFrame.'
+				UNREACHABLE
 		};
 	}
 
@@ -253,7 +255,7 @@
 					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center" role="alert">
 						<p class="text-[1.25rem] font-semibold">Can’t Connect to ImmichFrame</p>
 						<p class="text-label-2 mt-2 text-[0.9375rem]">
-							ImmichFrame isn’t responding right now. It may be restarting; this page keeps trying.
+							{UNREACHABLE} This page keeps trying.
 						</p>
 						<button
 							type="button"
@@ -266,7 +268,7 @@
 				{:else if pageState === 'disabled'}
 					<Card class="mx-auto mt-24 max-w-lg">
 						<CardBody class="text-center">
-							<Heading size="large" class="mb-4">Admin UI is disabled</Heading>
+							<Heading size="large" class="mb-4">Admin Page Is Turned Off</Heading>
 							<Text class="text-label-2">
 								This instance is already configured but has no admin password. Set the
 								<Code>IMMICHFRAME_ADMIN_PASSWORD</Code> environment variable and restart the container
@@ -277,7 +279,7 @@
 				{:else if pageState === 'file'}
 					<Card class="mx-auto mt-24 max-w-lg">
 						<CardBody class="text-center">
-							<Heading size="large" class="mb-4">Settings come from a config file</Heading>
+							<Heading size="large" class="mb-4">Settings Come from a Config File</Heading>
 							<Text class="text-label-2">
 								This instance is configured declaratively. The admin UI is disabled. Edit
 								<Code>Settings.yml</Code> or <Code>Settings.json</Code> and restart ImmichFrame to apply

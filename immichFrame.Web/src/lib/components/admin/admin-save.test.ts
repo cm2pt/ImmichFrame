@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { AdminEditor } from './admin-editor.svelte';
 import { SaveEngine, type PutResult } from './admin-save.svelte';
+import { UNREACHABLE } from './admin-library.svelte';
 
 // A fake server: each PUT waits until the test answers it, so the order of events is exact.
 function fakeServer() {
@@ -516,6 +517,26 @@ describe('SaveEngine round 1 fixes', () => {
 		server.calls[0].answer({ kind: 'saved', warnings: ['Family: Can’t connect to a.'] });
 		await flushPromises();
 		expect(engine.toast).toMatchObject({ tone: 'warn', plain: 'API key replaced' });
+	});
+
+	it('REGRESSION: a save the server never answered says so once, in the one sentence (C1 F9)', async () => {
+		// The bar read "Not saved" over "Couldn’t save. Check the connection to ImmichFrame.",
+		// and the same failure was worded four other ways elsewhere.
+		const editor = new AdminEditor();
+		editor.load({ General: { interval: 10 }, Accounts: [] });
+		const engine = new SaveEngine(editor, {
+			put: () => Promise.reject(new TypeError('Failed to fetch')),
+			blocked: () => false,
+			typingIn: () => null,
+			modalOpen: () => false
+		});
+		editor.settings.General!.interval = 20;
+		engine.edited();
+		await vi.advanceTimersByTimeAsync(450);
+		await flushPromises();
+		expect(engine.error).toBe('Couldn’t reach the ImmichFrame server.');
+		expect(engine.error).toBe(UNREACHABLE);
+		expect(engine.errorRetry).toBe(true);
 	});
 
 	it('a failed save’s message goes once the change is set back by hand', async () => {

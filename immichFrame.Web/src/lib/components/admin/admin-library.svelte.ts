@@ -122,6 +122,12 @@ function newLibrary(key: string): AccountLibrary {
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const inFlight = new Set<string>();
 
+/**
+ * The ImmichFrame server didn't answer: one sentence wherever it's said (an account's library,
+ * a failed save, setup, Can't Connect).
+ */
+export const UNREACHABLE = 'Couldn’t reach the ImmichFrame server.';
+
 /** The server's own words for a refused request (a key file it can't read, a value it can't
  * take), else a plain sentence about the connection. */
 export function refusal(res: { status: number; data?: unknown }): string {
@@ -129,7 +135,7 @@ export function refusal(res: { status: number; data?: unknown }): string {
 	if (res.status === 400 && data && typeof data === 'object')
 		return data.detail || data.message || 'ImmichFrame couldn’t use these settings.';
 	if (res.status === 401) return 'Sign in again to check this account.';
-	return 'Couldn’t reach the ImmichFrame server.';
+	return UNREACHABLE;
 }
 
 function load(library: AccountLibrary, account: ServerAccountSettings, key: string) {
@@ -180,7 +186,7 @@ function load(library: AccountLibrary, account: ServerAccountSettings, key: stri
 		})
 		.catch(() => {
 			library.state = 'error';
-			library.message = 'Couldn’t reach the ImmichFrame server.';
+			library.message = UNREACHABLE;
 			failedAt.set(key, Date.now());
 		})
 		.finally(() => inFlight.delete(key));

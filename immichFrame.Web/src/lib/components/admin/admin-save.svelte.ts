@@ -1,7 +1,7 @@
 import type { GeneralSettings, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import type { AdminEditor } from './admin-editor.svelte';
 import { normalize } from './admin-editor.svelte';
-import { accountLabel, peekLibrary } from './admin-library.svelte';
+import { UNREACHABLE, accountLabel, peekLibrary } from './admin-library.svelte';
 import { invalidFormats } from './format-presets';
 import { letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
 import { keyRefused } from './account-messages';
@@ -54,7 +54,8 @@ interface UndoEntry {
 	whole?: boolean;
 }
 
-const COULD_NOT_SAVE = 'Couldn’t save. Check the connection to ImmichFrame.';
+// A failed save's bar already says "Not saved": its message doesn't say it again.
+const COULD_NOT_SAVE = UNREACHABLE;
 const SETTINGS_BACK = 'Settings back to how they were';
 
 // The text fields typed in since they were last committed ('change': left, or Return). Only
