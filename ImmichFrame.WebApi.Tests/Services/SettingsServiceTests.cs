@@ -899,6 +899,24 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(service.GetRawSettings().AccountsImpl.First().ImmichServerUrl, Is.EqualTo("http://immich.local"));
         }
 
+        // REGRESSION: a page loaded before an account was removed elsewhere sent that account's
+        // placeholder with its old version, and got a final "saved API key was changed" refusal
+        // instead of the conflict that lets it merge with the newer settings.
+        [Test]
+        public async Task UpdateAsync_FromAnOlderVersion_IsAConflictBeforeItsKeysAreRead()
+        {
+            var service = await ServiceWithTwoServers();
+            var stale = service.GetSettingsForAdmin();
+            var loadedAt = service.CurrentVersion;
+            var elsewhere = service.GetRawSettings();
+            elsewhere.AccountsImpl = elsewhere.AccountsImpl.Skip(1).ToList();
+            await service.UpdateAsync(elsewhere);
+
+            stale.GeneralSettingsImpl!.Interval = 30;
+            Assert.ThrowsAsync<SettingsConflictException>(() => service.UpdateAsync(stale, loadedAt));
+            Assert.That(service.GetRawSettings().AccountsImpl.Count(), Is.EqualTo(1));
+        }
+
         // REGRESSION: the weather key's placeholder could stand for an Immich key and the other way
         // round, sending a key to a service it wasn't meant for.
         [Test]

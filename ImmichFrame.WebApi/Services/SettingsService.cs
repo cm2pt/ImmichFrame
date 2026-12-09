@@ -279,6 +279,11 @@ public class SettingsService : ISettingsProvider
     public async Task<SettingsSaveResult> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
     {
         EnsureMutable();
+        // An older version is a conflict before anything else: its saved-key placeholders may
+        // stand for keys changed or removed since, which would otherwise be refused as invalid.
+        // (Checked again under the lock, for a save that lands in between.)
+        if (expectedVersion is { } stale && stale != _version)
+            throw new SettingsConflictException(_version);
         ResolveSavedKeys(raw);
         CheckAdminInput(raw, _logger);
         var validated = NormalizeAndValidate(raw);
