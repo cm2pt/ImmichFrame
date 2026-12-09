@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { calendarNames, calendarSource, eventLine, previewEvents } from './calendar-words';
+
+const mum = 'https://calendar.google.com/calendar/ical/mum%40example.com/private-a1/basic.ics';
+const dad = 'https://calendar.google.com/calendar/ical/dad%40example.com/private-b2/basic.ics';
+
+describe('calendarSource', () => {
+	it('says where a calendar comes from, never its password', () => {
+		expect(calendarSource('webcal://cal.example.test/family.ics')).toBe(
+			'cal.example.test · family.ics'
+		);
+		expect(calendarSource('https://ann:s3cret@cal.example.test/basic.ics')).toBe(
+			'cal.example.test'
+		);
+	});
+});
+
+describe('calendarNames', () => {
+	// REGRESSION: two Google calendars both read "calendar.google.com", and so did both Remove
+	// buttons.
+	it('tells two calendars from one service apart', () => {
+		expect(calendarNames([mum, dad], [])).toEqual([
+			'calendar.google.com · mum@example.com',
+			'calendar.google.com · dad@example.com'
+		]);
+	});
+
+	it('uses a calendar’s own name once it has loaded', () => {
+		expect(
+			calendarNames(
+				[mum, dad],
+				[
+					{ ok: true, name: 'Mum' },
+					{ ok: true, name: 'Dad' }
+				]
+			)
+		).toEqual(['Mum', 'Dad']);
+		expect(
+			calendarNames(
+				[mum, 'https://cal.example.test/club.ics'],
+				[
+					{ ok: true, name: 'Family' },
+					{ ok: true, name: 'Family' }
+				]
+			)
+		).toEqual(['Family · calendar.google.com', 'Family · cal.example.test']);
+	});
+});
+
+describe('previewEvents', () => {
+	const at = (h: number, summary: string, day = 0) => ({
+		startTime: new Date(2026, 11, 9 + day, h).toISOString(),
+		endTime: new Date(2026, 11, 9 + day, h + 1).toISOString(),
+		summary
+	});
+
+	// REGRESSION: any listed calendar made the preview show "Swimming" and "Dinner at Grandma’s",
+	// invented events that looked real, even for a link that doesn't work.
+	it('shows the calendars’ real events, first ones first', () => {
+		const shown = previewEvents(
+			[
+				{ ok: true, events: [at(18, 'Dinner'), at(9, 'Gym', 1)] },
+				{ ok: true, events: [at(14, 'Lesson')] }
+			],
+			7
+		);
+		expect(shown.events.map((e) => e.summary)).toEqual(['Lesson', 'Dinner', 'Gym']);
+		expect(shown.empty).toBeNull();
+	});
+
+	it('says when there are no events, and nothing for a calendar that can’t be loaded', () => {
+		expect(previewEvents([{ ok: true, events: [] }], 1).empty).toBe('No events today');
+		expect(previewEvents([{ ok: true, events: [] }], 7).empty).toBe('No events in the next 7 days');
+		expect(previewEvents([{ ok: false }], 7)).toEqual({ events: [], empty: null });
+		expect(previewEvents([{ ok: true, events: [] }, { checking: true }], 7).empty).toBeNull();
+		expect(previewEvents([{ ok: true, events: [] }, undefined], 7).empty).toBeNull();
+	});
+});
+
+describe('eventLine', () => {
+	const now = new Date(2026, 11, 9, 8);
+	const time = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:00`;
+	const day = (d: Date) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+	const line = (start: Date, end: Date, summary = 'Swimming') =>
+		eventLine(
+			{ startTime: start.toISOString(), endTime: end.toISOString(), summary },
+			now,
+			time,
+			day
+		);
+
+	it('gives the time today, the day and time later, and no time for an all-day event', () => {
+		expect(line(new Date(2026, 11, 9, 14), new Date(2026, 11, 9, 15))).toBe('14:00 · Swimming');
+		expect(line(new Date(2026, 11, 11, 14), new Date(2026, 11, 11, 15))).toBe(
+			'Fri 14:00 · Swimming'
+		);
+		expect(line(new Date(2026, 11, 9), new Date(2026, 11, 10), 'Holiday')).toBe('Holiday');
+		expect(line(new Date(2026, 11, 12), new Date(2026, 11, 13), 'Trip')).toBe('Sat · Trip');
+	});
+});

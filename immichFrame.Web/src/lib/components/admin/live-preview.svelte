@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { weatherPlace } from './weather-place.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { calendarStates, refreshCalendars } from './calendar-checks.svelte';
+	import { eventLine, previewEvents } from './calendar-words';
+	import { calendarKey } from './admin-editor.svelte';
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
@@ -134,7 +137,30 @@
 
 	// The sample weather: the frame's own place once it's known, and none when the key was refused.
 	const weather = $derived(!!general.weatherApiKey && !weatherPlace.failed);
-	const calendars = $derived((general.webcalendars ?? []).length > 0);
+	// The calendars' real events (loaded as the frame loads them), not invented ones.
+	const calendarLinks = $derived(general.webcalendars ?? []);
+	const calendarDays = $derived(Math.min(31, Math.max(1, get('calendarDaysAhead') ?? 1)));
+	$effect(() => {
+		const urls = calendarLinks;
+		const days = calendarDays;
+		untrack(() => refreshCalendars(urls, days));
+	});
+	const agenda = $derived(
+		previewEvents(
+			calendarLinks.map((url) => calendarStates[calendarKey(url)]),
+			calendarDays
+		)
+	);
+	const agendaLines = $derived(
+		agenda.events.map((e) =>
+			eventLine(
+				e,
+				now,
+				(d) => formatExample(get('clockFormat') ?? 'HH:mm', lang, false, d) ?? '',
+				(d) => formatExample('eee', lang, true, d) ?? ''
+			)
+		)
+	);
 
 	const text = $derived(general.primaryColor || '#f5deb3');
 	const box = $derived(general.secondaryColor || '#000000');
@@ -339,14 +365,16 @@
 			<div class="absolute top-0 left-0 h-[6px] w-1/3" style="background:{text}"></div>
 		{/if}
 
-		{#if calendars}
+		{#if agendaLines.length || agenda.empty}
 			<div
 				class="absolute top-0 right-0 m-5 text-center"
 				style="text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 			>
-				<div class="font-semibold" style="font-size:max(1.25em, var(--legible))">Today</div>
-				<div style="font-size:max(1em, var(--legible))">14:00&nbsp;·&ensp;Swimming</div>
-				<div style="font-size:max(1em, var(--legible))">18:30&nbsp;·&ensp;Dinner at Grandma’s</div>
+				{#each agendaLines as line, i (i)}
+					<div style="font-size:max(1em, var(--legible))">{line}</div>
+				{:else}
+					<div style="font-size:max(1em, var(--legible))">{agenda.empty}</div>
+				{/each}
 			</div>
 		{/if}
 
