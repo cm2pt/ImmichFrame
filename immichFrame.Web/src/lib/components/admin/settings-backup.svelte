@@ -90,7 +90,7 @@
 		<span class="flex gap-2">
 			<!-- Export first, as on a phone. -->
 			<Btn size="small" variant="outline" color="secondary" class="if-hit" onclick={download}
-				>Export…</Btn
+				>Export Settings…</Btn
 			>
 			<Btn
 				size="small"
