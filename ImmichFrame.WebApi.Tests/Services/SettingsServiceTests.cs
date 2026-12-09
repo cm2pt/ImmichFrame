@@ -374,6 +374,33 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
+        // REGRESSION: "Show events for" saved 0 to 365 days, but the frame shows 1 to 31, so a saved
+        // 0 or 90 silently showed something else.
+        [TestCase(0, false)]
+        [TestCase(1, true)]
+        [TestCase(31, true)]
+        [TestCase(32, false)]
+        [TestCase(365, false)]
+        public async Task UpdateAsync_CalendarDays_AreTheFramesOneTo31(int days, bool accepted)
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.CalendarDaysAhead = days;
+
+            if (accepted)
+            {
+                await service.UpdateAsync(settings);
+                Assert.That(service.GetRawSettings().GeneralSettingsImpl!.CalendarDaysAhead, Is.EqualTo(days));
+            }
+            else
+            {
+                var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+                Assert.That(ex!.Message, Is.EqualTo("“Show events for” must be a whole number of days from 1 to 31."));
+            }
+        }
+
         [Test]
         public async Task UpdateAsync_WebcalAndUsualValues_AreAccepted()
         {

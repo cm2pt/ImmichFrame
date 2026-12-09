@@ -443,7 +443,8 @@ public class SettingsService : ISettingsProvider
         Range(general.TransitionDuration, 0, 60, "Change between photos", "seconds", whole: false);
         Range(general.RenewImagesDuration, 0, 3650, "Download again after", "days");
         Range(general.RefreshAlbumPeopleInterval, 1, 8760, "Refresh albums and people", "hours");
-        Range(general.CalendarDaysAhead, 0, 365, "Show events for", "days");
+        // The frame shows 1 to 31 days of events (IcalCalendarService.MaxDaysAhead): no more is saved.
+        Range(general.CalendarDaysAhead, 1, global::IcalCalendarService.MaxDaysAhead, "Show events for", "days");
         OneOf(general.Layout, "The layout", "single", "splitview");
         OneOf(general.Style, "The style behind the clock and captions", "none", "solid", "transition", "blur");
         OneOf(general.SlideshowOrder, "The order", SlideshowOrders.Random, SlideshowOrders.Shuffle,
