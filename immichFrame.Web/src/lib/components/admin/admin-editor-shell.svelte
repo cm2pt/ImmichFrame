@@ -4,7 +4,7 @@
 	import { pushState, replaceState } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { fade } from 'svelte/transition';
-	import { fly, slide } from './motion';
+	import { fly } from './motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
@@ -18,6 +18,7 @@
 	import { modalInPage, typingInPage, type SaveEngine } from './admin-save.svelte';
 	import { sidebarRing, sidebarSelected } from './sidebar-row';
 	import { AdminPreview } from './admin-preview.svelte';
+	import LargeTitle from './large-title.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
 	import PageAdvanced from './page-advanced.svelte';
@@ -905,17 +906,7 @@
 		>
 			{#if hashPage === null}
 				<div class="px-4 pt-10 md:hidden" in:fade={{ duration: 150 }}>
-					<!-- iOS collapses the large title while the search field is in use. -->
-					{#if !phoneSearchEngaged}
-						<h1
-							data-page-title
-							tabindex="-1"
-							class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em] outline-none"
-							transition:slide={{ duration: 180 }}
-						>
-							ImmichFrame
-						</h1>
-					{/if}
+					<LargeTitle title="ImmichFrame" collapsed={phoneSearchEngaged} />
 					<SettingsSearch
 						onpick={jumpTo}
 						general={editor.settings.General ?? {}}
