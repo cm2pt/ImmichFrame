@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import PageCard from './page-card.svelte';
 	import type { AdminPreview } from './admin-preview.svelte';
 
@@ -8,11 +7,8 @@
 	}
 
 	let { preview }: Props = $props();
+	// The page loads the sample (once an account can show photos); Shuffle asks for another.
 	let empty = $derived(preview.state === 'ready' && preview.items.length === 0);
-
-	onMount(() => {
-		if (preview.state === 'idle') preview.load(4);
-	});
 </script>
 
 <PageCard

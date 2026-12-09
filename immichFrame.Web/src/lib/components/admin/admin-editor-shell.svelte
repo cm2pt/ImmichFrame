@@ -26,7 +26,12 @@
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
 	import PageAdvanced from './page-advanced.svelte';
-	import FrameStatus, { brokenAccounts, frameAccounts, pageIndexOf } from './frame-status.svelte';
+	import FrameStatus, {
+		brokenAccounts,
+		frameAccounts,
+		pageIndexOf,
+		previewable
+	} from './frame-status.svelte';
 	import { noAnswer, sidebarStatus } from './frame-status';
 	import PageLook from './page-look.svelte';
 	import PagePhotos from './page-photos.svelte';
@@ -545,13 +550,18 @@
 		};
 	});
 
-	// After a save, the sample reflects the new choice (and the server is evidently there).
+	// A save went through: the server is evidently there.
 	$effect(() => {
-		if (engine.savedAt)
-			untrack(() => {
-				unreachable = false;
-				preview.load(4);
-			});
+		if (engine.savedAt) untrack(() => (unreachable = false));
+	});
+	// The sample of photos (the status card, Up next, the live preview): asked once the saved
+	// accounts are known and one of them works, and again after each save, so it reflects the
+	// new choice. Never while no account can show photos: the server would only answer that it
+	// has none (a 502), and the status card already says why.
+	let canPreview = $derived(!unreachable && previewable(frameAccounts(editor.saved)));
+	$effect(() => {
+		void engine.savedAt;
+		if (canPreview) untrack(() => preview.load(4));
 	});
 
 	let savedSettings: ServerSettings = $derived(JSON.parse(editor.saved));

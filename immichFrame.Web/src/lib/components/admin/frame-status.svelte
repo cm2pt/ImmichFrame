@@ -28,6 +28,13 @@
 		return pairAccounts(saved, edited).indexOf(savedIndex);
 	}
 
+	/** Whether a sample of the frame's photos is worth asking for: every account has answered,
+	 * and at least one of them can be read (otherwise there's nothing to show, and the status
+	 * card says why). */
+	export function previewable(accounts: ServerAccountSettings[]): boolean {
+		return !librariesPending(accounts) && brokenAccounts(accounts).length < accounts.length;
+	}
+
 	/** The accounts the frame can't read photos from right now: no server or key, or Immich
 	 * didn't answer. Reads each account's shared library without starting a request: whoever
 	 * calls this loads them first (loadLibraries, from an effect). */
