@@ -3,7 +3,7 @@ namespace ImmichFrame.Core.Helpers;
 public static class CollectionExtensionMethods
 {
     private static readonly Random _random = new();
-    
+
     /// <summary>
     /// Merges lists evenly while keeping each list's own order: a list of 10 and a list of 5
     /// come out as two of the first, then one of the second, and so on.

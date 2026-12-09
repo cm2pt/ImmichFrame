@@ -19,10 +19,10 @@ public class MultiAssetPool(IEnumerable<IAssetPool> delegates) : AggregatingAsse
 
     protected override async Task<AssetResponseDto?> GetNextAsset(CancellationToken ct)
     {
-        var pool = await delegates.ChooseOne(async @delegate=> await @delegate.GetAssetCount(ct));
-        
+        var pool = await delegates.ChooseOne(async @delegate => await @delegate.GetAssetCount(ct));
+
         if (pool == null) return null;
-        
+
         return (await pool.GetAssets(1, ct)).FirstOrDefault();
     }
 }

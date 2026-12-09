@@ -31,13 +31,13 @@ public class ConfigLoaderTest
             TestContext.CurrentContext.TestDirectory, "Resources/TestV2.json"));
         VerifyConfig(config);
     }
-    
+
     [Test]
     public void TestLoadConfigV2Json_NoGeneral()
     {
         var config = _configLoader.LoadConfigJson<ServerSettings>(Path.Combine(
             TestContext.CurrentContext.TestDirectory, "Resources/TestV2_NoGeneral.json"));
-        
+
         Assert.That(config.GeneralSettings, Is.Not.Null);
         config.GeneralSettings.Should().BeEquivalentTo(new GeneralSettings());
     }

@@ -47,8 +47,13 @@ namespace ImmichFrame.WebApi.Tests.Helpers
                 {
                     body = Json(new UserAdminResponseDto
                     {
-                        Id = Guid.Parse("00000000-0000-0000-0000-000000000001"), Name = "Alex", Email = "alex@example.com",
-                        ClusterGroupId = Guid.Empty, OauthId = "", ProfileImagePath = "", Status = UserStatus.Active
+                        Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+                        Name = "Alex",
+                        Email = "alex@example.com",
+                        ClusterGroupId = Guid.Empty,
+                        OauthId = "",
+                        ProfileImagePath = "",
+                        Status = UserStatus.Active
                     });
                 }
                 else if (path.EndsWith("/albums"))
@@ -61,12 +66,16 @@ namespace ImmichFrame.WebApi.Tests.Helpers
                     body = page == "1"
                         ? Json(new PeopleResponseDto
                         {
-                            Total = 4, Hidden = 1, HasNextPage = true,
+                            Total = 4,
+                            Hidden = 1,
+                            HasNextPage = true,
                             People = new[] { Person(Mia, "Mia", false), Person(Hidden, "Old friend", true), Person(Unnamed, "", false) }
                         })
                         : Json(new PeopleResponseDto
                         {
-                            Total = 4, Hidden = 1, HasNextPage = false,
+                            Total = 4,
+                            Hidden = 1,
+                            HasNextPage = false,
                             People = new[] { Person(Leo, "Leo", false) }
                         });
                 }
@@ -103,12 +112,19 @@ namespace ImmichFrame.WebApi.Tests.Helpers
 
         private static AlbumResponseDto Album(Guid id, string name, long count, bool shared) => new()
         {
-            Id = id, AlbumName = name, AssetCount = count, Shared = shared, Description = ""
+            Id = id,
+            AlbumName = name,
+            AssetCount = count,
+            Shared = shared,
+            Description = ""
         };
 
         private static PersonResponseDto Person(Guid id, string name, bool hidden) => new()
         {
-            Id = id, Name = name, IsHidden = hidden, ThumbnailPath = ""
+            Id = id,
+            Name = name,
+            IsHidden = hidden,
+            ThumbnailPath = ""
         };
 
         private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
@@ -281,7 +297,9 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             var immich = new FakeImmich();
             var account = new ServerAccountSettings
             {
-                ImmichServerUrl = "http://immich.local", ApiKey = "key", ShowFavorites = false,
+                ImmichServerUrl = "http://immich.local",
+                ApiKey = "key",
+                ShowFavorites = false,
                 Tags = new List<string> { "No/Such/Tag" }
             };
 

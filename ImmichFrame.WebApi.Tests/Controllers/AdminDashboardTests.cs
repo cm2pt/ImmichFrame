@@ -415,7 +415,8 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         {
             var dto = AdminController.ToPreview(new AssetResponseDto
             {
-                Id = Guid.NewGuid(), ExifInfo = new ExifResponseDto { Description = "" }
+                Id = Guid.NewGuid(),
+                ExifInfo = new ExifResponseDto { Description = "" }
             });
 
             Assert.Multiple(() =>

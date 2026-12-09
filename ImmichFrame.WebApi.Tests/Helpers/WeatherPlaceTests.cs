@@ -57,7 +57,7 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             var result = await WeatherPlace.Lookup(new WeatherPlaceRequestDto { ApiKey = "k", LatLong = "Lisbon" });
             Assert.That(result.Message, Does.Contain("latitude and longitude"));
         }
-    
+
         // REGRESSION: a refused key showed "OpenWeatherMap didn't answer: Response status code does
         // not indicate success: 401 (Unauthorized)." — .NET's text, and wrong ("didn't answer").
         [Test]
