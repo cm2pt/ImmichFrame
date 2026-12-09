@@ -343,6 +343,9 @@
 					cancelReplace();
 					backToReplace();
 				} else if (e.key === 'Enter') {
+					// Focus moves to Replace… before the key's own action runs: without this, that
+					// action would press Replace… and open the field again.
+					e.preventDefault();
 					commitReplace();
 					backToReplace();
 				}
