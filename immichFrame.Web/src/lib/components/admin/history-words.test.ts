@@ -4,7 +4,10 @@ import {
 	describeHistoryEntry,
 	restoreMessage,
 	restoreOutcome,
+	restoredRowTitle,
+	restoredToast,
 	restoreTitle,
+	whenInSentence,
 	keepMeridiem
 } from './history-words';
 
@@ -47,7 +50,8 @@ describe('describeHistoryChange', () => {
 		expect(title('WeatherLatLong: 40.7128,-74.0060 → 38.72,-9.14')).toBe(
 			'Changed weather location'
 		);
-		expect(title('Restored version 12')).toBe('Went back to an earlier version');
+		expect(title('Restored version 12')).toBe('Restored earlier settings');
+		expect(describeHistoryChange('Restored version 12', names)?.restored).toBe(12);
 	});
 
 	it('never puts a second colon or an address in a title', () => {
@@ -73,6 +77,34 @@ describe('describeHistoryChange', () => {
 			describeHistoryChange('Account 1: ImmichServerUrl: http://a → http://b', names)?.access
 		).toBe('address');
 		expect(describeHistoryChange('AuthenticationSecret changed', names)?.secret).toBe(true);
+	});
+});
+
+describe('the frame secret in History (C1 F7)', () => {
+	it('REGRESSION: rows say Created, Replaced and Turned off, as the buttons do', () => {
+		// History said "Added frame secret" and "Removed frame secret" for Create Secret… and
+		// Turn Off Secret….
+		expect(title('AuthenticationSecret set')).toBe('Created frame secret');
+		expect(title('AuthenticationSecret changed')).toBe('Replaced frame secret');
+		expect(title('AuthenticationSecret removed')).toBe('Turned off frame secret');
+	});
+
+	it('REGRESSION: a restore that undoes a new secret says it is turned off, not removed', () => {
+		expect(restoreMessage([describeHistoryChange('AuthenticationSecret set', names)!])).toBe(
+			'The frame secret is turned off.'
+		);
+		// (Screens need a secret that comes back, not one that's turned off.)
+		expect(restoreMessage([describeHistoryChange('AuthenticationSecret removed', names)!])).toBe(
+			'The frame secret comes back. Screens added since then will need it.'
+		);
+		const many = [
+			'AuthenticationSecret set',
+			'Account 1 "Family": ApiKey set',
+			'ShowClock: true → false'
+		].map((l) => describeHistoryChange(l, names)!);
+		expect(restoreMessage(many)).toBe(
+			'Family’s API key is removed, and the frame secret is turned off.'
+		);
 	});
 });
 
@@ -352,11 +384,14 @@ describe('restoreMessage', () => {
 });
 
 describe('restoreTitle', () => {
-	it('is a sentence, with the day only when it is not today', () => {
-		expect(restoreTitle('Today, 6:32 PM')).toBe('Restore settings from 6:32\u00a0PM?');
+	it('REGRESSION: says the day, as the toast after it does (C1 F8)', () => {
+		// The alert said "Restore settings from 5:37 PM?", the toast "Restored the settings from
+		// today at 5:37 PM" and the row "Went back to an earlier version": three wordings.
+		expect(restoreTitle('Today, 6:32 PM')).toBe('Restore settings from today at 6:32\u00a0PM?');
 		expect(restoreTitle('Yesterday, 6:32 PM')).toBe(
 			'Restore settings from yesterday at 6:32\u00a0PM?'
 		);
+		expect(restoreTitle('Monday, 18:40')).toBe('Restore settings from Monday at 18:40?');
 		expect(restoreTitle('12 Nov, 10:00')).toBe('Restore settings from 12 Nov at 10:00?');
 	});
 
@@ -368,9 +403,36 @@ describe('restoreTitle', () => {
 
 	// REGRESSION: on an iPhone the title broke between the time and "PM".
 	it('keeps the time and AM or PM together', () => {
-		expect(restoreTitle('Today, 6:32 PM')).toBe('Restore settings from 6:32\u00a0PM?');
 		expect(restoreTitle('Yesterday, 9:05 am')).toBe(
 			'Restore settings from yesterday at 9:05\u00a0am?'
 		);
+	});
+});
+
+describe('restore wording (C1 F8)', () => {
+	it('the toast puts the subject first, with the same day and time as the alert', () => {
+		expect(restoredToast('Today, 5:37 PM')).toBe('Settings restored from today at 5:37\u00a0PM');
+		expect(restoredToast('12 Nov 2025, 10:00')).toBe('Settings restored from 12 Nov 2025 at 10:00');
+	});
+
+	it('the History row says when the version brought back was saved, verb first', () => {
+		// Under its day's heading, a version from the same day needs only its time.
+		expect(restoredRowTitle('Today, 5:37 PM', 'Today, 6:02 PM')).toBe(
+			'Restored settings from 5:37\u00a0PM'
+		);
+		// An older one keeps its day.
+		expect(restoredRowTitle('Yesterday, 9:05 AM', 'Today, 6:02 PM')).toBe(
+			'Restored settings from yesterday at 9:05\u00a0AM'
+		);
+		expect(restoredRowTitle('12 Nov, 10:00', 'Monday, 18:40')).toBe(
+			'Restored settings from 12 Nov at 10:00'
+		);
+		// A version no longer kept can't be dated.
+		expect(restoredRowTitle(undefined, 'Today, 6:02 PM')).toBe('Restored earlier settings');
+	});
+
+	it('whenInSentence turns a savedAt text into words for a sentence', () => {
+		expect(whenInSentence('Today, 5:20 AM')).toBe('today at 5:20\u00a0AM');
+		expect(whenInSentence('Monday, 18:40')).toBe('Monday at 18:40');
 	});
 });

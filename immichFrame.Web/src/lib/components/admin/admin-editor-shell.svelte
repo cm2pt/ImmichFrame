@@ -27,6 +27,7 @@
 	import UpNext from './up-next.svelte';
 	import SettingsSearch, { type SearchHit } from './settings-search.svelte';
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
+	import { restoredToast } from './history-words';
 
 	interface Props {
 		editor: AdminEditor;
@@ -528,7 +529,7 @@
 		const saved = editor.saved;
 		editor.load(settings);
 		editor.saved = saved; // unsaved for a moment: autosave sends it, and Undo can take it back
-		if (editor.dirty) engine.noteNext('Restored the settings from the file');
+		if (editor.dirty) engine.noteNext('Settings restored from the file');
 		return editor.dirty;
 	}
 
@@ -1073,7 +1074,7 @@
 													accounts={editor.settings.Accounts ?? []}
 													bind:captions={lookCaptions}
 													bind:weather={lookWeather}
-													onweatheroff={() => engine.noteNext('Turned off weather')}
+													onweatheroff={() => engine.noteNext('Weather turned off')}
 												/>
 											{/key}
 										</div>
@@ -1100,12 +1101,7 @@
 										onrestored={async (when) => {
 											const before = editor.saved;
 											await onreload();
-											engine.restored(
-												before,
-												`Restored the settings from ${when
-													.replace(/^(Today|Yesterday), /, (_, d) => `${d.toLowerCase()} at `)
-													.replace(/, /, ' at ')}`
-											);
+											engine.restored(before, restoredToast(when));
 										}}
 									/>
 									<SettingsBackup

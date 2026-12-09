@@ -172,7 +172,7 @@
 		<button
 			type="button"
 			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
-			onclick={ongotoaccess}>Set a Frame Secret…</button
+			onclick={ongotoaccess}>Create Secret…</button
 		>
 	{/if}
 </PageCard>

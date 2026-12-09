@@ -88,7 +88,7 @@
 						id="secret-new"
 						type="button"
 						class="if-hit text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
-						onclick={() => (secretAction = 'new')}>Create…</button
+						onclick={() => (secretAction = 'new')}>Create Secret…</button
 					>
 				</span>
 			</div>

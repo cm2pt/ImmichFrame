@@ -185,8 +185,8 @@ export function valueLabel(key: string, raw: string): string {
 }
 
 /**
- * The save bar's words for one unsaved change, from an editor key ("General.showClock" →
- * "Clock changed"); null when it can't be named plainly (then the bar just counts).
+ * A save's toast for one change, from an editor key ("General.showClock" → "Clock: off"), with
+ * the subject first; null when it can't be named plainly (then the toast just counts).
  */
 export function describeUnsavedChange(
 	key: string,
@@ -219,9 +219,10 @@ export function describeUnsavedChange(
 }
 
 /**
- * The save bar's words for the whole set of unsaved changes, when one phrase covers it: one
- * setting ("Clock changed"), or an account added or removed with nothing else changed
- * ("Grandpa added"); null otherwise (then the bar counts them).
+ * A save's toast for the whole set of changes, when one phrase covers it, with the subject
+ * first as toasts say it (History, a log, puts the verb first): one setting ("Clock: off"), or
+ * an account added or removed with nothing else changed ("Grandpa added"); null otherwise (then
+ * the toast counts them).
  */
 export function describeUnsavedChanges(
 	keys: string[],
@@ -237,11 +238,11 @@ export function describeUnsavedChanges(
 		if (count > savedCount) {
 			const added = count - 1;
 			if (others.every((k) => k.startsWith(`Accounts.${added}.`)))
-				return `Added ${accountNames[added] || `Account ${added + 1}`}`;
+				return `${accountNames[added] || `Account ${added + 1}`} added`;
 		} else if (others.every((k) => k.startsWith('Accounts.'))) {
 			// The saved name no current account has is the one that went.
 			const gone = savedNames.find((n) => n && !accountNames.includes(n));
-			return gone ? `Removed ${gone}` : 'Removed an account';
+			return gone ? `${gone} removed` : 'Account removed';
 		}
 	}
 	// Several accounts removed and nothing else touched: name them ("Family and Grandma removed").
@@ -252,8 +253,8 @@ export function describeUnsavedChanges(
 	) {
 		const gone = savedNames.filter((n) => n && !accountNames.includes(n));
 		if (gone.length === savedCount - count)
-			return `Removed ${gone.length === 2 ? gone.join(' and ') : `${gone.length} accounts`}`;
-		return `Removed ${savedCount - count} accounts`;
+			return `${gone.length === 2 ? gone.join(' and ') : `${gone.length} accounts`} removed`;
+		return `${savedCount - count} accounts removed`;
 	}
 	if (keys.length === 1)
 		return describeUnsavedChange(keys[0], accountNames, currentValue?.(keys[0]));

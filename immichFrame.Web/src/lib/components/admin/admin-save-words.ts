@@ -73,6 +73,17 @@ export function saveWords(
 			};
 		return { text: `${whose}API key replaced`, weighty: true };
 	}
+	// The frame secret, in the words of the buttons that do it (Create Secret…, Create New
+	// Secret…, Turn Off Secret…).
+	if (keys.length === 1 && keys[0] === 'General.authenticationSecret')
+		return {
+			text: !to.General?.authenticationSecret
+				? 'Frame secret turned off'
+				: from.General?.authenticationSecret
+					? 'Frame secret replaced'
+					: 'Frame secret created',
+			weighty: true
+		};
 	// A new server address with its key (a saved key only works for its own server): one change.
 	const connection = /^Accounts\.(\d+)\.(immichServerUrl|apiKey|apiKeyFile)$/;
 	const owners = new Set(keys.map((k) => connection.exec(k)?.[1] ?? 'other'));

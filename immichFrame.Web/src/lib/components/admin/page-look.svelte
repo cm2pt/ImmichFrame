@@ -18,7 +18,7 @@
 		weather?: boolean;
 		/**
 		 * Turn Off Weather was confirmed (called just before the key is cleared). It can't be
-		 * undone, so the shell's toast says "Turned off weather" with no Undo, and the save goes
+		 * undone, so the shell's toast says "Weather turned off" with no Undo, and the save goes
 		 * on no undo stack.
 		 */
 		onweatheroff?: () => void;

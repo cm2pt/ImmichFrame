@@ -285,7 +285,7 @@ describe('SaveEngine keys', () => {
 		await vi.advanceTimersByTimeAsync(450);
 		server.calls[0].answer(saved);
 		await flushPromises();
-		expect(engine.toast).toMatchObject({ text: 'Removed Family', undo: false });
+		expect(engine.toast).toMatchObject({ text: 'Family removed', undo: false });
 	});
 
 	it('removing an account with a key file can be undone', async () => {
@@ -298,7 +298,7 @@ describe('SaveEngine keys', () => {
 		await vi.advanceTimersByTimeAsync(450);
 		server.calls[0].answer(saved);
 		await flushPromises();
-		expect(engine.toast).toMatchObject({ text: 'Removed QA Test', undo: true });
+		expect(engine.toast).toMatchObject({ text: 'QA Test removed', undo: true });
 		const undone = engine.undo();
 		await flushPromises();
 		server.calls[1].answer(saved);

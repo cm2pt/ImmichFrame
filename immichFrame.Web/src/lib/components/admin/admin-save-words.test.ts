@@ -243,3 +243,41 @@ describe('letsGoOfKey compares keys as sets (review round 2 probes)', () => {
 		).toBe(false);
 	});
 });
+
+describe('toasts put the subject first (C1 F3, F7)', () => {
+	const family = { name: 'Family', immichServerUrl: 'http://a', apiKeyFile: '/k' };
+	const grandma = { name: 'Grandma', immichServerUrl: 'http://b', apiKeyFile: '/j' };
+	const ann = { name: 'Ann', immichServerUrl: 'http://c', apiKeyFile: '/i' };
+
+	it('REGRESSION: an account added or removed reads "Rosa added", not "Added Rosa"', () => {
+		// The save toast said "Added Rosa" and "Removed Grandma", the undo toast "Grandma removed".
+		expect(saveWords(doc({}, [family]), doc({}, [family, grandma]), names).text).toBe(
+			'Grandma added'
+		);
+		expect(saveWords(doc({}, [family, grandma]), doc({}, [family]), names).text).toBe(
+			'Grandma removed'
+		);
+		expect(saveWords(doc({}, [family, grandma, ann]), doc({}, [ann]), names).text).toBe(
+			'Family and Grandma removed'
+		);
+		const four = [family, grandma, ann, { ...ann, name: 'Rosa', immichServerUrl: 'http://d' }];
+		expect(saveWords(doc({}, four), doc({}, [family]), names).text).toBe('3 accounts removed');
+	});
+
+	it('REGRESSION: the frame secret is created, replaced and turned off, as its buttons say', () => {
+		// The toast said "Frame secret changed" for a new secret and "Frame secret removed" for
+		// Turn Off Secret…, and History "Added frame secret".
+		expect(saveWords(doc({}), doc({ authenticationSecret: 's1' }), names)).toEqual({
+			text: 'Frame secret created',
+			weighty: true
+		});
+		expect(
+			saveWords(doc({ authenticationSecret: 's1' }), doc({ authenticationSecret: 's2' }), names)
+				.text
+		).toBe('Frame secret replaced');
+		expect(saveWords(doc({ authenticationSecret: 's1' }), doc({}), names)).toEqual({
+			text: 'Frame secret turned off',
+			weighty: true
+		});
+	});
+});

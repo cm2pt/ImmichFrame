@@ -19,7 +19,7 @@
 		place: PlaceLookup;
 		/**
 		 * Turn Off Weather was confirmed, just before the key is cleared. The change can't be
-		 * undone (the saved key is gone), so the shell's toast says "Turned off weather" without
+		 * undone (the saved key is gone), so the shell's toast says "Weather turned off" without
 		 * Undo and keeps it off the undo stack.
 		 */
 		onweatheroff?: () => void;

@@ -32,6 +32,8 @@ export interface HistoryChange {
 	account?: { name: string; added: boolean };
 	/** Not a change of its own: a restore's own line, the first or oldest version. */
 	marker?: boolean;
+	/** A restore's own line: the version it brought back (History says when that was saved). */
+	restored?: number;
 	/** The account's place in the list in that save ("Account 2"), to tell two accounts apart. */
 	slot?: number;
 	/** Which save it came in: lines of one save happened together, in their own order. */
@@ -112,8 +114,9 @@ export function describeHistoryChange(line: string, accountNames: string[]): His
 }
 
 function describeLine(line: string, accountNames: string[]): HistoryChange | null {
-	if (/^Restored version \d+$/.test(line))
-		return { title: 'Went back to an earlier version', marker: true };
+	const restored = /^Restored version (\d+)$/.exec(line);
+	if (restored)
+		return { title: 'Restored earlier settings', marker: true, restored: Number(restored[1]) };
 	if (line === 'First settings') return { title: 'First setup', marker: true };
 	if (line === 'Oldest kept version') return { title: 'Oldest saved version', marker: true };
 
@@ -167,9 +170,21 @@ function describeLine(line: string, accountNames: string[]): HistoryChange | nul
 				...about,
 				kind
 			};
+		// The frame secret, in the words of the buttons that do it (Create Secret…, Create New
+		// Secret…, Turn Off Secret…).
+		if (key === 'AuthenticationSecret')
+			return {
+				title:
+					kind === 'set'
+						? 'Created frame secret'
+						: kind === 'removed'
+							? 'Turned off frame secret'
+							: 'Replaced frame secret',
+				...about,
+				kind
+			};
 		const verbText = kind === 'set' ? 'Added' : kind === 'removed' ? 'Removed' : 'Changed';
-		const title = `${verbText} ${key === 'AuthenticationSecret' ? 'frame secret' : about.setting}`;
-		return { title, ...about, kind };
+		return { title: `${verbText} ${about.setting}`, ...about, kind };
 	}
 	return { title: line };
 }
@@ -236,6 +251,8 @@ function clause(c: HistoryChange): string {
 		case 'switch':
 			return `${s} ${verb('turns', 'turn')} back ${c.from}`;
 		case 'set':
+			// A secret created since then is turned off, as its button says.
+			if (c.secret) return `${s} is turned off`;
 			return `${s} ${verb('is', 'are')} removed`;
 		case 'removed':
 			return `${s} ${verb('comes', 'come')} back`;
@@ -404,8 +421,8 @@ function accessPhrases(changes: HistoryChange[]): { text: string; plural: boolea
 	].filter((x): x is { text: string; plural: boolean } => !!x);
 }
 
-// What a frame secret going back does. Only a lone secret change says it: next to anything else
-// it would take the alert past three lines.
+// What a frame secret coming back (or going back to an older one) does. Only a lone secret change
+// says it: next to anything else it would take the alert past three lines.
 const SECRET_NOTE = 'Screens added since then will need it.';
 
 /**
@@ -463,18 +480,23 @@ export function restoreOutcome(
 			removedClause,
 			backClause(back.map((text) => ({ text, plural: false })))
 		]);
-		const note = total === 1 && changes[0]?.secret ? ` ${SECRET_NOTE}` : '';
+		// Only a secret that comes back is needed again; one turned off isn't.
+		const note =
+			total === 1 && changes[0]?.secret && changes[0].kind !== 'set' ? ` ${SECRET_NOTE}` : '';
 		return done(`${said}${note}`);
 	}
 
 	// What matters: accounts, the frame secret, addresses and keys. A key or address added since
 	// then goes; one changed or removed comes back.
 	const weighty = changes.filter((c) => c.secret || c.access);
-	const goes = weighty.filter((c) => c.kind === 'set');
+	const goes = weighty.filter((c) => c.kind === 'set' && !c.secret);
 	const returns = weighty.filter((c) => c.kind !== 'set');
 	const goesClause = goes.length
 		? `${andList(goes.map((c) => c.setting!))} ${goes.length > 1 ? 'are' : 'is'} removed`
 		: '';
+	// A secret created since then is turned off, as its button says.
+	const secretOff =
+		weighty.some((c) => c.secret && c.kind === 'set') && 'the frame secret is turned off';
 	// When the accounts can't be followed, neither can their addresses and keys: only the
 	// frame secret is named.
 	const backItems = [
@@ -486,6 +508,7 @@ export function restoreOutcome(
 		unreliable && 'changes to accounts are undone',
 		removedClause,
 		!unreliable && goesClause,
+		secretOff,
 		backClause(backItems)
 	];
 	if (clauses.some(Boolean)) return done(sentence(clauses));
@@ -501,15 +524,45 @@ export function restoreMessage(
 }
 
 /**
- * The alert's title: "Restore settings from 6:32 PM?" ("from yesterday at 6:32 PM" for older).
- * The time keeps its AM or PM on the same line.
+ * When a version was saved (savedAt: "Today, 6:32 PM"), in a sentence: "today at 6:32 PM",
+ * "yesterday at 6:32 PM", "Monday at 6:32 PM", "12 Nov at 6:32 PM". The time keeps its AM or
+ * PM on the same line.
+ */
+export function whenInSentence(when: string): string {
+	return keepMeridiem(
+		when
+			.replace(/^(Today|Yesterday), /, (_, day: string) => `${day.toLowerCase()} at `)
+			.replace(/, /, ' at ')
+	);
+}
+
+/**
+ * The restore alert's title, in the same words as the toast after it ("Settings restored from
+ * today at 6:32 PM"): "Restore settings from today at 6:32 PM?".
  */
 export function restoreTitle(when: string): string {
-	const short = when
-		.replace(/^Today, /, '')
-		.replace(/^Yesterday, /, 'yesterday at ')
-		.replace(/, /, ' at ');
-	return `Restore settings from ${keepMeridiem(short)}?`;
+	return `Restore settings from ${whenInSentence(when)}?`;
+}
+
+/** The toast once a version is restored: "Settings restored from today at 6:32 PM". */
+export function restoredToast(when: string): string {
+	return `Settings restored from ${whenInSentence(when)}`;
+}
+
+/**
+ * A restore's row in History, verb first as the log is: "Restored settings from 6:32 PM" when
+ * the version brought back is from the row's own day (the day is its heading), with its day
+ * otherwise ("from yesterday at 6:32 PM"). `when` and `rowWhen` are savedAt() texts; `when` is
+ * missing when that version is no longer kept.
+ */
+export function restoredRowTitle(when: string | undefined, rowWhen: string): string {
+	if (!when) return 'Restored earlier settings';
+	const day = (w: string) => w.slice(0, w.indexOf(', '));
+	return `Restored settings from ${
+		day(when) === day(rowWhen)
+			? keepMeridiem(when.slice(when.indexOf(', ') + 2))
+			: whenInSentence(when)
+	}`;
 }
 
 /** A time keeps its AM or PM on the same line: "6:32\u00a0PM". */

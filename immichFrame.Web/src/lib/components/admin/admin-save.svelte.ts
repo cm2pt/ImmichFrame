@@ -129,7 +129,7 @@ export class SaveEngine {
 	private queuedSave: Promise<SaveOutcome> | null = null;
 	private waitingUndos = 0;
 	private waitingField: EventTarget | null = null;
-	/** Said instead of the change for the next save ("Restored the settings from the file"). */
+	/** Said instead of the change for the next save ("Settings restored from the file"). */
 	private note: string | null = null;
 	/** What the server held when it answered "changed somewhere else" (normalized). */
 	private theirs: string | null = null;

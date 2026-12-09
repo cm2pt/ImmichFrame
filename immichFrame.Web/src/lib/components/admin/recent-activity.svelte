@@ -10,8 +10,9 @@
 		describeHistoryChange,
 		describeHistoryEntry,
 		restoreOutcome,
-		keepMeridiem,
+		restoredRowTitle,
 		restoreTitle,
+		whenInSentence,
 		type HistoryChange
 	} from './history-words';
 	import { groupByDay } from './history-days';
@@ -152,14 +153,6 @@
 		}
 	}
 
-	// "Today, 5:20 AM" in a sentence: "today at 5:20 AM", the time and AM kept together.
-	const inSentence = (when: string) =>
-		keepMeridiem(
-			when
-				.replace(/^(Today|Yesterday), /, (_, day: string) => `${day.toLowerCase()} at `)
-				.replace(/, /, ' at ')
-		);
-
 	// What a restore undoes: every change in the rows above the one restored.
 	const undoneBy = (index: number) =>
 		rows
@@ -170,7 +163,16 @@
 	// A setting going from "not set" to its own default ("off → off") changes nothing you'd see.
 	const noChange = 'No changes';
 	function summary(entry: SettingsHistoryEntryDto): HistoryChange[] {
-		const said = describeHistoryEntry(entry.changes ?? [], names);
+		const said = describeHistoryEntry(entry.changes ?? [], names).map((c) => {
+			if (c.restored === undefined) return c;
+			// A restore says when the version it brought back was saved, as its alert and toast did.
+			const then = entries?.find((e) => e.version === c.restored)?.savedAtUtc;
+			const when = (iso: string) => savedAt(new Date(iso).getTime());
+			return {
+				...c,
+				title: restoredRowTitle(then ? when(then) : undefined, when(entry.savedAtUtc!))
+			};
+		});
 		return said.length ? said : [{ title: noChange }];
 	}
 
@@ -225,7 +227,7 @@
 				{#each day.items as { row, index } (row.version)}
 					{@const lines = row.changes.map((c) => c.title)}
 					{@const setBack = row.latestUtc
-						? inSentence(savedAt(new Date(row.latestUtc).getTime()))
+						? whenInSentence(savedAt(new Date(row.latestUtc).getTime()))
 						: null}
 					{@const open = confirming === row.version}
 					<div

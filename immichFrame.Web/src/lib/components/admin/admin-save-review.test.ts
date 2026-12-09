@@ -106,7 +106,7 @@ describe('review: P2 save engine', () => {
 	});
 
 	// Removing the first of three accounts shifts the others: compared by place, B and C look
-	// reconnected, so C's standing "can't connect" replaces "Removed A" in the toast.
+	// reconnected, so C's standing "can't connect" replaces "A removed" in the toast.
 	it('removing an account doesn’t count the ones after it as reconnected', async () => {
 		const { editor, server, engine } = setup({
 			General: {},
@@ -121,6 +121,6 @@ describe('review: P2 save engine', () => {
 		await vi.advanceTimersByTimeAsync(450);
 		server.calls[0].answer({ kind: 'saved', warnings: ['C: can’t connect.'] });
 		await flushPromises();
-		expect(engine.toast).toMatchObject({ text: 'Removed A', undo: true });
+		expect(engine.toast).toMatchObject({ text: 'A removed', undo: true });
 	});
 });
