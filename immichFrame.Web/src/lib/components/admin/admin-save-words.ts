@@ -2,7 +2,7 @@ import type { GeneralSettings, ServerAccountSettings, ServerSettings } from '$li
 import { accountDefaults, generalDefaults } from './admin-defaults';
 import { flatten, normalize, settingOf } from './admin-editor.svelte';
 import { describeUnsavedChanges, settingLabel, valueLabel } from './admin-history';
-import { cleanName, nameKey, serverKey } from './admin-rules';
+import { cleanName, serverKey } from './admin-rules';
 
 // The words a save and an undo are announced with, worked out from the documents themselves
 // (before and after), so they can be tested without a page.
@@ -19,29 +19,8 @@ export function changedKeys(from: ServerSettings, to: ServerSettings): string[] 
 	return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
 }
 
-/**
- * Which account in `from` each account in `to` is (its index there, or -1 for a new one), so a
- * removal or a reorder isn't read as every later account changing: the same settings first, then
- * the same name, then (when nothing was added or removed) the place.
- */
-export function pairAccounts(from: ServerAccountSettings[], to: ServerAccountSettings[]): number[] {
-	const pair = to.map(() => -1);
-	const used = new Set<number>();
-	const take = (match: (a: ServerAccountSettings, b: ServerAccountSettings) => boolean) =>
-		to.forEach((b, i) => {
-			if (pair[i] >= 0) return;
-			const j = from.findIndex((a, k) => !used.has(k) && match(a, b));
-			if (j >= 0) {
-				pair[i] = j;
-				used.add(j);
-			}
-		});
-	const id = (a: ServerAccountSettings) => JSON.stringify(a);
-	take((a, b) => id(a) === id(b));
-	take((a, b) => !!nameKey(a.name) && nameKey(a.name) === nameKey(b.name));
-	if (from.length === to.length) take(() => true);
-	return pair;
-}
+// Moved to admin-rules (the editor counts changes with it too); kept importable from here.
+export { pairAccounts } from './admin-rules';
 
 /**
  * Whether saving `to` over `from` lets go of a key the server holds: an account's API key (for

@@ -36,21 +36,22 @@ afterEach(() => vi.useRealTimers());
 describe('review: P2 save engine', () => {
 	// REGRESSION: "Couldn't save. Check the connection" (Try Again / Revert) stayed on screen after
 	// the same setting was changed again and saved, and after it was set back by hand.
-	it('a failed save’s toast goes once its edits are saved', async () => {
+	// (Round 3: a failed save has no toast; its message is engine.error, said by the save bar.)
+	it('a failed save’s message goes once its edits are saved', async () => {
 		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
 		editor.settings.General!.interval = 20;
 		engine.edited();
 		await vi.advanceTimersByTimeAsync(450);
 		server.calls[0].answer({ kind: 'failed', message: 'Couldn’t save.' });
 		await flushPromises();
-		expect(engine.toast).toMatchObject({ tone: 'error' });
+		expect(engine.error).toBe('Couldn’t save.');
 		editor.settings.General!.interval = 30; // the same setting again: one quiet change
 		engine.edited();
 		await vi.advanceTimersByTimeAsync(450);
 		server.calls[1].answer(saved);
 		await flushPromises();
 		expect(editor.dirty).toBe(false);
-		expect(engine.toast?.tone).not.toBe('error');
+		expect(engine.error).toBe('');
 	});
 
 	// REGRESSION: Undo was offered after restoring a History version that let go of a saved key;

@@ -13,7 +13,6 @@
 	import type { AdminEditor } from './admin-editor.svelte';
 	import { accountLabel, libraryFor, loadLibraries, peekLibrary } from './admin-library.svelte';
 	import { modalInPage, typingInPage, type SaveEngine } from './admin-save.svelte';
-	import { aboutKeyFile } from './account-messages';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
@@ -54,7 +53,9 @@
 	// Alerts: Lock while a change can't be saved yet.
 	let alert: { title: string; message?: string; buttons: AlertButton[] } | null = $state(null);
 	async function lock() {
-		if (editor.dirty && barVisible) {
+		// A refusal, a problem to fix or the paused conflict asks straight away; a failure that
+		// may go through (the server didn't answer) is tried once more first.
+		if (editor.dirty && barVisible && !(saveFailed && engine.errorRetry)) {
 			askLockAnyway();
 			return;
 		}
@@ -65,9 +66,10 @@
 		else if (editor.dirty && barVisible && engine.conflict !== 'asking') askLockAnyway();
 	}
 	function askLockAnyway() {
+		const several = editor.changeCount > 1;
 		alert = {
-			title: 'Your last change can’t be saved',
-			message: `${barText} If you lock now, it will be lost.`,
+			title: several ? 'These changes can’t be saved' : 'Your last change can’t be saved',
+			message: `${barText} If you lock now, ${several ? 'they' : 'it'} will be lost.`,
 			buttons: [
 				{
 					label: 'Lock Anyway',
@@ -561,9 +563,8 @@
 		if (!t) return null;
 		const own = ownWords(t.text);
 		if (own !== null && openAccount !== null) {
-			// The account's page shows its connection (checked as the address or key is committed),
-			// and a key file the server refused, at the fields themselves.
-			const account = editor.settings.Accounts?.[openAccount];
+			// The account's page shows its connection (checked as the address or key is committed)
+			// at the fields themselves.
 			// Its key row says how a new key went (Checking…, then Saved or Not Accepted): a toast
 			// saying "API key replaced" there could contradict it, and has no Undo to offer.
 			const keyWords = /^(API key replaced|Key file saved|Server address and API key changed)$/;
@@ -572,45 +573,20 @@
 					? { ...t, tone: undefined, text: local(t.plain) }
 					: null;
 			if (!t.tone && keyWords.test(own)) return null;
-			if (t.tone === 'error' && aboutKeyFile(own, account?.apiKeyFile)) return null;
 		}
 		return own === null ? t : { ...t, text: own };
 	});
 	let toastHeld = $state(false);
 	$effect(() => {
 		const t = engine.toast;
-		if (!t || toastHeld || t.tone === 'error') return;
+		if (!t || toastHeld) return;
 		const timer = setTimeout(() => engine.dismiss(), t.tone === 'warn' ? 9_000 : 5_000);
 		return () => clearTimeout(timer);
 	});
 	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
 	$effect(() => {
-		if (editor.dirty) untrack(() => toast?.tone !== 'error' && engine.dismiss());
+		if (editor.dirty) untrack(() => engine.dismiss());
 	});
-	// What VoiceOver reads: one live region that's always there (a region added along with its
-	// text is often not read), emptied first so the same words twice are read twice.
-	let spoken = $state('');
-	let spokenAlert = $state('');
-	// Keyed on what is said, not on the toast object: the derived toast is a new object whenever
-	// anything it reads changes (another account's name, the page opened), which would read the
-	// same words again.
-	let toastSaid = $derived(toast ? `${toast.id}\n${toast.tone ?? ''}\n${toast.text}` : '');
-	$effect(() => {
-		const said = toastSaid;
-		if (!said) return;
-		const [, tone, ...words] = said.split('\n');
-		const text = words.join('\n');
-		untrack(() => {
-			spoken = '';
-			spokenAlert = '';
-		});
-		const frame = requestAnimationFrame(() => {
-			if (tone === 'error') spokenAlert = text;
-			else spoken = text;
-		});
-		return () => cancelAnimationFrame(frame);
-	});
-
 	// The bar only appears while a change can't be saved: it says why and offers Revert (or, when
 	// the settings changed somewhere else and the alert was cancelled, Reload and Keep Mine).
 
@@ -679,6 +655,52 @@
 				? local(barProblems[0].text)
 				: local(engine.error)
 	);
+	// What VoiceOver reads: one live region that's always there (a region added along with its
+	// text is often not read), emptied first so the same words twice are read twice.
+	let spoken = $state('');
+	// Keyed on what is said, not on the toast object: the derived toast is a new object whenever
+	// anything it reads changes (another account's name, the page opened), which would read the
+	// same words again. Only a toast on screen is read: while the bar shows, the bar speaks.
+	let toastSaid = $derived(toast && !barVisible ? `${toast.id}\n${toast.text}` : '');
+	$effect(() => {
+		const said = toastSaid;
+		if (!said) return;
+		const text = said.slice(said.indexOf('\n') + 1);
+		untrack(() => (spoken = ''));
+		const frame = requestAnimationFrame(() => (spoken = text));
+		return () => cancelAnimationFrame(frame);
+	});
+	// The bar's message, from regions always in the page (the account's own page included, where
+	// the bar can come up with the first refusal): read once each time the message itself changes,
+	// not when the same save is refused again, not when only the count of changes moves, and not
+	// when moving to another page words it differently. A failed save is an alert; a problem to
+	// fix (or the paused conflict) is polite. Emptied when the bar goes: nothing stale is left.
+	let barSpoken = $state('');
+	let barSpokenAlert = $state('');
+	let barSaid = $derived(
+		!barVisible
+			? ''
+			: paused
+				? 'paused'
+				: barProblems.length
+					? `problem\n${barProblems[0].text}`
+					: `failed\n${engine.error}`
+	);
+	$effect(() => {
+		const said = barSaid;
+		untrack(() => {
+			barSpoken = '';
+			barSpokenAlert = '';
+		});
+		if (!said) return;
+		const text = `Not saved. ${untrack(() => barText)}`;
+		const frame = requestAnimationFrame(() => {
+			if (said.startsWith('failed')) barSpokenAlert = text;
+			else barSpoken = text;
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
 	let statusText = $derived(
 		liveScreens === null
 			? ''
@@ -1110,7 +1132,6 @@
 					class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white/97 px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(30_30_30/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 					role="region"
 					aria-label="Change not saved"
-					aria-live="polite"
 				>
 					<!-- On a phone the paused bar's words (and a server's message) take the whole width,
 					     its buttons a row below. -->
@@ -1202,7 +1223,7 @@
 
 	<!-- What was just saved, with Undo: a small pill at the bottom, over the content column. -->
 	{#if toast && !barVisible}
-		<!-- A warning, an error or anything long is a rounded banner; on a phone its words get the
+		<!-- A warning or anything long is a rounded banner; on a phone its words get the
 		     whole width and its buttons a row of their own, so nothing is cut off. -->
 		{@const banner = !!toast.tone || toast.text.length > 40}
 		{#key toast.id}
@@ -1221,22 +1242,13 @@
 					onfocusin={() => (toastHeld = true)}
 					onfocusout={() => (toastHeld = false)}
 				>
-					<span
-						class="shrink-0 {toast.tone === 'error'
-							? 'text-[#ff3b30]'
-							: toast.tone === 'warn'
-								? 'text-[#ff9f0a]'
-								: 'text-[#30d158]'}"
-					>
+					<span class="shrink-0 {toast.tone === 'warn' ? 'text-[#ff9f0a]' : 'text-[#30d158]'}">
 						<Glyph name={toast.tone ? 'triangleAlert' : 'circleCheck'} size={17} stroke={2} />
 					</span>
 					<p
-						class="min-w-0 flex-1 py-1 text-[0.875rem] [overflow-wrap:anywhere] {toast.tone ===
-						'error'
-							? ''
-							: banner
-								? 'md:line-clamp-3'
-								: 'line-clamp-3'} {banner ? 'max-md:basis-[calc(100%-2.5rem)]' : ''}"
+						class="min-w-0 flex-1 py-1 text-[0.875rem] [overflow-wrap:anywhere] {banner
+							? 'md:line-clamp-3 max-md:basis-[calc(100%-2.5rem)]'
+							: 'line-clamp-3'}"
 						title={toast.text}
 					>
 						{toast.text}
@@ -1246,26 +1258,7 @@
 							? 'max-md:ml-auto max-md:w-full max-md:justify-end'
 							: ''}"
 					>
-						{#if toast.tone === 'error' && toast.retry}
-							<button
-								type="button"
-								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
-								onclick={() => {
-									engine.dismiss();
-									engine.autosave(true);
-								}}>Try Again</button
-							>
-						{/if}
-						{#if toast.tone === 'error'}
-							<button
-								type="button"
-								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-medium text-primary hover:bg-primary/10"
-								onclick={() => {
-									engine.dismiss();
-									revert();
-								}}>Revert</button
-							>
-						{:else if toast.undo && engine.undoDepth}
+						{#if toast.undo && engine.undoDepth}
 							<button
 								type="button"
 								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
@@ -1283,9 +1276,11 @@
 			</div>
 		{/key}
 	{/if}
-	<!-- What the toasts say, for VoiceOver: always in the page, so each new message is read. -->
+	<!-- What the toasts and the bar say, for VoiceOver: always in the page, so each new message
+	     is read. -->
 	<p class="sr-only" role="status" aria-live="polite">{spoken}</p>
-	<p class="sr-only" role="alert" aria-live="assertive">{spokenAlert}</p>
+	<p class="sr-only" role="status" aria-live="polite">{barSpoken}</p>
+	<p class="sr-only" role="alert" aria-live="assertive">{barSpokenAlert}</p>
 </div>
 
 {#if alert}

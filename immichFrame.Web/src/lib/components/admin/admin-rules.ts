@@ -147,19 +147,46 @@ export function serverKey(url: string | null | undefined): string {
 }
 
 type KeyFields = {
+	name?: string | null;
 	immichServerUrl?: string | null;
 	apiKey?: string | null;
 	apiKeyFile?: string | null;
 };
 /**
- * Going back from a key file to "Use an API key": the key saved for this address, when there is
- * one and the page no longer has it (a key file typed, refused or not), so the row can say Saved
- * truthfully. Null when there's nothing to put back (no saved key, or it was for another address,
- * which needs the key entered again).
+ * Going back from a key file to "Use an API key": the key saved for this account and address,
+ * when there is one and the page no longer has it (a key file typed, refused or not), so the row
+ * can say Saved truthfully. Null when there's nothing to put back: no saved key, a key for another
+ * address (entered again), or a saved copy that isn't plainly this account (another name), since
+ * putting another account's key here would be saved without a word.
  */
 export function savedKeyBack(account: KeyFields, saved: KeyFields | null | undefined) {
 	if (!saved?.apiKey || serverKey(saved.immichServerUrl) !== serverKey(account.immichServerUrl))
 		return null;
+	if (nameKey(saved.name) !== nameKey(account.name)) return null;
 	if (account.apiKey === saved.apiKey && !account.apiKeyFile) return null;
 	return { apiKey: saved.apiKey, apiKeyFile: saved.apiKeyFile ?? null };
+}
+
+/**
+ * Which account in `from` each account in `to` is (its index there, or -1 for a new one), so a
+ * removal or a reorder isn't read as every later account changing: the same settings first, then
+ * the same name, then (when nothing was added or removed) the place.
+ */
+export function pairAccounts<T extends { name?: string | null }>(from: T[], to: T[]): number[] {
+	const pair = to.map(() => -1);
+	const used = new Set<number>();
+	const take = (match: (a: T, b: T) => boolean) =>
+		to.forEach((b, i) => {
+			if (pair[i] >= 0) return;
+			const j = from.findIndex((a, k) => !used.has(k) && match(a, b));
+			if (j >= 0) {
+				pair[i] = j;
+				used.add(j);
+			}
+		});
+	const id = (a: T) => JSON.stringify(a);
+	take((a, b) => id(a) === id(b));
+	take((a, b) => !!nameKey(a.name) && nameKey(a.name) === nameKey(b.name));
+	if (from.length === to.length) take(() => true);
+	return pair;
 }

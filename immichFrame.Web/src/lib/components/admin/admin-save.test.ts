@@ -316,7 +316,10 @@ describe('SaveEngine failures', () => {
 		server.calls[0].answer({ kind: 'failed', message: 'Family: no key file at /x.' });
 		await flushPromises();
 		expect(editor.dirty).toBe(true);
-		expect(engine.toast).toMatchObject({ tone: 'error', text: 'Family: no key file at /x.' });
+		expect(engine.error).toBe('Family: no key file at /x.');
+		// REGRESSION: it also came as an error toast, read out again with every resend; the bar
+		// (the page is still unsaved) is now the one place that says it.
+		expect(engine.toast).toBeNull();
 		expect(engine.undoDepth).toBe(0);
 	});
 
@@ -449,10 +452,9 @@ describe('SaveEngine round 1 fixes', () => {
 		await vi.advanceTimersByTimeAsync(450);
 		server.calls[0].answer({ kind: 'failed', message: 'Couldn’t save.' });
 		await flushPromises();
-		expect(engine.toast?.tone).toBe('error');
+		expect(engine.error).toBe('Couldn’t save.');
 		editor.settings.General!.interval = 10;
 		engine.edited();
-		expect(engine.toast).toBeNull();
 		expect(engine.error).toBe('');
 	});
 

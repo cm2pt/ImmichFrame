@@ -18,7 +18,7 @@
 		refusal,
 		withScheme
 	} from './admin-library.svelte';
-	import { SAVED_KEY } from './admin-save-words';
+	import { SAVED_KEY, pairAccounts } from './admin-save-words';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import Sheet from './sheet.svelte';
@@ -38,7 +38,7 @@
 		/** Why the last save of the open account was refused, without its name: shown at the
 		 * field it's about. */
 		saveError?: string | null;
-		/** The accounts as last saved, by place (switching back from a key file restores the key). */
+		/** The accounts as last saved (switching back from a key file restores the key). */
 		savedAccounts?: ServerAccountSettings[];
 		/** The account drilled into, or null for the list. The shell titles the page with it. */
 		selected?: number | null;
@@ -66,6 +66,9 @@
 	}: Props = $props();
 
 	let accounts = $derived(settings.Accounts ?? []);
+	// Each account's saved copy, matched by who it is, not by place: with an earlier account
+	// removed and not saved yet, place i in the saved list is another account (and its key).
+	let savedPair = $derived(pairAccounts(savedAccounts, accounts));
 	// "immich.example.com" or "immich:2283", as people say it.
 	const hostOf = (url: string | null | undefined) => {
 		if (!url || !isWebAddress(url)) return url ?? '';
@@ -430,7 +433,7 @@
 				index={i}
 				onedit={(patch) => oneditaccount(i, patch)}
 				{saveError}
-				savedAccount={savedAccounts[i]}
+				savedAccount={savedPair[i] >= 0 ? savedAccounts[savedPair[i]] : null}
 				immichName={libraries[i]?.userName}
 				{status}
 				problem={unreachable(i)

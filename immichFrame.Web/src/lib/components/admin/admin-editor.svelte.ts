@@ -8,6 +8,7 @@ import {
 	isTextSize,
 	isWebLink,
 	nameKey,
+	pairAccounts,
 	serverKey
 } from './admin-rules';
 import type { GeneralSettings } from '$lib/immichFrameApi';
@@ -37,9 +38,11 @@ export class AdminEditor {
 	});
 
 	/** How many settings on screen differ from the saved copy (for "3 unsaved changes"): some
-	 * controls store more than one key (Movement sets zoom and pan), and count once. */
-	changeCount = $derived(
-		this.changedKeys.map(settingOf).filter((k, i, all) => all.indexOf(k) === i).length
+	 * controls store more than one key (Movement sets zoom and pan), and count once; an account
+	 * added or removed is one change (accounts are matched by who they are, so removing one
+	 * doesn't count every setting of the ones after it). */
+	changeCount = $derived.by(() =>
+		this.dirty ? countChanges(JSON.parse(this.saved), JSON.parse(normalize(this.settings))) : 0
 	);
 
 	/** What can't be saved as it is, in the save bar's words (the first one is shown). The
@@ -177,6 +180,26 @@ export function flatten(settings: ServerSettings): Record<string, string> {
 		}
 	});
 	return out;
+}
+
+/** The changes between two documents, counted as the bar and the sidebar say them. */
+export function countChanges(before: ServerSettings, after: ServerSettings): number {
+	const settings = (a: Record<string, string>, b: Record<string, string>) =>
+		Object.keys({ ...a, ...b })
+			.filter((key) => key !== 'Accounts.length' && a[key] !== b[key])
+			.map(settingOf)
+			.filter((k, i, all) => all.indexOf(k) === i).length;
+	let n = settings(flatten({ General: before.General }), flatten({ General: after.General }));
+	const from = before.Accounts ?? [];
+	const to = after.Accounts ?? [];
+	const pair = pairAccounts(from, to);
+	// Added, then removed, then each kept account's own changes.
+	n += pair.filter((j) => j < 0).length;
+	n += from.length - pair.filter((j) => j >= 0).length;
+	pair.forEach((j, i) => {
+		if (j >= 0) n += settings(flatten({ Accounts: [from[j]] }), flatten({ Accounts: [to[i]] }));
+	});
+	return n;
 }
 
 // Keys that one control writes together, by the setting they belong to.

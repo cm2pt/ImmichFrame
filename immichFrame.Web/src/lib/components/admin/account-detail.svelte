@@ -269,11 +269,10 @@
 			describedby={keyFileProblem ? `${uid}-keyfile-why` : undefined}
 		/>
 		{#if keyFileProblem}
-			<p
-				id="{uid}-keyfile-why"
-				class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
-				aria-live="polite"
-			>
+			<!-- The field's description, not a live region: a key file the server can't use is also
+			     a refused save, which the save bar reads out once (the check that finds it first
+			     would otherwise read the same sentence a moment before). -->
+			<p id="{uid}-keyfile-why" class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]">
 				{keyFileProblem}
 			</p>
 		{/if}

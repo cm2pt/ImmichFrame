@@ -21,11 +21,11 @@ export type SaveOutcome = 'saved' | 'invalid' | 'conflict' | 'signed-out' | 'fai
 export interface Toast {
 	id: number;
 	text: string;
-	tone?: 'warn' | 'error';
+	/** A failed save has no toast: the page is still unsaved, so the save bar says it (with Try
+	 * Again and Revert), in one place, read out once. */
+	tone?: 'warn';
 	/** Offers Undo (for the save it confirms). */
 	undo?: boolean;
-	/** A failed save that may go through if tried again (not one the server refused). */
-	retry?: boolean;
 	/** A warning's save, in the words it has without the warning (where the warning is already
 	 * on screen, as on the account's own page, this is said instead). */
 	plain?: string;
@@ -268,14 +268,13 @@ export class SaveEngine {
 		this.note = null;
 		this.error = '';
 		this.errorRetry = false;
-		if (this.toast?.undo || this.toast?.tone === 'error') this.toast = null;
+		if (this.toast?.undo) this.toast = null;
 	}
 
 	/** A failed save's message goes once its edits are saved or set back. */
 	private clearError() {
 		this.error = '';
 		this.errorRetry = false;
-		if (this.toast?.tone === 'error') this.toast = null;
 	}
 
 	/** After restoring an older version from History (already loaded): Undo puts back `before`. */
@@ -388,7 +387,8 @@ export class SaveEngine {
 			this.error = result.message || COULD_NOT_SAVE;
 			this.errorRetry = !result.final;
 			if (note) this.note = note;
-			this.show({ text: this.error, tone: 'error', retry: !result.final });
+			// No toast: the edits are still unsaved, so the bar says it (see Toast.tone).
+			this.toast = null;
 			return 'failed';
 		}
 

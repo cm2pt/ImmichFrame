@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	AdminEditor,
+	countChanges,
 	datesBackwards,
 	generalProblems,
 	isLatLong,
@@ -357,6 +358,20 @@ describe('savedKeyBack', () => {
 			savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKey: 'saved-key:0' }, saved)
 		).toBe(null);
 	});
+	it('nothing from a saved copy with another name (not plainly this account)', () => {
+		expect(
+			savedKeyBack(
+				{ name: 'Grandma', immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' },
+				{ ...saved, name: 'Family' }
+			)
+		).toBeNull();
+		expect(
+			savedKeyBack(
+				{ name: ' grandma ', immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' },
+				{ ...saved, name: 'Grandma' }
+			)
+		).toEqual({ apiKey: 'saved-key:0', apiKeyFile: null });
+	});
 	it('nothing for another address (its key is entered again) or without a saved key', () => {
 		expect(savedKeyBack({ immichServerUrl: 'http://other:2283', apiKeyFile: '/k' }, saved)).toBe(
 			null
@@ -370,5 +385,42 @@ describe('savedKeyBack', () => {
 		expect(savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' }, null)).toBe(
 			null
 		);
+	});
+});
+
+// REGRESSION: removing an account (not saved yet, behind a refused save) was counted setting by
+// setting for every account after it: the bar said "21 changes not saved" for two.
+describe('countChanges', () => {
+	const family = {
+		name: 'Family',
+		immichServerUrl: 'http://a',
+		apiKey: 'saved-key:1',
+		showFavorites: true
+	};
+	const grandma = {
+		name: 'Grandma',
+		immichServerUrl: 'http://a',
+		apiKey: 'saved-key:2',
+		showMemories: true
+	};
+	it('a removed account is one change, and the ones after it are matched by who they are', () => {
+		const before = { General: { interval: 10 }, Accounts: [family, grandma] };
+		const after = {
+			General: { interval: 10 },
+			Accounts: [{ ...grandma, apiKey: null, apiKeyFile: '/k' }]
+		};
+		expect(countChanges(before, after)).toBe(2);
+	});
+	it('an added account is one change; settings a control writes together count once', () => {
+		const before = { General: { imageZoom: false, imagePan: false }, Accounts: [family] };
+		const after = { General: { imageZoom: true, imagePan: true }, Accounts: [family, grandma] };
+		expect(countChanges(before, after)).toBe(2);
+	});
+	it('the editor counts the same way', () => {
+		const editor = new AdminEditor();
+		editor.load({ General: {}, Accounts: [family, grandma] });
+		editor.settings.Accounts = [editor.settings.Accounts![1]];
+		editor.settings.General!.showClock = false;
+		expect(editor.changeCount).toBe(2);
 	});
 });
