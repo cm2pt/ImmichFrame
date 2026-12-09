@@ -19,6 +19,7 @@
 	import PageSecurity from './page-security.svelte';
 	import PageAdvanced from './page-advanced.svelte';
 	import FrameStatus, { brokenAccounts } from './frame-status.svelte';
+	import { screensOnline } from './frame-status';
 	import PageLook from './page-look.svelte';
 	import PagePhotos from './page-photos.svelte';
 	import PageScreens from './page-screens.svelte';
@@ -627,7 +628,6 @@
 			document.removeEventListener('focusin', onFocus);
 		};
 	});
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 	// What keeps Save off: the editor's problems, then any custom pattern that can't be read, each
 	// a link to its row (under Clock & Captions; the switch that shows it when it's hidden).
 	const patternRows: Record<string, [string, string, string]> = {
@@ -703,14 +703,7 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	let statusText = $derived(
-		liveScreens === null
-			? ''
-			: liveScreens
-				? // "Online", not "showing photos": a screen that's asking may be showing an error.
-					`${plural(liveScreens, 'screen')} online`
-				: 'No screens online'
-	);
+	let statusText = $derived(liveScreens === null ? '' : screensOnline(liveScreens));
 </script>
 
 {#snippet badge(n: number)}
@@ -951,10 +944,9 @@
 								Lock <Glyph name="lock" size={16} />
 							</button>
 						</div>
+						<!-- The version only: the status card above already says how many screens are online. -->
 						<p class="text-label-2 mt-3 px-4 text-[0.8125rem] mac:text-[13px]">
-							{statusText}{statusText && frameVersion ? ' · ' : ''}{frameVersion
-								? `ImmichFrame ${frameVersion}`
-								: ''}
+							{frameVersion ? `ImmichFrame ${frameVersion}` : ''}
 						</p>
 					{/if}
 				</div>

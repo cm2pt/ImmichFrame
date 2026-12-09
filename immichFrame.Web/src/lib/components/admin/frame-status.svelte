@@ -21,7 +21,11 @@
 </script>
 
 <script lang="ts">
+	import { slide } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
 	import Glyph from './glyph.svelte';
+	import ActivitySpinner from './activity-spinner.svelte';
+	import { frameStatus } from './frame-status';
 	import type { AdminPreview } from './admin-preview.svelte';
 
 	interface Props {
@@ -53,68 +57,15 @@
 		accountsBelow = false
 	}: Props = $props();
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-	// One line that answers "is the frame working?", and the one thing to do about it.
-	let status = $derived.by(
-		(): {
-			tone: 'bad' | 'warn' | 'good' | 'idle';
-			title: string;
-			text: string;
-			action?: string;
-		} => {
-			const check = accountsBelow
-				? undefined
-				: broken.length === 1
-					? 'Check Account'
-					: 'Check Accounts';
-			if (accounts.length === 0)
-				return {
-					tone: 'warn',
-					title: 'Not Set Up',
-					text: 'Add an Immich account to show photos.',
-					action: 'Add Immich Account…'
-				};
-			// Nothing is said before it's known: not "Ready" while the accounts or the screens
-			// haven't answered yet.
-			if ((liveScreens === null && !screensUnknown) || librariesPending(accounts))
-				return { tone: 'idle', title: 'Checking…', text: '' };
-			if (broken.length === accounts.length)
-				return {
-					tone: 'bad',
-					title: 'Not Showing Photos',
-					text:
-						accounts.length === 1
-							? 'The account can’t connect to Immich.'
-							: `${plural(broken.length, 'account')} can’t connect to Immich.`,
-					action: check
-				};
-			if (broken.length)
-				return {
-					tone: 'warn',
-					title: 'Showing Some Photos',
-					text: `${plural(broken.length, 'account')} can’t connect. The others still show photos.`,
-					action: check
-				};
-			if (liveScreens === null)
-				return {
-					tone: 'idle',
-					title: 'Ready',
-					text: 'Couldn’t check the screens just now.'
-				};
-			if (liveScreens === 0)
-				return {
-					tone: 'idle',
-					title: 'Ready',
-					text: 'No screen is showing it right now.',
-					action: 'Add a Screen'
-				};
-			return {
-				tone: 'good',
-				title: 'Showing Photos',
-				text: `On ${plural(liveScreens, 'screen')} right now.`
-			};
-		}
+	let status = $derived(
+		frameStatus({
+			accounts: accounts.length,
+			broken: broken.length,
+			liveScreens,
+			screensUnknown,
+			pending: librariesPending(accounts),
+			accountsBelow
+		})
 	);
 	let checking = $derived(status.title === 'Checking…');
 	const dot = {
@@ -177,10 +128,7 @@
 				<p
 					class="text-label-2 absolute inset-0 flex items-center gap-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
 				>
-					<span
-						class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-						aria-hidden="true"
-					></span>
+					<ActivitySpinner />
 					Checking…
 				</p>
 			{/if}
@@ -191,7 +139,11 @@
 		{/if}
 	</div>
 	{#if status.action}
-		<div class="border-sep border-t md:hidden">
+		<!-- Slides in once the status is known, rather than pushing the page down at once. -->
+		<div
+			class="border-sep border-t md:hidden"
+			transition:slide={{ duration: 200, easing: cubicOut }}
+		>
 			{@render action('flex w-full justify-between')}
 		</div>
 	{/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import QrCode from '@castlenine/svelte-qrcode';
+	import ActivitySpinner from './activity-spinner.svelte';
 	import FieldRow from './field-row.svelte';
 	import ValueRow from './value-row.svelte';
 	import PageCard from './page-card.svelte';
@@ -148,10 +149,7 @@
 			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]"
 			role="status"
 		>
-			<span
-				class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-				aria-hidden="true"
-			></span>
+			<ActivitySpinner />
 			Waiting for the screen to open the frame…
 		</p>
 	{/if}

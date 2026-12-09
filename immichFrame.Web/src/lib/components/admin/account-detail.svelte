@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import ActivitySpinner from './activity-spinner.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
@@ -379,10 +380,7 @@
 			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]"
 			role="status"
 		>
-			<span
-				class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-				aria-hidden="true"
-			></span>
+			<ActivitySpinner />
 			Checking…
 		</p>
 	{:else if inline && shownProblem && !keyFileProblem}
@@ -430,10 +428,7 @@
 				class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem] mac:text-[13px]"
 				role="status"
 			>
-				<span
-					class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-					aria-hidden="true"
-				></span>
+				<ActivitySpinner />
 				Verifying…
 			</p>
 		{/if}
