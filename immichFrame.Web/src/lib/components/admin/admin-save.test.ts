@@ -200,7 +200,7 @@ describe('SaveEngine undo', () => {
 		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
 		const before = editor.saved;
 		editor.load({ General: { interval: 20, showClock: false }, Accounts: [] });
-		engine.restored(before, 'Restored the settings from 6:32 PM');
+		engine.restored(before, 'Settings restored from today at 6:32 PM');
 		expect(engine.toast).toMatchObject({ undo: true });
 		const undone = engine.undo();
 		await flushPromises();

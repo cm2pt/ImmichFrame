@@ -36,7 +36,7 @@ describe('restoreMessage: what matters', () => {
 		expect(restoreMessage(back)).toBe('Clock turns back on, and Grandma comes back.');
 	});
 
-	// A restore's own "Went back to an earlier version" line isn't a change of its own: one
+	// A restore's own line ("Restored settings from 5:37 PM") isn't a change of its own: one
 	// setting changed by a restore is one change.
 	it('counts a restore by what it changed', () => {
 		const restore = describeHistoryEntry(['Restored version 3', 'Interval: 30 → 45'], names);

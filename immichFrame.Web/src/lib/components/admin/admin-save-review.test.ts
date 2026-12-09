@@ -67,7 +67,7 @@ describe('review: P2 save engine', () => {
 			General: {},
 			Accounts: [{ name: 'Grandma', immichServerUrl: 'http://immich', apiKey: 'saved-key:old' }]
 		});
-		engine.restored(before, 'Restored the settings from 6:32 PM');
+		engine.restored(before, 'Settings restored from today at 6:32 PM');
 		expect(engine.undoDepth).toBe(0);
 		expect(engine.toast?.undo).toBeFalsy();
 	});
