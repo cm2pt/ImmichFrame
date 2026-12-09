@@ -1,7 +1,7 @@
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import { changeOf, normalize } from './admin-editor.svelte';
 import { settingLabel } from './admin-history';
-import { cleanName, nameKey, pairAccounts } from './admin-rules';
+import { cleanName, nameKey, serverKey } from './admin-rules';
 
 // "Settings changed somewhere else", answered with Keep Mine: the settings this page changed
 // are saved over the version the server holds now, and the other device's changes to anything
@@ -57,10 +57,41 @@ function mergeFields(
 	return { fields, keptTheirs: [...theirsChanged].some((g) => !mineChanged.has(g)) };
 }
 
+/** Who an account is, whatever it's called: its saved key (the server's placeholder, the same on
+ * every page) or key file, with the server it's for. Null for a key typed here, not saved yet. */
+function identity(account: ServerAccountSettings): string | null {
+	const key = account.apiKey?.startsWith('saved-key:') ? account.apiKey : account.apiKeyFile;
+	return key ? `${serverKey(account.immichServerUrl)}\n${key}` : null;
+}
+
+/**
+ * Which account in `from` each account in `to` is (its index there, or -1 for one added): the
+ * same settings first, then the same saved key for the same server (renamed, or edited), then
+ * the same name (given a new key). Never by place: two accounts whose name and key both differ
+ * are one removed and one added, so a new account can't take over a removed one's settings.
+ */
+export function pairByIdentity(from: ServerAccountSettings[], to: ServerAccountSettings[]) {
+	const pair = to.map(() => -1);
+	const used = new Set<number>();
+	const take = (match: (a: ServerAccountSettings, b: ServerAccountSettings) => boolean) =>
+		to.forEach((b, i) => {
+			if (pair[i] >= 0) return;
+			const j = from.findIndex((a, k) => !used.has(k) && match(a, b));
+			if (j >= 0) {
+				pair[i] = j;
+				used.add(j);
+			}
+		});
+	take((a, b) => same(a, b));
+	take((a, b) => identity(a) !== null && identity(a) === identity(b));
+	take((a, b) => !!nameKey(a.name) && nameKey(a.name) === nameKey(b.name));
+	return pair;
+}
+
 /**
  * Keep Mine's settings: mine for every setting this page changed, theirs for the rest. When
  * both changed the same setting, mine is kept (and `both` names it). Accounts are matched by
- * who they are, not their place: an account added on either side is kept, one removed here is
+ * who they are (pairByIdentity), never by their place: an account added on either side is kept, one removed here is
  * removed, and one removed there stays removed unless this page changed it.
  */
 export function mergeSettings(
@@ -87,8 +118,8 @@ export function mergeSettings(
 	const from = base.Accounts ?? [];
 	const ours = mine.Accounts ?? [];
 	const others = theirs.Accounts ?? [];
-	const minePair = pairAccounts(from, ours);
-	const theirsPair = pairAccounts(from, others);
+	const minePair = pairByIdentity(from, ours);
+	const theirsPair = pairByIdentity(from, others);
 	const named = ours.length > 1;
 	const accounts: ServerAccountSettings[] = [];
 	ours.forEach((account, i) => {
@@ -139,16 +170,21 @@ export function mergeSettings(
 	return { settings: { General: general.fields, Accounts: accounts }, both, keptTheirs };
 }
 
+/** "Progress bar", "Progress bar and Layout", or "changes to 3 settings". */
+function listed(both: string[]): string {
+	return both.length <= 2 ? both.join(' and ') : `changes to ${both.length} settings`;
+}
+
 /**
- * What Keep Mine will do, for the "Settings changed somewhere else" alert. Without the server's
- * version (it couldn't be read) nothing can be merged: Keep Mine then replaces it.
+ * What Keep Mine will do, for the "Settings changed somewhere else" alert (its title already
+ * says what happened). Without the server's version (it couldn't be read) nothing can be merged:
+ * Keep Mine then replaces it.
  */
 export function keepMineWords(merge: MergedSettings | null): string {
-	if (!merge) return 'Keep Mine replaces the changes made on the other device.';
+	if (!merge) return 'Keep Mine replaces the other device’s changes with yours.';
 	const { both, keptTheirs } = merge;
-	if (!both.length) return 'Keep Mine saves your changes and keeps theirs.';
-	const what = both.length <= 2 ? both.join(' and ') : `${both.length} settings`;
-	if (!keptTheirs)
-		return `Keep Mine replaces their ${both.length === 1 ? 'change' : 'changes'} to ${what} with yours.`;
-	return `Keep Mine saves your changes and keeps theirs. Where you both changed ${what}, yours is kept.`;
+	const along = 'Keep Mine saves your changes along with the other device’s.';
+	if (!both.length) return along;
+	if (!keptTheirs) return `Keep Mine replaces the other device’s ${listed(both)} with yours.`;
+	return `${along} Your ${listed(both)} ${both.length === 1 ? 'replaces' : 'replace'} theirs.`;
 }

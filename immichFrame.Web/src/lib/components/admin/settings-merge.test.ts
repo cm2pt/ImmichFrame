@@ -160,22 +160,93 @@ describe('keepMineWords', () => {
 	});
 
 	it('says Keep Mine replaces theirs when their version couldn’t be read', () => {
-		expect(keepMineWords(null)).toBe('Keep Mine replaces the changes made on the other device.');
+		expect(keepMineWords(null)).toBe('Keep Mine replaces the other device’s changes with yours.');
 	});
 
 	it('says both are kept when nothing clashes', () => {
-		expect(keepMineWords(merge([], true))).toBe('Keep Mine saves your changes and keeps theirs.');
+		expect(keepMineWords(merge([], true))).toBe(
+			'Keep Mine saves your changes along with the other device’s.'
+		);
 	});
 
-	it('names what both changed, and that yours is kept', () => {
+	it('names what both changed, and that yours replaces theirs', () => {
 		expect(keepMineWords(merge(['Progress bar'], true))).toBe(
-			'Keep Mine saves your changes and keeps theirs. Where you both changed Progress bar, yours is kept.'
+			'Keep Mine saves your changes along with the other device’s. Your Progress bar replaces theirs.'
 		);
-		expect(keepMineWords(merge(['Progress bar', 'Layout'], false))).toBe(
-			'Keep Mine replaces their changes to Progress bar and Layout with yours.'
+		expect(keepMineWords(merge(['Progress bar', 'Layout'], true))).toBe(
+			'Keep Mine saves your changes along with the other device’s. Your Progress bar and Layout replace theirs.'
+		);
+		expect(keepMineWords(merge(['Progress bar'], false))).toBe(
+			'Keep Mine replaces the other device’s Progress bar with yours.'
 		);
 		expect(keepMineWords(merge(['A', 'B', 'C'], false))).toBe(
-			'Keep Mine replaces their changes to 3 settings with yours.'
+			'Keep Mine replaces the other device’s changes to 3 settings with yours.'
 		);
+	});
+});
+
+describe('which account is which', () => {
+	const alpha: ServerAccountSettings = {
+		name: 'Alpha',
+		immichServerUrl: 'http://same.test',
+		apiKey: 'saved-key:aa',
+		albums: []
+	};
+	const beta: ServerAccountSettings = {
+		name: 'Beta',
+		immichServerUrl: 'http://same.test',
+		apiKey: 'saved-key:bb'
+	};
+
+	// REGRESSION: accounts were paired by place when nothing else matched, so an account added
+	// here in the place of one removed here took over the other device's changes to it.
+	it('a new account never takes over a removed one’s settings', () => {
+		const gamma: ServerAccountSettings = {
+			name: 'Gamma',
+			immichServerUrl: 'http://same.test',
+			apiKey: 'typed-key',
+			albums: []
+		};
+		const merge = mergeSettings(
+			{ General: {}, Accounts: [alpha, beta] },
+			{ General: {}, Accounts: [beta, gamma] },
+			{ General: {}, Accounts: [{ ...alpha, albums: ['alpha-album'], showFavorites: true }, beta] }
+		);
+		expect(merge.settings.Accounts).toEqual([beta, gamma]);
+		expect(merge.both).toEqual(['Alpha']);
+	});
+
+	// REGRESSION: an account renamed on the other device and edited here became two accounts.
+	it('an account renamed there and edited here is still one account', () => {
+		const added: ServerAccountSettings = {
+			name: 'New',
+			immichServerUrl: 'http://n.test',
+			apiKey: 'k'
+		};
+		const merge = mergeSettings(
+			{ General: {}, Accounts: [alpha, beta] },
+			{ General: {}, Accounts: [alpha, { ...beta, rating: 3 }] },
+			{ General: {}, Accounts: [alpha, { ...beta, name: 'Bee' }, added] }
+		);
+		expect(merge.settings.Accounts).toEqual([alpha, { ...beta, name: 'Bee', rating: 3 }, added]);
+		expect(merge.both).toEqual([]);
+	});
+
+	it('accounts reordered there are matched by who they are', () => {
+		const merge = mergeSettings(
+			{ General: {}, Accounts: [alpha, beta] },
+			{ General: {}, Accounts: [{ ...alpha, rating: 2 }, beta] },
+			{ General: {}, Accounts: [beta, alpha] }
+		);
+		expect(merge.settings.Accounts).toEqual([{ ...alpha, rating: 2 }, beta]);
+	});
+
+	it('an account given a new key here is still matched by its name', () => {
+		const merge = mergeSettings(
+			{ General: {}, Accounts: [alpha] },
+			{ General: {}, Accounts: [{ ...alpha, apiKey: 'new-key' }] },
+			{ General: {}, Accounts: [{ ...alpha, showFavorites: true }] }
+		);
+		expect(merge.settings.Accounts).toEqual([{ ...alpha, apiKey: 'new-key', showFavorites: true }]);
 	});
 });
