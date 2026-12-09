@@ -672,19 +672,20 @@ public class SettingsService : ISettingsProvider
         row.RestoredFromVersion = restoredFrom;
         row.Version++;
         await db.SaveChangesAsync();
-        _version = row.Version;
-        await TrimHistoryAsync(db);
 
+        // Saved: what is served switches now, before anything else can fail.
         var old = _raw;
+        _version = row.Version;
+        _raw = Clone(raw);
+        _current = validated;
+        _isUnconfigured = false;
         // An account's Name is only the admin page's label: renaming one mustn't rebuild the
         // slideshow (that would restart an oldest/newest-first round).
         var accountsChanged = AccountsForComparison(old) != AccountsForComparison(raw)
             || old.GeneralSettings.RefreshAlbumPeopleInterval != validated.GeneralSettings.RefreshAlbumPeopleInterval;
         var generalChanged = Serialize(old.GeneralSettingsImpl) != Serialize(raw.GeneralSettingsImpl);
 
-        _raw = Clone(raw);
-        _current = validated;
-        _isUnconfigured = false;
+        await TrimHistoryAsync(db);
 
         _logger.LogInformation("Settings updated (accounts changed: {accountsChanged})", accountsChanged);
         // The settings are saved by now: a listener that fails (rebuilding the slideshow) is logged,
@@ -706,16 +707,27 @@ public class SettingsService : ISettingsProvider
         return new SettingsSaveResult(validated, row.Version);
     }
 
-    private static async Task TrimHistoryAsync(SettingsDbContext db)
+    /// <summary>
+    /// Drops history beyond <see cref="HistoryLimit"/>. Best effort: it runs after the save is
+    /// committed, so a failure is logged and the next save tries again.
+    /// </summary>
+    private async Task TrimHistoryAsync(SettingsDbContext db)
     {
-        var stale = await db.SettingsHistory
-            .OrderByDescending(h => h.Version)
-            .Skip(HistoryLimit)
-            .Select(h => h.Id)
-            .ToListAsync();
-        if (stale.Count > 0)
+        try
         {
-            await db.SettingsHistory.Where(h => stale.Contains(h.Id)).ExecuteDeleteAsync();
+            var stale = await db.SettingsHistory
+                .OrderByDescending(h => h.Version)
+                .Skip(HistoryLimit)
+                .Select(h => h.Id)
+                .ToListAsync();
+            if (stale.Count > 0)
+            {
+                await db.SettingsHistory.Where(h => stale.Contains(h.Id)).ExecuteDeleteAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Settings were saved, but trimming the old versions failed; the next save tries again");
         }
     }
 

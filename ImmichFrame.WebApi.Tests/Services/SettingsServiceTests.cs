@@ -747,6 +747,55 @@ namespace ImmichFrame.WebApi.Tests.Services
             public SettingsDbContext CreateDbContext() => new(_options);
         }
 
+        /// <summary>Fails the history trim (the query for versions past the limit), and only that.</summary>
+        private sealed class FailingTrim : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+        {
+            public bool On { get; set; }
+
+            public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+                System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+                Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+            {
+                if (On && command.CommandText.Contains("\"SettingsHistory\"") && command.CommandText.Contains("OFFSET"))
+                    throw new InvalidOperationException("made-up trim failure");
+                return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+            }
+        }
+
+        // REGRESSION: the history trim ran between the save and the switch to the new settings, so
+        // a trim that failed left the old settings served (and the old version) although the new
+        // ones were committed. The switch comes first; the trim is best effort.
+        [Test]
+        public async Task UpdateAsync_ATrimThatFails_StillServesTheSavedSettings()
+        {
+            WriteSettingsJson(ValidV2Json);
+            var trim = new FailingTrim();
+            var options = new DbContextOptionsBuilder<SettingsDbContext>()
+                .UseSqlite($"Data Source={Path.Combine(_configDir, "immichframe.db")}")
+                .AddInterceptors(trim)
+                .Options;
+            var service = new SettingsService(new TestDbContextFactory(options), new ConfigLoader(_loggerFactory.CreateLogger<ConfigLoader>()),
+                _loggerFactory.CreateLogger<SettingsService>(), new SettingsServiceOptions(_configDir));
+            await service.InitializeAsync();
+            var before = service.CurrentVersion;
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.Interval = 42;
+            trim.On = true;
+
+            var saved = await service.UpdateAsync(settings);
+
+            var reloaded = CreateService();
+            await reloaded.InitializeAsync();
+            Assert.Multiple(() =>
+            {
+                Assert.That(saved.Version, Is.EqualTo(before + 1));
+                Assert.That(service.CurrentVersion, Is.EqualTo(before + 1));
+                Assert.That(service.GetRawSettings().GeneralSettingsImpl!.Interval, Is.EqualTo(42));
+                Assert.That(service.GetSettingsForAdmin().GeneralSettingsImpl!.Interval, Is.EqualTo(42));
+                Assert.That(reloaded.GetRawSettings().GeneralSettingsImpl!.Interval, Is.EqualTo(42), "committed");
+            });
+        }
+
         // Keys never go back to the browser: the page gets placeholders, and saving them keeps the keys.
         [Test]
         public async Task GetSettingsForAdmin_ReplacesKeysWithPlaceholders()
