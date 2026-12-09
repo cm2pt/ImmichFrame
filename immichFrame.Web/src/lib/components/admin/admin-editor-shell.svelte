@@ -1257,7 +1257,11 @@
 							</Btn>
 						</span>
 					{:else}
-						<span class="flex gap-2 {saveFailed ? 'max-md:w-full max-md:justify-end' : ''}">
+						<span
+							class="flex gap-2 {saveFailed && !barSubject
+								? 'max-md:w-full max-md:justify-end'
+								: ''}"
+						>
 							{#if saveFailed && engine.errorRetry}
 								<Btn
 									variant="outline"
