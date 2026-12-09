@@ -8,7 +8,7 @@
 	import type { GlyphName } from './glyphs';
 	import Thumbnail from './thumbnail.svelte';
 	import { comboboxState } from './picker-aria';
-	import { placePopover } from './picker-place';
+	import { placePopover, pushedBackText } from './picker-place';
 	import type { ThumbnailKind } from '$lib/services/admin';
 
 	export interface PickerItem {
@@ -89,6 +89,17 @@
 	// Opened from inside a sheet on a phone: it slides in over that sheet like a pushed page
 	// (with Back), instead of stacking a second sheet on top.
 	const pushed = $derived(phone && !!anchor?.closest('[role="dialog"]'));
+	// Its back button says the sheet's name, as a pushed page names its parent, while it fits.
+	const parentName = $derived(
+		pushed ? (anchor.closest('[role="dialog"]')?.getAttribute('aria-label') ?? '') : ''
+	);
+	let backRoom = $state(0);
+	let parentWidth = $state(0);
+	let backWordWidth = $state(0);
+	// The room beside the chevron (22 px, and its 2 px gap) in the bar's first column.
+	const backText = $derived(
+		pushedBackText(parentName, { parent: parentWidth, back: backWordWidth, room: backRoom - 24 })
+	);
 	let place = $state({ left: 0, top: 0, up: false, maxList: 288 });
 	function measure() {
 		place = placePopover(anchor.getBoundingClientRect(), {
@@ -237,9 +248,9 @@
 			id="{uid}-results"
 			role="listbox"
 			aria-label="{noun}s"
-			class="mt-1.5 overflow-y-auto overscroll-contain {phone ? 'flex-1' : ''} {matches.length
-				? ''
-				: 'hidden'}"
+			class="mt-1.5 overflow-y-auto overscroll-contain {phone
+				? 'min-h-0 flex-1'
+				: ''} {matches.length ? '' : 'hidden'}"
 			style={phone ? '' : `max-height:${place.maxList}px`}
 		>
 			{#each matches as item, i (item.id)}
@@ -256,7 +267,7 @@
 					aria-selected="false"
 					aria-disabled={elsewhere ? 'true' : undefined}
 					data-index={i}
-					class="flex w-full items-center justify-between gap-3 rounded-md px-2.5 text-left {elsewhere
+					class="relative flex w-full items-center justify-between gap-3 rounded-md px-2.5 text-left {elsewhere
 						? 'cursor-not-allowed opacity-45'
 						: 'cursor-default'} {phone
 						? 'min-h-11 py-1.5 text-[1rem] mac:text-[13px]'
@@ -268,6 +279,13 @@
 					onmouseenter={() => !elsewhere && (active = i)}
 					onclick={() => !elsewhere && onpick(item.id)}
 				>
+					{#if phone && i > 0}
+						<!-- An iOS list's inset separator, from the name's leading edge. -->
+						<span
+							aria-hidden="true"
+							class="border-sep pointer-events-none absolute top-0 right-0 left-[52px] border-t"
+						></span>
+					{/if}
 					<span class="flex min-w-0 items-center gap-2.5">
 						<Thumbnail
 							name={item.name}
@@ -371,11 +389,28 @@
 				{/if}
 				<div class="grid grid-cols-[1fr_auto_1fr] items-center {pushed ? 'pt-3 pb-2.5' : 'py-2.5'}">
 					{#if pushed}
-						<button
-							type="button"
-							class="-ml-1 flex items-center gap-0.5 justify-self-start text-[1.0625rem] mac:text-[13px] text-primary"
-							onclick={onclose}><Glyph name="chevronLeft" size={22} stroke={2.2} />Back</button
-						>
+						<div class="relative min-w-0 justify-self-stretch" bind:clientWidth={backRoom}>
+							<button
+								type="button"
+								class="-ml-1 flex max-w-full items-center gap-0.5 text-[1.0625rem] mac:text-[13px] whitespace-nowrap text-primary"
+								aria-label={parentName ? `Back to ${parentName}` : 'Back'}
+								onclick={onclose}
+								><Glyph name="chevronLeft" size={22} stroke={2.2} />{#if backText}<span
+										>{backText}</span
+									>{/if}</button
+							>
+							<!-- Hidden copies in the bar's font, to measure what fits. -->
+							<span
+								class="pointer-events-none invisible absolute text-[1.0625rem] whitespace-nowrap"
+								aria-hidden="true"
+								bind:offsetWidth={parentWidth}>{parentName}</span
+							>
+							<span
+								class="pointer-events-none invisible absolute text-[1.0625rem] whitespace-nowrap"
+								aria-hidden="true"
+								bind:offsetWidth={backWordWidth}>Back</span
+							>
+						</div>
 					{:else}
 						<button
 							type="button"
@@ -386,7 +421,12 @@
 					<h2 class="text-[1.0625rem] mac:text-[13px] font-semibold">Add {noun}</h2>
 					<span></span>
 				</div>
-				<div class="bg-group rounded-group flex min-h-0 flex-1 flex-col p-2">
+				<!-- Pushed inside a sheet, the list is a card as tall as its rows, as iOS lists are. -->
+				<div
+					class="bg-group rounded-group flex min-h-0 flex-col p-2 {pushed
+						? 'flex-initial'
+						: 'flex-1'}"
+				>
 					{@render body()}
 				</div>
 			</div>

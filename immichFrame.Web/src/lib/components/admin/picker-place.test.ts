@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placePopover } from './picker-place';
+import { placePopover, pushedBackText } from './picker-place';
 
 const win = { width: 1440, height: 900 };
 const row = (top: number) => ({ top, bottom: top + 40, left: 560 });
@@ -37,5 +37,21 @@ describe('placePopover', () => {
 	it('keeps clear of the left and right edges', () => {
 		expect(placePopover({ top: 300, bottom: 340, left: 1300 }, win).left).toBe(1440 - 352 - 12);
 		expect(placePopover({ top: 300, bottom: 340, left: 0 }, win).left).toBe(12);
+	});
+});
+
+describe('pushedBackText', () => {
+	// REGRESSION: the picker pushed inside the Albums sheet on a phone said a hard-coded “Back”
+	// although “Albums” fitted, unlike every other pushed page.
+	it('says the sheet’s name while it fits', () => {
+		expect(pushedBackText('Albums', { parent: 52, back: 38, room: 110 })).toBe('Albums');
+	});
+
+	it('falls back to Back, then to the chevron alone, as iOS does', () => {
+		expect(pushedBackText('A Very Long Sheet Name', { parent: 180, back: 38, room: 110 })).toBe(
+			'Back'
+		);
+		expect(pushedBackText('Albums', { parent: 52, back: 38, room: 20 })).toBe('');
+		expect(pushedBackText('', { parent: 0, back: 38, room: 110 })).toBe('Back');
 	});
 });
