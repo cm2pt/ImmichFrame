@@ -32,6 +32,8 @@
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
+	import { markFocus, pageTitle, restoreFocus, type FocusMark } from './focus-keep';
+	import { errorSubject, problemSubject, revertedWords } from './save-bar-words';
 
 	interface Props {
 		editor: AdminEditor;
@@ -92,12 +94,36 @@
 		};
 	}
 	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
-	// the bar goes, so focus lands on the page title rather than on nothing.
+	// the bar goes, so focus lands on the page title rather than on nothing, and a short toast
+	// says it happened (VoiceOver reads it).
 	function revert() {
+		const count = editor.changeCount;
 		editor.discard();
-		[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
-			.find((el) => el.getClientRects().length > 0)
-			?.focus({ preventScroll: true });
+		pageTitle(document)?.focus({ preventScroll: true });
+		engine.show({ text: revertedWords(count) });
+	}
+
+	// Replacing the document (an undo, Revert, a restore) re-renders every page's controls, and
+	// focus on one of them would fall to <body>: it goes back to the same control in its new
+	// form, or to the page title. Read before the page re-renders, put back after.
+	let focusBefore: FocusMark | null = null;
+	$effect.pre(() => {
+		void editor.version;
+		focusBefore = untrack(() => markFocus(document.activeElement, document.body));
+	});
+	$effect(() => {
+		void editor.version;
+		const mark = focusBefore;
+		if (!mark) return;
+		const frame = requestAnimationFrame(() => restoreFocus(mark, document));
+		return () => cancelAnimationFrame(frame);
+	});
+	// Undo in the toast: the toast goes, so focus moves to the page title first (where Revert
+	// leaves it too) rather than staying on a button that is about to disappear.
+	function undoFromToast() {
+		pageTitle(document)?.focus({ preventScroll: true });
+		engine.dismiss();
+		engine.undo();
 	}
 
 	// Where you are lives in the URL hash, one level per segment: "#look/captions",
@@ -677,6 +703,25 @@
 				? local(barProblems[0].text)
 				: local(engine.error)
 	);
+	let barHeading = $derived(
+		editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'
+	);
+	// The setting that can't be saved, named briefly with where to fix it, when there is one
+	// (a problem on the page, or a refusal about one account); otherwise the bar says the whole
+	// sentence (the server couldn't be reached, the settings changed somewhere else).
+	let barSubject = $derived.by(() => {
+		if (paused) return null;
+		if (barProblems.length) {
+			const first = barProblems[0];
+			const name = problemSubject(first);
+			if (!first.at || !name) return null;
+			const more = barProblems.length > 1 ? ` and ${barProblems.length - 1} more` : '';
+			return { text: local(name) + more, at: first.at };
+		}
+		if (!saveFailed) return null;
+		const about = errorSubject(engine.error, accountNames);
+		return about ? { text: local(about.text), at: about.at } : null;
+	});
 	// What VoiceOver reads: one live region that's always there (a region added along with its
 	// text is often not read), emptied first so the same words twice are read twice.
 	let spoken = $state('');
@@ -1162,35 +1207,30 @@
 				>
 					<!-- On a phone the paused bar's words (and a server's message) take the whole width,
 					     its buttons a row below. -->
-					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-md:basis-full' : ''}">
+					<div
+						class="min-w-0 flex-1 {(paused || saveFailed) && !barSubject
+							? 'max-md:basis-full'
+							: ''}"
+					>
 						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
-						<p class="text-[0.8125rem] font-semibold">
-							{editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'}
-						</p>
-						{#if paused}
-							<p
-								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
-							>
-								{barText}
+						{#if barSubject}
+							<!-- What can't be saved, by name, as a link to it: the setting itself says why, in
+							     red, so the bar doesn't say it a second time. -->
+							<p class="text-[0.8125rem] [overflow-wrap:anywhere]">
+								<span class="font-semibold">{barHeading}:</span>
+								<button
+									type="button"
+									class="inline-flex items-center gap-0.5 text-left underline-offset-2 hover:underline"
+									title={barText}
+									onclick={() => {
+										const at = barSubject!.at;
+										jumpTo({ ...at, pageTitle: at.page });
+									}}>{barSubject.text}<Glyph name="chevronRight" size={12} stroke={2.4} /></button
+								>
 							</p>
-						{:else if barProblems[0]?.at}
-							<button
-								type="button"
-								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
-								onclick={() => {
-									const at = barProblems[0].at!;
-									jumpTo({ ...at, pageTitle: at.page });
-								}}
-								>{barProblems.length > 1
-									? `${local(barProblems[0].text).replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
-									: local(barProblems[0].text)}</button
-							>
 						{:else}
-							<p
-								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
-							>
-								{barText}
-							</p>
+							<p class="text-[0.8125rem] font-semibold">{barHeading}</p>
+							<p class="text-label-2 text-[0.8125rem] [overflow-wrap:anywhere]">{barText}</p>
 						{/if}
 					</div>
 					{#if paused}
@@ -1291,10 +1331,7 @@
 								type="button"
 								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
 								title="Undo (⌘Z)"
-								onclick={() => {
-									engine.dismiss();
-									engine.undo();
-								}}>Undo</button
+								onclick={undoFromToast}>Undo</button
 							>
 						{:else}
 							<span class="w-2"></span>
