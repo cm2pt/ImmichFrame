@@ -51,27 +51,27 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
 
     // A photo's details load like its image (see GetAsset): a short deadline while its account rests.
     public Task<AssetResponseDto> GetAssetInfoById(Guid assetId)
-        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, claimed) =>
-            _health.Load(logic, async () => (await logic.GetAssetInfoById(assetId)).WithAccount(logic), standIn: _accountToDelegate.Count > 1, unclaimed: !claimed));
+        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, sure) =>
+            _health.Load(logic, async () => (await logic.GetAssetInfoById(assetId)).WithAccount(logic), standIn: _accountToDelegate.Count > 1, unclaimed: !sure));
 
     public Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId)
-        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, claimed) =>
-            _health.Load(logic, () => logic.GetAssetFacesById(assetId), standIn: _accountToDelegate.Count > 1, unclaimed: !claimed));
+        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, sure) =>
+            _health.Load(logic, () => logic.GetAssetFacesById(assetId), standIn: _accountToDelegate.Count > 1, unclaimed: !sure));
 
     public Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId)
-        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, claimed) =>
-            _health.Load(logic, () => logic.GetAlbumInfoById(assetId), standIn: _accountToDelegate.Count > 1, unclaimed: !claimed));
+        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, sure) =>
+            _health.Load(logic, () => logic.GetAlbumInfoById(assetId), standIn: _accountToDelegate.Count > 1, unclaimed: !sure));
 
 
     public Task<AssetResponse> GetAsset(Guid assetId, AssetTypeEnum? assetType = null, string? rangeHeader = null)
-        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, claimed) =>
+        => _accountSelectionStrategy.ForAssetAsync(assetId, (logic, sure) =>
             // A resting account, or a likely wrong try, gets a short deadline: fail fast rather
             // than wait for the HTTP client's timeout. A photo that arrives too late is closed.
             _health.Load(logic, () => logic.GetAsset(assetId, assetType, rangeHeader), late =>
             {
                 late.FileStream.Dispose();
                 late.Owner?.Dispose();
-            }, standIn: _accountToDelegate.Count > 1, unclaimed: !claimed));
+            }, standIn: _accountToDelegate.Count > 1, unclaimed: !sure));
 
     /// <summary>The settings changed without touching the accounts (the slideshow's order, say).</summary>
     public void SettingsChanged() => _health.ForgetLateAnswers();

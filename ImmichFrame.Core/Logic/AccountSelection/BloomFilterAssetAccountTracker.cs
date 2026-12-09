@@ -104,7 +104,10 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
         {
             try
             {
-                return await f(candidates[i].Account, candidates[i].Claimed);
+                // A try is "sure" when the record claims the asset for that account, or when no
+                // account is left after it: a short deadline there can't buy a stand-in, it would only
+                // fail a slow owner (say, a photo queued before an account save).
+                return await f(candidates[i].Account, candidates[i].Claimed || i == candidates.Count - 1);
             }
             catch (Exception e) when (!ct.IsCancellationRequested && (NotThere(e) || AccountHealth.IsTheAccounts(e)))
             {

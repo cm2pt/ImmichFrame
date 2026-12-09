@@ -43,7 +43,7 @@ namespace ImmichFrame.Core.Interfaces
 
         /// <summary>
         /// Like <see cref="ForAssetAsync{T}(Guid, Func{IAccountImmichFrameLogic, Task{T}})"/>; <paramref name="f"/> also
-        /// gets whether the record of which account dealt the asset claims it for that account.
+        /// gets whether the try is a sure one (the record claims the asset for that account, or it's the last left).
         /// </summary>
         Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, bool, Task<T>> f) => ForAsset(assetId, a => f(a, true));
     }

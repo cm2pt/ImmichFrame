@@ -347,7 +347,8 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// its deadline, further loads to it fail at once rather than open more connections.</para>
     /// </summary>
     /// <param name="standIn">Whether another account can stand in (and for the log's words).</param>
-    /// <param name="unclaimed">Whether no record says this account holds what's loaded.</param>
+    /// <param name="unclaimed">Whether this is a likely wrong try: no record says this account holds
+    /// what's loaded, and another account is still left to try after it.</param>
     public async Task<T> Load<T>(object account, Func<Task<T>> call, Action<T>? discardLate = null, bool standIn = false,
         bool unclaimed = false)
     {

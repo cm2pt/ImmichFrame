@@ -257,11 +257,11 @@ public class BloomFilterAssetAccountTrackerTests
         await tracker.RecordAssetLocation(slow.Object, id);
         var asked = new List<IAccountImmichFrameLogic>();
 
-        var from = await tracker.ForAssetAsync(id, [family.Object, slow.Object], (a, claimed) =>
+        var from = await tracker.ForAssetAsync(id, [family.Object, slow.Object], (a, sure) =>
         {
             asked.Add(a);
             return health.Load(a, async () => { await Task.Delay(400); return a == slow.Object ? "slow" : throw Api(400); },
-                standIn: true, unclaimed: !claimed);
+                standIn: true, unclaimed: !sure);
         }, last: a => health.IsResting(a, out _));
 
         Assert.Multiple(() =>
@@ -269,6 +269,40 @@ public class BloomFilterAssetAccountTrackerTests
             Assert.That(from, Is.EqualTo("slow"));
             Assert.That(asked, Is.EqualTo(new[] { slow.Object }));
             Assert.That(health.IsResting(slow.Object, out _), Is.False, "a slow but healthy account was rested");
+        });
+    }
+
+    // REGRESSION (review round 8, P1-R8-1): a photo queued before an account save has no record,
+    // so every try was a "wrong try" with the short deadline, even the last one, where no other
+    // account is left to stand in. With two accounts and a slow owner (> 8 s), queued photos failed
+    // and the owner was rested. The last try is waited for.
+    [Test]
+    public async Task AQueuedPhoto_FromASlowOwnerTriedLast_IsWaitedFor_AndNothingRests()
+    {
+        var tracker = Tracker();
+        var health = new AccountHealth(NullLogger.Instance) { Deadline = TimeSpan.FromMilliseconds(100) };
+        var id = Guid.NewGuid();
+        await tracker.RecordAssetLocation(Account("http://slow.example", "made-up-2").Object, id); // dealt by the build before
+        var family = Account("http://family.example", "made-up-1");
+        var slow = Account("http://slow.example", "made-up-2");
+        tracker.KeepOnly([family.Object, slow.Object]); // an account save: no record of it now
+        var asked = new List<IAccountImmichFrameLogic>();
+
+        var load = tracker.ForAssetAsync(id, [family.Object, slow.Object], (a, sure) =>
+        {
+            asked.Add(a);
+            return health.Load(a, async () => { await Task.Delay(a == slow.Object ? 400 : 0); return a == slow.Object ? "slow" : throw Api(400); },
+                standIn: true, unclaimed: !sure);
+        }, last: a => health.IsResting(a, out _));
+        var finished = await Task.WhenAny(load, Task.Delay(TimeSpan.FromSeconds(5)));
+
+        Assert.That(finished, Is.SameAs(load));
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await load, Is.EqualTo("slow"));
+            Assert.That(asked, Is.EqualTo(new[] { family.Object, slow.Object }));
+            Assert.That(health.IsResting(slow.Object, out _), Is.False, "the slow owner was rested");
+            Assert.That(health.IsResting(family.Object, out _), Is.False, "a refusal rested the other account");
         });
     }
 
@@ -286,7 +320,7 @@ public class BloomFilterAssetAccountTrackerTests
         var never = new TaskCompletionSource<string>();
 
         var load = tracker.ForAssetAsync(Guid.NewGuid(), [hung.Object, grandma.Object],
-            (a, claimed) => health.Load(a, () => a == hung.Object ? never.Task : Task.FromResult("grandma"), standIn: true, unclaimed: !claimed),
+            (a, sure) => health.Load(a, () => a == hung.Object ? never.Task : Task.FromResult("grandma"), standIn: true, unclaimed: !sure),
             last: a => health.IsResting(a, out _));
         var finished = await Task.WhenAny(load, Task.Delay(TimeSpan.FromSeconds(5)));
 
