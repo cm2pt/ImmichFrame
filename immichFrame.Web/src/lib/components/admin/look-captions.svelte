@@ -16,7 +16,7 @@
 		general: GeneralSettings;
 	}
 
-	let { general }: Props = $props();
+	let { general = $bindable() }: Props = $props();
 
 	const get = <K extends keyof GeneralSettings>(key: K) => effective(general, generalDefaults, key);
 	const target = $derived(general as Record<string, unknown>);

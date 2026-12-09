@@ -1066,7 +1066,10 @@
 										<div class="flex min-w-0 flex-col gap-7">
 											{#key editor.version}
 												<PageLook
-													general={editor.settings.General ?? (editor.settings.General = {})}
+													bind:general={
+														() => editor.settings.General ?? (editor.settings.General = {}),
+														(general) => (editor.settings.General = general)
+													}
 													accounts={editor.settings.Accounts ?? []}
 													bind:captions={lookCaptions}
 													bind:weather={lookWeather}

@@ -25,7 +25,8 @@
 	}
 
 	let {
-		general,
+		// Bound (never reassigned here): the sub-pages edit its fields, which the shell saves.
+		general = $bindable(),
 		accounts = [],
 		captions = $bindable(false),
 		weather = $bindable(false),
@@ -82,13 +83,13 @@
 
 <div class="flex flex-col gap-6">
 	{#if captions}
-		<LookCaptions {general} />
+		<LookCaptions bind:general />
 	{:else if weather}
-		<LookWeather {general} {place} {onweatheroff} />
-		<LookCalendars {general} />
+		<LookWeather bind:general {place} {onweatheroff} />
+		<LookCalendars bind:general />
 	{:else}
 		<LookSlideshow
-			{general}
+			bind:general
 			placeName={place.name}
 			keyRefused={!!place.refused}
 			weatherUnavailable={!!place.failed && !place.refused}

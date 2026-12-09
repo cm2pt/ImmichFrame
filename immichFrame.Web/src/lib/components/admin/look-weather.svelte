@@ -25,7 +25,7 @@
 		onweatheroff?: () => void;
 	}
 
-	let { general, place, onweatheroff }: Props = $props();
+	let { general = $bindable(), place, onweatheroff }: Props = $props();
 
 	const get = <K extends keyof GeneralSettings>(key: K) => effective(general, generalDefaults, key);
 

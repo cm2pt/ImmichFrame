@@ -27,7 +27,7 @@
 	}
 
 	let {
-		general,
+		general = $bindable(),
 		placeName,
 		keyRefused = false,
 		weatherUnavailable = false,
