@@ -51,20 +51,20 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
 
     // A photo's details load like its image (see GetAsset): a short deadline while its account rests.
     public Task<AssetResponseDto> GetAssetInfoById(Guid assetId)
-        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+        => _accountSelectionStrategy.ForAssetAsync(assetId, logic =>
             _health.Load(logic, async () => (await logic.GetAssetInfoById(assetId)).WithAccount(logic), standIn: _accountToDelegate.Count > 1));
 
     public Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId)
-        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+        => _accountSelectionStrategy.ForAssetAsync(assetId, logic =>
             _health.Load(logic, () => logic.GetAssetFacesById(assetId), standIn: _accountToDelegate.Count > 1));
 
     public Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId)
-        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+        => _accountSelectionStrategy.ForAssetAsync(assetId, logic =>
             _health.Load(logic, () => logic.GetAlbumInfoById(assetId), standIn: _accountToDelegate.Count > 1));
 
 
     public Task<AssetResponse> GetAsset(Guid assetId, AssetTypeEnum? assetType = null, string? rangeHeader = null)
-        => _accountSelectionStrategy.ForAsset(assetId, logic =>
+        => _accountSelectionStrategy.ForAssetAsync(assetId, logic =>
             // A resting account gets a short deadline: fail fast rather than wait for the HTTP
             // client's timeout. A photo that arrives too late is closed.
             _health.Load(logic, () => logic.GetAsset(assetId, assetType, rangeHeader), late =>

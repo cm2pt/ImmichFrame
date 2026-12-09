@@ -16,7 +16,7 @@ namespace ImmichFrame.WebApi.Tests.Helpers;
 [TestFixture]
 public class ImmichProblemsTests
 {
-    private static ExceptionContext Context(Exception error, bool aborted = false)
+    private static ExceptionContext Context(Exception error, bool aborted = false, bool onePhoto = true)
     {
         var services = new ServiceCollection().AddLogging().AddControllers().Services.BuildServiceProvider();
         var http = new DefaultHttpContext { RequestServices = services };
@@ -27,7 +27,13 @@ public class ImmichProblemsTests
             http.RequestAborted = cts.Token;
         }
 
-        return new ExceptionContext(new ActionContext(http, new RouteData(), new ActionDescriptor()), []) { Exception = error };
+        var route = new RouteData();
+        if (onePhoto)
+        {
+            route.Values["id"] = Guid.NewGuid().ToString();
+        }
+
+        return new ExceptionContext(new ActionContext(http, route, new ActionDescriptor()), []) { Exception = error };
     }
 
     private static ApiException Api(int status) => new("Immich", status, "", new Dictionary<string, IEnumerable<string>>(), null!);
@@ -39,7 +45,10 @@ public class ImmichProblemsTests
         yield return new TestCaseData(new TimeoutException("No answer within 8 seconds."), 504, ImmichProblemsAttribute.UnreachableMessage).SetName("Deadline_504");
         yield return new TestCaseData(new TaskCanceledException("HttpClient.Timeout"), 504, ImmichProblemsAttribute.UnreachableMessage).SetName("HttpTimeout_504");
         yield return new TestCaseData(new HttpRequestException("refused"), 502, ImmichProblemsAttribute.UnreachableMessage).SetName("Unreachable_502");
-        yield return new TestCaseData(Api(503), 502, ImmichProblemsAttribute.UnreachableMessage).SetName("ImmichError_502");
+        yield return new TestCaseData(Api(503), 502, ImmichProblemsAttribute.PhotoErrorMessage).SetName("APhotosServerError_502");
+        // REGRESSION (review round 4, U3): a refused key was worded as "can’t be reached".
+        yield return new TestCaseData(Api(401), 502, ImmichProblemsAttribute.KeyRefusedMessage).SetName("RefusedKey_502");
+        yield return new TestCaseData(Api(403), 502, ImmichProblemsAttribute.KeyRefusedMessage).SetName("ForbiddenKey_502");
     }
 
     [TestCaseSource(nameof(Cases))]
@@ -55,6 +64,23 @@ public class ImmichProblemsTests
             var result = (ObjectResult)context.Result!;
             Assert.That(result.StatusCode, Is.EqualTo(status));
             Assert.That(((ProblemDetails)result.Value!).Detail, Is.EqualTo(detail));
+        });
+    }
+
+    // REGRESSION (review round 4, U3): a 400 from Immich on the batch (GET /api/Asset) was
+    // reported as a photo that can't be found.
+    [Test]
+    public void ARefusalOnTheBatch_IsNotAMissingPhoto()
+    {
+        var context = Context(Api(400), onePhoto: false);
+
+        new ImmichProblemsAttribute().OnException(context);
+
+        var result = (ObjectResult)context.Result!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(502));
+            Assert.That(((ProblemDetails)result.Value!).Detail, Is.EqualTo(ImmichProblemsAttribute.RefusedMessage));
         });
     }
 

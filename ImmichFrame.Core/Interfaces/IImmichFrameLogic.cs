@@ -37,5 +37,8 @@ namespace ImmichFrame.Core.Interfaces
         Task<IEnumerable<(IAccountImmichFrameLogic, AssetResponseDto)>> GetAssets();
         Task<IEnumerable<(IAccountImmichFrameLogic, AssetResponseDto)>> PeekAssets() => GetAssets();
         T ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, T> f);
+
+        /// <summary>For a load: when the account tried doesn't have the photo, the next one that may is tried.</summary>
+        Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, Task<T>> f) => ForAsset(assetId, f);
     }
 }

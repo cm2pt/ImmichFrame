@@ -14,9 +14,11 @@ namespace ImmichFrame.Core.Helpers;
 /// it hangs), and for a while after it failed. A resting account is left out while another can
 /// stand in. When none can, it's asked anyway, without a deadline, since there is nothing else to
 /// show (a large library can take a while to list).</item>
-/// <item>Calls to a healthy account run side by side. Once a call to it is overdue, a request
-/// waits for that call to end (until its own deadline, when it has one) instead of making
-/// another, so requests never pile up on an account that hangs.</item>
+/// <item>Calls to a healthy account run side by side: at most <see cref="MaxCallsUntilProven"/>
+/// at once until it has answered within the deadline (a new build, or after a failure), and at
+/// most <see cref="MaxCalls"/> after, so a fresh hang ties up only a few connections. Once a call to it is overdue, a request waits for
+/// that call to end (until its own deadline, when it has one) instead of making another, so
+/// requests never pile up on an account that hangs.</item>
 /// <item>A call that finishes after all, even late, ends the rest.</item>
 /// <item>Only reads that give every asker the same answer ("total", "peek") are shared between
 /// requests that come at the same moment. Every other call (dealing photos) is a request's own,
@@ -35,11 +37,18 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// <summary>Kinds of call that read without changing anything, so one answer serves every asker.</summary>
     private static readonly HashSet<string> SharedKinds = ["total", "peek"];
 
+    /// <summary>Calls at once to an account not yet known to answer in time.</summary>
+    public const int MaxCallsUntilProven = 4;
+
+    /// <summary>Calls at once to an account that answers in time (several screens at the same moment).</summary>
+    public const int MaxCalls = 8;
+
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _lock = new();
     private readonly Dictionary<object, Failure> _failures = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, HashSet<Task>> _hanging = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, HashSet<Pending>> _running = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<object> _proven = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<CallKey, Pending> _shared = new();
     private readonly Dictionary<CallKey, Leftover> _leftovers = new();
     private int _generation;
@@ -153,6 +162,13 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                 }
 
                 busy = Overdue(account);
+                if (busy.Length == 0 && _running.TryGetValue(account, out var inFlight)
+                    && inFlight.Count >= (Proven(account) ? MaxCalls : MaxCallsUntilProven))
+                {
+                    // As many calls as the account gets are running: wait for one to end first.
+                    busy = inFlight.Select(p => p.Task).ToArray();
+                }
+
                 if (busy.Length == 0)
                 {
                     pending = Register(key, withDeadline, out started);
@@ -170,8 +186,9 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                 break;
             }
 
-            // A call to this account is overdue: no second one beside it. Wait for it, then look
-            // again (its answer, when it is of this kind and nobody waits for it, is a leftover).
+            // A call to this account is overdue (no second one beside it), or as many as an unproven
+            // account gets are running. Wait for one to end, then look again (its answer, when it
+            // is of this kind and nobody waits for it, is a leftover).
             var ended = Task.WhenAny(busy).ContinueWith(static _ => true, CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             try
@@ -200,6 +217,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
                 {
                     pending.Waiting--;
                     Add(_hanging, account, task);
+                    _proven.Remove(account);
                 }
             }
 
@@ -236,6 +254,9 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// The calls to the account that are overdue (under the lock): one a request gave up on, or
     /// one running past the deadline although nobody could stop waiting for it.
     /// </summary>
+    /// <summary>Whether the account answered in time lately and has nothing overdue (under the lock).</summary>
+    private bool Proven(object account) => _proven.Contains(account) && Overdue(account).Length == 0;
+
     private Task[] Overdue(object account)
     {
         var late = _hanging.TryGetValue(account, out var hanging) ? hanging.ToList() : [];
@@ -339,7 +360,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             throw TimedOut(account, standIn);
         }
-        catch (Exception ex) when (CantBeReached(ex))
+        catch (Exception ex) when (IsTheAccounts(ex))
         {
             Failed(account, ex, standIn);
             throw;
@@ -347,15 +368,22 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     }
 
     /// <summary>
-    /// Whether a failure is the account's (no answer, refused, a server error) rather than about
-    /// the one thing asked (a photo it doesn't have, a range it can't give).
+    /// Whether a failure is the account's, so it should rest: no answer in time, no connection,
+    /// or a refused key. A server error about one photo (Immich can't read a broken original) or
+    /// anything else is about that request only.
     /// </summary>
-    private static bool CantBeReached(Exception ex) => ex switch
+    public static bool IsTheAccounts(Exception ex)
     {
-        Api.ApiException api => api.StatusCode is 401 or 403 or >= 500,
-        Exceptions.AssetNotFoundException => false,
-        _ => true,
-    };
+        for (var e = ex; e != null; e = e.InnerException)
+        {
+            if (e is TimeoutException or OperationCanceledException or HttpRequestException or Api.ApiException { StatusCode: 401 or 403 })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The settings changed (the slideshow's order, say): answers kept from before, and those of
@@ -400,6 +428,11 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
 
             Remove(_hanging, key.Account, pending.Task);
 
+            if (task.IsCompletedSuccessfully && _time.GetUtcNow() - pending.Started <= Deadline)
+            {
+                _proven.Add(key.Account);
+            }
+
             if (task.IsCompletedSuccessfully && pending.Waiting == 0 && pending.Generation == _generation)
             {
                 _leftovers[key] = new Leftover(task.Result, _time.GetUtcNow());
@@ -412,7 +445,16 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         }
         else
         {
-            Failed(key.Account, task.Exception?.InnerException ?? new OperationCanceledException(), pending.StandIn);
+            var error = task.Exception?.InnerException ?? new OperationCanceledException();
+            if (IsTheAccounts(error))
+            {
+                Failed(key.Account, error, pending.StandIn);
+            }
+            else
+            {
+                // A problem with this request, not with the account: it isn't left out for it.
+                logger.LogWarning(error, "{account} couldn't answer a request: {message}", key.Account, error.Message);
+            }
         }
     }
 
@@ -443,6 +485,7 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
         {
             first = !_failures.ContainsKey(account);
             _failures[account] = new Failure { RestUntil = _time.GetUtcNow() + Rest, Error = error };
+            _proven.Remove(account);
         }
 
         // Once per failure streak at Warning, with the details; then quieter until it recovers.

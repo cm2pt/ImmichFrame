@@ -314,6 +314,55 @@ public class AccountHealthTests
         });
     }
 
+    // REGRESSION (review round 4, U2): before any call was overdue, 30 requests at once each made
+    // a call to a freshly hung account: 30 connections. Until it has answered in time, an account
+    // gets at most 4 calls at once.
+    [Test]
+    public async Task AnAccountNotYetProven_GetsAtMostFourCallsAtOnce()
+    {
+        var hung = Silent();
+        var health = Health(TimeSpan.FromMilliseconds(200));
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => health.FromEach([hung, Good()], a => a.Total(), "batch")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hung.Asked, Is.EqualTo(AccountHealth.MaxCallsUntilProven));
+            Assert.That(answers.All(a => a.Single().Account.ToString() == "good"), Is.True);
+        });
+    }
+
+    // U2: once it has answered in time, five screens at once each get their own call at once.
+    [Test]
+    public async Task AProvenAccount_TakesFiveScreensAtOnce()
+    {
+        var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var slow = new Account("slow", () => Interlocked.Increment(ref calls) == 1 ? Task.FromResult(1) : gate.Task);
+        var health = Health(TimeSpan.FromSeconds(5));
+        await health.FromEach([slow, Good("other")], a => a.Total(), "batch"); // answered in time
+
+        var screens = Enumerable.Range(0, 5).Select(_ => health.FromEach([slow, Good("other")], a => a.Total(), "batch")).ToList();
+        await Task.Delay(50);
+        Assert.That(slow.Asked, Is.EqualTo(6), "a screen waited for a free call");
+        gate.SetResult(4);
+        await Task.WhenAll(screens);
+    }
+
+    // U2: an account that answered in time and then hangs gets at most 8 calls at once.
+    [Test]
+    public async Task AProvenAccountThatHangs_GetsAtMostEightCallsAtOnce()
+    {
+        var calls = 0;
+        var flaky = new Account("flaky", () => Interlocked.Increment(ref calls) == 1 ? Task.FromResult(1) : new TaskCompletionSource<int>().Task);
+        var health = Health(TimeSpan.FromMilliseconds(200));
+        await health.FromEach([flaky, Good()], a => a.Total(), "batch");
+
+        await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => health.FromEach([flaky, Good()], a => a.Total(), "batch")));
+
+        Assert.That(flaky.Asked, Is.EqualTo(1 + AccountHealth.MaxCalls));
+    }
+
     // Once a call is overdue (running past the deadline, even with nobody able to stop waiting for
     // it), requests wait for it instead of making another: a hung account is reached once.
     [Test]
@@ -356,6 +405,44 @@ public class AccountHealthTests
             Assert.That(_log.Lines.Any(l => l.Message.Contains("left out")), Is.True, "no \"left out\" line");
             Assert.That(finished, Is.SameAs(next), "the second load waited for the HTTP timeout");
             Assert.That(next.Exception?.InnerException, Is.TypeOf<TimeoutException>());
+        });
+    }
+
+    // REGRESSION (review round 4, U3): any failure rested the account, so one broken original
+    // that Immich answers with a 500 (darth has ~2,000) left the whole account out for 2 minutes.
+    [TestCase(500)]
+    [TestCase(502)]
+    public void Load_OfABrokenPhoto_DoesntRestTheAccount(int status)
+    {
+        var health = Health();
+        var account = new object();
+        var broken = new ImmichFrame.Core.Api.ApiException("Immich", status, "", new Dictionary<string, IEnumerable<string>>(), null!);
+
+        Assert.ThrowsAsync<ImmichFrame.Core.Api.ApiException>(() => health.Load<int>(account, () => Task.FromException<int>(broken), standIn: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(health.IsResting(account, out _), Is.False);
+            Assert.That(_log.Lines.Any(l => l.Message.Contains("left out")), Is.False);
+        });
+    }
+
+    // U3: a dealing call that fails for a reason other than the account's doesn't rest it either;
+    // a refused key does.
+    [Test]
+    public async Task ADealingCall_RestsTheAccount_OnlyForTheAccountsOwnFailures()
+    {
+        var health = Health();
+        var oddity = new Account("oddity", () => Task.FromException<int>(new InvalidOperationException("odd answer")));
+        var refused = new Account("refused", () => Task.FromException<int>(
+            new ImmichFrame.Core.Api.ApiException("Unauthorized", 401, "", new Dictionary<string, IEnumerable<string>>(), null!)));
+
+        await health.FromEach([oddity, refused, Good()], a => a.Total(), "batch");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(health.IsResting(oddity, out _), Is.False);
+            Assert.That(health.IsResting(refused, out _), Is.True);
         });
     }
 

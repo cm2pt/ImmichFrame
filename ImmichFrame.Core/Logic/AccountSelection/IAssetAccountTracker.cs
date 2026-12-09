@@ -16,9 +16,16 @@ public interface IAssetAccountTracker
         Func<IAccountImmichFrameLogic, bool>? last = null);
 
     /// <summary>
-    /// The accounts were rebuilt: forgets the photos of accounts that are gone. An account that is
-    /// still there (the same server and API key) keeps its record, so photos a screen queued
-    /// before the change still load.
+    /// Like <see cref="ForAsset{T}"/> for a load: when the account tried answers that it doesn't
+    /// have the photo (400/404), the next account that may hold it is tried.
+    /// </summary>
+    Task<T> ForAssetAsync<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, Task<T>> f,
+        Func<IAccountImmichFrameLogic, bool>? last = null);
+
+    /// <summary>
+    /// The accounts were rebuilt. Each new account starts a record of its own (sized for what it
+    /// now shows); the record an account with the same server and key had in the build before is
+    /// kept as a second lookup, for photos a screen queued before the change, until the next rebuild.
     /// </summary>
     void KeepOnly(IEnumerable<IAccountImmichFrameLogic> accounts);
 }
