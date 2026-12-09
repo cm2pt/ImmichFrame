@@ -29,6 +29,7 @@
 	import SettingsSearch, { type SearchHit } from './settings-search.svelte';
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
+	import { bottomInset } from './save-bar-inset';
 
 	interface Props {
 		editor: AdminEditor;
@@ -650,10 +651,19 @@
 	// bottom padding, and scrolling to a control, leave room for whichever is up.
 	let barHeight = $state(0);
 	let toastHeight = $state(0);
-	let bottomInset = $derived(barVisible ? barHeight : toast ? toastHeight : 0);
+	let leavingHeight = $state(0);
+	let inset = $derived(
+		bottomInset({
+			bar: barVisible,
+			barHeight,
+			toast: !!toast,
+			toastHeight,
+			leaving: leavingHeight
+		})
+	);
 	$effect(() => {
 		const root = document.documentElement;
-		root.style.scrollPaddingBottom = bottomInset ? `${bottomInset}px` : '';
+		root.style.scrollPaddingBottom = inset ? `${inset}px` : '';
 		return () => (root.style.scrollPaddingBottom = '');
 	});
 	let barText = $derived(
@@ -710,6 +720,11 @@
 	});
 
 	let statusText = $derived(liveScreens === null ? '' : screensOnline(liveScreens));
+	// Photos' list on a computer opens with the status card, which says how many screens are
+	// online: the sidebar's small print then doesn't say it a second time.
+	let statusCard = $derived(
+		page === 'photos' && photosAccount === null && (editor.settings.Accounts ?? []).length > 0
+	);
 </script>
 
 {#snippet badge(n: number)}
@@ -856,7 +871,7 @@
 					<div class="mt-2 px-2 text-[0.75rem] leading-relaxed text-[#58585d] dark:text-[#a1a1a6]">
 						<!-- Both lines keep their room before they're known: Open Frame and Lock never move. -->
 						<p class="flex min-h-[1lh] items-center gap-1.5">
-							{#if statusText}
+							{#if statusText && !statusCard}
 								<span
 									class="h-1.5 w-1.5 rounded-full {liveScreens ? 'bg-[#30d158]' : 'bg-[#8e8e93]'}"
 								></span>
@@ -871,13 +886,14 @@
 
 		<!-- One main landmark: on a phone's top level it holds the list of pages (iOS Settings'
 		     root); on a computer, and on a phone's pages, the page itself. -->
-		<!-- Its bottom padding clears the bar or toast at its measured height (--if-savebar-h). -->
+		<!-- Its bottom padding clears the bar or toast at its measured height (--if-savebar-h);
+		     with neither, a little room below the last group, as in iOS Settings. -->
 		<main
-			class="relative min-w-0 flex-1 pb-[max(9rem,var(--if-savebar-h))] md:px-10 md:pt-10 {hashPage ===
+			class="relative min-w-0 flex-1 pb-[max(calc(2.5rem_+_env(safe-area-inset-bottom)),var(--if-savebar-h))] md:px-10 md:pt-10 {hashPage ===
 			null
 				? ''
 				: 'px-4 pt-4'}"
-			style:--if-savebar-h="{bottomInset}px"
+			style:--if-savebar-h="{inset}px"
 		>
 			{#if hashPage === null}
 				<div class="px-4 pt-10 md:hidden" in:fade={{ duration: 150 }}>
@@ -1024,7 +1040,7 @@
 
 							<div class="flex flex-col gap-7">
 								{#if page === 'photos'}
-									{#if photosAccount === null && (editor.settings.Accounts ?? []).length > 0}
+									{#if statusCard}
 										<FrameStatus
 											accountsBelow
 											{broken}
@@ -1128,6 +1144,8 @@
 			class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
 			transition:fly={{ y: 16, duration: 200 }}
 			bind:offsetHeight={barHeight}
+			onoutrostart={() => (leavingHeight = Math.max(leavingHeight, barHeight))}
+			onoutroend={() => (leavingHeight = 0)}
 		>
 			<div class="if-savebar-fade p-4 md:ml-[15rem]">
 				<div
@@ -1233,6 +1251,8 @@
 				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
 				transition:fly={{ y: 12, duration: 200 }}
 				bind:offsetHeight={toastHeight}
+				onoutrostart={() => (leavingHeight = Math.max(leavingHeight, toastHeight))}
+				onoutroend={() => (leavingHeight = 0)}
 			>
 				<div
 					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {banner

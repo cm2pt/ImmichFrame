@@ -1,19 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
-	import { AppShell, Card, CardBody, Code, Heading, LoadingSpinner, Text } from '@immich/ui';
+	import { AppShell, LoadingSpinner } from '@immich/ui';
 	import * as adminApi from '$lib/services/admin';
-	import { AdminUiState, type GeneralSettings, type ServerSettings } from '$lib/immichFrameApi';
-	import { effective, generalDefaults } from './admin-defaults';
-	import { lookUpPlace } from './weather-place.svelte';
+	import { AdminUiState, type ServerSettings } from '$lib/immichFrameApi';
 	import { adminPasswordStore } from '$lib/stores/admin.store';
 	import { AdminEditor } from './admin-editor.svelte';
 	import AdminEditorShell from './admin-editor-shell.svelte';
 	import AdminLogin from './admin-login.svelte';
 	import AdminSetup from './admin-setup.svelte';
 	import { serverMessage, signInError } from './sign-in';
-	import { settingLabel } from './admin-history';
 	import { SaveEngine, type PutResult } from './admin-save.svelte';
+	import { failedSaveMessage } from './admin-save-words';
 	import { UNREACHABLE } from './admin-library.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
@@ -24,9 +22,12 @@
 	let pageState: PageState = $state('loading');
 	const editor = new AdminEditor();
 	adminApi.trackEditedAccounts(() => editor.settings.Accounts ?? []);
-	const engine = new SaveEngine(editor, { put, weatherKeyRefused });
+	const engine = new SaveEngine(editor, { put });
 	let loginError = $state('');
 	let setupError = $state('');
+	let setupFailure = $state('');
+	let setupRefused = $state<string | null>(null);
+	const SETUP_FAILED = 'Setup failed. Check the server logs and try again.';
 
 	// The tab says where you are; signing in is a screen of its own.
 	$effect(() => {
@@ -76,19 +77,26 @@
 	// Claims the instance, then signs in with the password just chosen so the user
 	// lands straight in the editor to add their first account.
 	async function setup(password: string) {
-		setupError = '';
+		setupError = setupFailure = '';
 		try {
 			const res = await adminApi.setup(password);
+			if (res.status == 400) {
+				// The server refused the password, and says why ("Use at least 8 characters.").
+				setupError = serverMessage(res.data) ?? SETUP_FAILED;
+				setupRefused = password;
+				return;
+			}
 			if (res.status != 200) {
-				// The server's reason when it gives one ("Use at least 8 characters.").
-				setupError =
-					serverMessage(res.data) ?? 'Setup failed. Check the server logs and try again.';
+				// Not the password's fault: a gateway that couldn't reach the server, or trouble there.
+				setupFailure = [502, 503, 504].includes(res.status)
+					? `${UNREACHABLE} Try again.`
+					: (serverMessage(res.data) ?? SETUP_FAILED);
 				return;
 			}
 			adminPasswordStore.set(password);
 			await loadSettings();
 		} catch {
-			setupError = `${UNREACHABLE} Try again.`;
+			setupFailure = `${UNREACHABLE} Try again.`;
 		}
 	}
 
@@ -137,7 +145,7 @@
 				// Signed in too often with a wrong password: not a wrong password itself, and the
 				// sign-in screen says when to try again.
 				adminPasswordStore.set(null);
-				loginError = signInError(429) ?? '';
+				loginError = signInError(429, res.headers.get('Retry-After')) ?? '';
 				pageState = 'login';
 			} else if (res.status == 401) {
 				// Only the server refusing the password means it's wrong.
@@ -192,38 +200,12 @@
 			pageState = 'login';
 			return { kind: 'signed-out' };
 		}
-		const data = res.data as { detail?: string; errors?: Record<string, string[]> } | string | null;
-		// The server couldn't read a value at all (model binding): name the setting.
-		const unreadable =
-			typeof data === 'object' && data?.errors
-				? (Object.keys(data.errors).find((k) => k.startsWith('$')) ?? Object.keys(data.errors)[0])
-						?.replace(/^\$\.?/, '')
-						.replace(/\[\d+\]/g, '')
-						.split('.')
-						.at(-1)
-				: undefined;
-		// The server's own explanation (JSON detail) when it sent one; any other body (a proxy's
-		// error page, plain text) shows only as its status.
+		// The server's own explanation when it sent one; otherwise what kind of failure it was.
 		return {
 			kind: 'failed',
 			final: res.status == 400,
-			message:
-				(typeof data === 'object' && data?.detail) ||
-				(unreadable
-					? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
-					: '') ||
-				UNREACHABLE
+			message: failedSaveMessage(res.status, res.data)
 		};
-	}
-
-	/** Whether OpenWeatherMap refuses the weather key just saved: the Look page's lookup (asked
-	 * once for both), which only runs with a location set. */
-	async function weatherKeyRefused(general: GeneralSettings): Promise<boolean> {
-		const latLong = general.weatherLatLong;
-		if (!general.weatherApiKey || !latLong) return false;
-		const language = effective(general, generalDefaults, 'language');
-		const place = await lookUpPlace({ apiKey: general.weatherApiKey, latLong, language });
-		return !!place.refused;
 	}
 
 	/** Reload in "Settings changed somewhere else": theirs replaces the edits. */
@@ -264,29 +246,33 @@
 						>
 					</div>
 				{:else if pageState === 'setup'}
-					<AdminSetup error={setupError} onsetup={setup} />
-				{:else if pageState === 'disabled'}
-					<Card class="mx-auto mt-24 max-w-lg">
-						<CardBody class="text-center">
-							<Heading size="large" class="mb-4">Admin Page Is Turned Off</Heading>
-							<Text class="text-label-2">
-								This instance is already configured but has no admin password. Set the
-								<Code>IMMICHFRAME_ADMIN_PASSWORD</Code> environment variable and restart the container
-								to get in.
-							</Text>
-						</CardBody>
-					</Card>
-				{:else if pageState === 'file'}
-					<Card class="mx-auto mt-24 max-w-lg">
-						<CardBody class="text-center">
-							<Heading size="large" class="mb-4">Settings Come from a Config File</Heading>
-							<Text class="text-label-2">
-								This instance is configured declaratively. The admin UI is disabled. Edit
-								<Code>Settings.yml</Code> or <Code>Settings.json</Code> and restart ImmichFrame to apply
-								changes.
-							</Text>
-						</CardBody>
-					</Card>
+					<AdminSetup
+						error={setupError}
+						refused={setupRefused}
+						failure={setupFailure}
+						onsetup={setup}
+					/>
+				{:else if pageState === 'disabled' || pageState === 'file'}
+					<!-- Laid out as Can't Connect: a title and what to do, with no card. -->
+					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center">
+						{#if pageState === 'disabled'}
+							<h1 class="text-[1.25rem] font-semibold">Admin Page Is Turned Off</h1>
+							<p class="text-label-2 mt-2 text-[0.9375rem]">
+								This ImmichFrame has no admin password. Set <code class="font-mono text-[0.875rem]"
+									>IMMICHFRAME_ADMIN_PASSWORD</code
+								> and restart the container to get in.
+							</p>
+						{:else}
+							<h1 class="text-[1.25rem] font-semibold">Settings Come from a Config File</h1>
+							<p class="text-label-2 mt-2 text-[0.9375rem]">
+								ImmichFrame reads its settings from <code class="font-mono text-[0.875rem]"
+									>Settings.yml</code
+								>
+								or <code class="font-mono text-[0.875rem]">Settings.json</code>, so this page can’t
+								change them. Edit the file and restart ImmichFrame.
+							</p>
+						{/if}
+					</div>
 				{:else if pageState === 'login'}
 					<AdminLogin error={loginError} onlogin={login} />
 				{/if}

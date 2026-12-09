@@ -20,6 +20,19 @@ describe('signInError', () => {
 		expect(signInError(429)).toBe('Too many tries. Try again in a minute.');
 	});
 
+	it('says how long the server holds off, from its Retry-After', () => {
+		expect(signInError(429, '5')).toBe('Too many tries. Try again in 5 seconds.');
+		expect(signInError(429, '1')).toBe('Too many tries. Try again in 1 second.');
+		expect(signInError(429, '0')).toBe('Too many tries. Try again in 1 second.');
+		expect(signInError(429, '44')).toBe('Too many tries. Try again in 44 seconds.');
+		expect(signInError(429, '45')).toBe('Too many tries. Try again in a minute.');
+		expect(signInError(429, '600')).toBe('Too many tries. Try again in a minute.');
+		expect(signInError(429, null)).toBe('Too many tries. Try again in a minute.');
+		expect(signInError(429, 'Wed, 21 Oct 2026 07:28:00 GMT')).toBe(
+			'Too many tries. Try again in a minute.'
+		);
+	});
+
 	it('leaves other failures to the caller', () => {
 		expect(signInError(500)).toBeNull();
 		expect(signInError(503)).toBeNull();
@@ -113,7 +126,7 @@ describe('serverErrorFor', () => {
 });
 
 describe('changePasswordState', () => {
-	it('REGRESSION: Change stays off for a password that could never sign in (C1 F2)', () => {
+	it('REGRESSION: Change stays off for a password that could never sign in', () => {
 		// The sheet checked only the length and the match, so " pässwordé " turned Change on, and
 		// the saved password then locked the admin out (sign-in trims it; accents can't travel
 		// in the header).

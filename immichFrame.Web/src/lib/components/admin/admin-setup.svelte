@@ -2,12 +2,18 @@
 	import { newPasswordProblem, serverErrorFor, setupReturn, setupWrongField } from './sign-in';
 
 	interface Props {
+		/** The server refused the password ("Use at least 8 characters."): about the field. */
 		error?: string;
+		/** The password the server refused: its refusal goes once the field no longer holds it. */
+		refused?: string | null;
+		/** Setup didn't happen for another reason (the server couldn't be reached): said under
+		 * the fields, but not about the password. */
+		failure?: string;
 		/** Claims the frame; the button shows progress until the promise settles. */
 		onsetup: (password: string) => void | Promise<unknown>;
 	}
 
-	let { error = '', onsetup }: Props = $props();
+	let { error = '', refused = null, failure = '', onsetup }: Props = $props();
 	const uid = $props.id();
 
 	let password = $state('');
@@ -21,9 +27,13 @@
 	// Said at once on Return, before anything is sent (the server refuses it in the same words).
 	let problem = $derived(checked ? newPasswordProblem(password) : null);
 	// The server's refusal is about the password that was sent: it goes once that's changed.
-	let sent = $state<string | null>(null);
-	let serverError = $derived(serverErrorFor(error, password, sent));
+	let serverError = $derived(serverErrorFor(error, password, refused));
 	let wrong = $derived(setupWrongField({ problem, serverError, missing, mismatch }));
+	let said = $derived(
+		problem ||
+			serverError ||
+			(missing ? 'Choose a password.' : mismatch ? 'The passwords don’t match.' : failure)
+	);
 	let repeatField: HTMLInputElement | undefined = $state();
 	let canSubmit = $derived(
 		password.length > 0 && confirmation === password && !newPasswordProblem(password)
@@ -38,7 +48,6 @@
 			return;
 		}
 		if (!canSubmit || working) return;
-		sent = password;
 		working = true;
 		try {
 			await onsetup(password);
@@ -105,14 +114,12 @@
 		</div>
 		<p
 			id="{uid}-message"
-			class="mt-2 min-h-5 px-4 text-[0.8125rem] {wrong
+			class="mt-2 min-h-5 px-4 text-[0.8125rem] {wrong || (failure && said === failure)
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: 'text-label-2'}"
 			role="alert"
 		>
-			{problem ||
-				serverError ||
-				(missing ? 'Choose a password.' : mismatch ? 'The passwords don’t match.' : '')}
+			{said}
 		</p>
 
 		<!-- Continue stays focusable while it can't be used yet (aria-disabled), so Tab from the

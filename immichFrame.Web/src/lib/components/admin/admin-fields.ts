@@ -165,7 +165,7 @@ export const generalSections: SectionDef[] = [
 				key: 'adminPassword',
 				label: 'Admin password',
 				type: 'password',
-				help: 'Password for this admin UI. Careful: saving a wrong value locks you out unless the IMMICHFRAME_ADMIN_PASSWORD environment variable is set (it always wins).'
+				help: 'Password for this page. Careful: saving a wrong value locks you out unless the IMMICHFRAME_ADMIN_PASSWORD environment variable is set (it always wins).'
 			}
 		]
 	}

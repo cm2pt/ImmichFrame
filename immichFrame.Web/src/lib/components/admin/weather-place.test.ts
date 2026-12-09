@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { getWeatherPlace } from '$lib/services/admin';
-import { lookUpPlace } from './weather-place.svelte';
+import { lookUpPlace, weatherKeyRefused } from './weather-place.svelte';
 
 const fake = (answer: object, status = 200) => {
 	const asked: unknown[] = [];
@@ -12,7 +12,7 @@ const fake = (answer: object, status = 200) => {
 };
 
 describe('lookUpPlace', () => {
-	it('asks OpenWeatherMap once for the Look page and the save’s toast (C1 F6)', async () => {
+	it('asks OpenWeatherMap once for the Look page and the save’s toast', async () => {
 		const { ask, asked } = fake({ failed: true, refused: true, message: 'No.' });
 		const request = { apiKey: 'k-once', latLong: '38.72,-9.14', language: 'en' };
 		const a = await lookUpPlace(request, ask, 1_000);
@@ -37,5 +37,36 @@ describe('lookUpPlace', () => {
 			throw new Error('offline');
 		}) as unknown as typeof getWeatherPlace;
 		expect(await lookUpPlace({ apiKey: 'k-err', latLong: '1,2' }, failing, 0)).toEqual({});
+	});
+});
+
+describe('weatherKeyRefused', () => {
+	const general = { weatherApiKey: 'k', weatherLatLong: '38.72,-9.14' };
+
+	it('is true when OpenWeatherMap refuses the key', async () => {
+		const { ask } = fake({ failed: true, refused: true });
+		expect(await weatherKeyRefused({ ...general, weatherApiKey: 'k-refused' }, ask)).toBe(true);
+	});
+
+	it('is false when it names the place', async () => {
+		const { ask } = fake({ name: 'Lisbon' });
+		expect(await weatherKeyRefused({ ...general, weatherApiKey: 'k-accepted' }, ask)).toBe(false);
+	});
+
+	it('is false, without asking, when there is no location (or no key)', async () => {
+		const { ask, asked } = fake({ failed: true, refused: true });
+		expect(await weatherKeyRefused({ weatherApiKey: 'k-nowhere' }, ask)).toBe(false);
+		expect(await weatherKeyRefused({ weatherLatLong: '1,2' }, ask)).toBe(false);
+		expect(asked).toEqual([]);
+	});
+
+	it('asks in the frame’s language, English when none is set', async () => {
+		const { ask, asked } = fake({ name: 'Lisboa' });
+		await weatherKeyRefused({ ...general, weatherApiKey: 'k-lang', language: '' }, ask);
+		await weatherKeyRefused({ ...general, weatherApiKey: 'k-lang', language: 'pt' }, ask);
+		expect(asked).toEqual([
+			{ apiKey: 'k-lang', latLong: '38.72,-9.14', language: 'en' },
+			{ apiKey: 'k-lang', latLong: '38.72,-9.14', language: 'pt' }
+		]);
 	});
 });

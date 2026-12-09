@@ -19,7 +19,7 @@
 		UNREACHABLE,
 		withScheme
 	} from './admin-library.svelte';
-	import { SAVED_KEY, pairAccounts } from './admin-save-words';
+	import { pairAccounts, removeAccountMessage } from './admin-save-words';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import Sheet from './sheet.svelte';
@@ -488,10 +488,7 @@
 {#if confirmRemove !== null && accounts[confirmRemove]}
 	<AlertDialog
 		title={`Remove ${accountLabel(accounts[confirmRemove], confirmRemove, libraries[confirmRemove])}?`}
-		message={accounts[confirmRemove].apiKey?.startsWith(SAVED_KEY)
-			? // Its saved key goes with it, and can't be brought back from here: no Undo is offered.
-				'Its photos leave the frame. To add it again, you’ll need its API key.'
-			: 'Its photos leave the frame. You can undo this right after.'}
+		message={removeAccountMessage(savedAccounts, accounts, confirmRemove)}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmRemove = null) },
 			{

@@ -3,7 +3,8 @@ import type { AdminEditor } from './admin-editor.svelte';
 import { normalize } from './admin-editor.svelte';
 import { UNREACHABLE, accountLabel, peekLibrary } from './admin-library.svelte';
 import { invalidFormats } from './format-presets';
-import { letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
+import { weatherKeyRefused } from './weather-place.svelte';
+import { changedKeys, letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
 import { keyRefused } from './account-messages';
 
 /** How the server answered a save. */
@@ -42,8 +43,9 @@ export interface SaveEnvironment {
 	modalOpen?: () => boolean;
 	/** What each account is called, for the toasts. */
 	names?: (accounts: ServerAccountSettings[]) => string[];
-	/** Whether OpenWeatherMap refuses the weather key in these settings (the Look page's own
-	 * lookup): a save that set it then says nothing, as the Weather row says Not Accepted. */
+	/** Whether OpenWeatherMap refuses the weather key in these settings (by default the Look
+	 * page's own lookup): a save that set it then says nothing, as the Weather row says Not
+	 * Accepted. */
 	weatherKeyRefused?: (general: GeneralSettings) => Promise<boolean>;
 }
 
@@ -153,7 +155,7 @@ export class SaveEngine {
 			typingIn: typingInPage,
 			modalOpen: modalInPage,
 			names: (accounts) => accounts.map((a, i) => accountLabel(a, i, peekLibrary(a))),
-			weatherKeyRefused: async () => false,
+			weatherKeyRefused,
 			...env
 		};
 	}
@@ -431,12 +433,21 @@ export class SaveEngine {
 			else if (undoText) this.show({ text: undoText });
 			else if (words.weighty || dropsKey) this.show({ text: words.text, undo: undoable });
 		};
-		// A weather key just entered: nothing is said until OpenWeatherMap has answered, and
-		// nothing at all if it refuses the key (the Weather row says Not Accepted), as for an
-		// account's refused key. Asked outside the queue, so later saves don't wait for it; a
-		// toast another save showed meanwhile isn't replaced by this older one.
-		const weatherKey = sent.General?.weatherApiKey;
-		if (!undoText && !own.length && weatherKey && weatherKey !== from.General?.weatherApiKey) {
+		// A save that only entered a weather key: nothing is said until OpenWeatherMap has answered,
+		// and nothing at all if it refuses the key (the Weather row says Not Accepted), as for an
+		// account's refused key. A save that did more (a removal, a restore, Keep Mine) is
+		// announced as ever, with its Undo. Asked outside the queue, so later saves don't wait for
+		// it; a toast another save showed meanwhile isn't replaced by this older one.
+		const changed = changedKeys(from, sent);
+		const onlyWeatherKey =
+			!note &&
+			!overwrite &&
+			!undoText &&
+			!own.length &&
+			!!sent.General?.weatherApiKey &&
+			changed.length === 1 &&
+			changed[0] === 'General.weatherApiKey';
+		if (onlyWeatherKey) {
 			const shown = this.toastId;
 			this.env.weatherKeyRefused(sent.General!).then(
 				(refused) => !refused && this.toastId === shown && announce(),

@@ -1,12 +1,19 @@
 /**
  * What the sign-in screen says when the server turns the password down, by HTTP status: 401 is
- * a wrong password, 429 means the server is holding off after too many wrong ones. Anything
- * else isn't about the password (null): the caller treats it as a connection problem.
+ * a wrong password, 429 means the server is holding off after too many wrong ones, for as long
+ * as its Retry-After says (seconds): a short wait is said in seconds, a longer or unknown one as
+ * a minute. Anything else isn't about the password (null): the caller treats it as a connection
+ * problem.
  */
-export function signInError(status: number): string | null {
+export function signInError(status: number, retryAfter?: string | null): string | null {
 	if (status === 401) return 'Incorrect password.';
-	if (status === 429) return 'Too many tries. Try again in a minute.';
-	return null;
+	if (status !== 429) return null;
+	const seconds = /^\s*\d+\s*$/.test(retryAfter ?? '') ? Number(retryAfter) : NaN;
+	if (Number.isFinite(seconds) && seconds < 45) {
+		const n = Math.max(1, seconds);
+		return `Too many tries. Try again in ${n} ${n === 1 ? 'second' : 'seconds'}.`;
+	}
+	return 'Too many tries. Try again in a minute.';
 }
 
 /**

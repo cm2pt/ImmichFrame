@@ -565,6 +565,24 @@ export function restoredRowTitle(when: string | undefined, rowWhen: string): str
 	}`;
 }
 
+/**
+ * A History row's restores, dated: "Restored settings from 6:32 PM" (from the version it brought
+ * back, found in `entries`), as the restore's alert and toast said it. `when` turns a saved time
+ * into the page's words ("Today, 6:32 PM").
+ */
+export function datedRestores(
+	changes: HistoryChange[],
+	entries: { version?: number; savedAtUtc?: string | null }[],
+	rowSavedAtUtc: string,
+	when: (iso: string) => string
+): HistoryChange[] {
+	return changes.map((c) => {
+		if (c.restored === undefined) return c;
+		const then = entries.find((e) => e.version === c.restored)?.savedAtUtc;
+		return { ...c, title: restoredRowTitle(then ? when(then) : undefined, when(rowSavedAtUtc)) };
+	});
+}
+
 /** A time keeps its AM or PM on the same line: "6:32\u00a0PM". */
 export function keepMeridiem(text: string): string {
 	return text.replace(/(\d) (AM|PM)\b/gi, '$1\u00a0$2');

@@ -15,9 +15,12 @@
 		id?: string;
 		/** An id for the note, so a field can point at it (aria-describedby). */
 		footerId?: string;
+		/** The note says what's wrong (a field's error): red, as the setup screen says it. */
+		footerError?: boolean;
 	}
 
-	let { title, footer, description, actions, children, after, id, footerId }: Props = $props();
+	let { title, footer, description, actions, children, after, id, footerId, footerError }: Props =
+		$props();
 	let note = $derived(footer ?? description);
 </script>
 
@@ -45,7 +48,9 @@
 	{#if note}
 		<p
 			id={footerId}
-			class="if-group-footer text-label-2 mt-1.5 px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]"
+			class="if-group-footer mt-1.5 {footerError
+				? 'text-[#d70015] dark:text-[#ff6961]'
+				: 'text-label-2'} px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]"
 		>
 			{note}
 		</p>

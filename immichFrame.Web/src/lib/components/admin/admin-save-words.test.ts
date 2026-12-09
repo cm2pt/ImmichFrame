@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
-import { letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
+import {
+	failedSaveMessage,
+	letsGoOfKey,
+	pairAccounts,
+	removeAccountMessage,
+	saveWords,
+	undoWords
+} from './admin-save-words';
+import { countChanges } from './admin-editor.svelte';
 
 const names = (accounts: ServerAccountSettings[]) =>
 	accounts.map((a, i) => a.name || `Account ${i + 1}`);
@@ -244,7 +252,7 @@ describe('letsGoOfKey compares keys as sets (review round 2 probes)', () => {
 	});
 });
 
-describe('toasts put the subject first (C1 F3, F7)', () => {
+describe('toasts put the subject first', () => {
 	const family = { name: 'Family', immichServerUrl: 'http://a', apiKeyFile: '/k' };
 	const grandma = { name: 'Grandma', immichServerUrl: 'http://b', apiKeyFile: '/j' };
 	const ann = { name: 'Ann', immichServerUrl: 'http://c', apiKeyFile: '/i' };
@@ -282,7 +290,7 @@ describe('toasts put the subject first (C1 F3, F7)', () => {
 	});
 });
 
-describe('a save counts changes as the bar does (C1 F10)', () => {
+describe('a save counts changes as the bar does', () => {
 	it('an address with its key and one more setting is two changes, not three', () => {
 		const a = (url: string, key: string | null) => [
 			{ name: 'Family', immichServerUrl: url, apiKey: key }
@@ -294,5 +302,77 @@ describe('a save counts changes as the bar does (C1 F10)', () => {
 				names
 			).text
 		).toBe('2 changes');
+	});
+});
+
+describe('a save counts an account added or removed as the bar does', () => {
+	// REGRESSION: a removed account and one more setting toasted "9 changes" (every stored field of
+	// the account) while the bar had said "2 changes not saved".
+	it('an account removed and one more setting is two changes', () => {
+		const family = {
+			name: 'Family',
+			immichServerUrl: 'http://a',
+			apiKeyFile: '/k',
+			showVideos: true
+		};
+		const grandma = { name: 'Grandma', immichServerUrl: 'http://b', apiKeyFile: '/j', rating: 3 };
+		const from = doc({}, [family, grandma]);
+		const to = doc({ showClock: false }, [family]);
+		expect(countChanges(from, to)).toBe(2);
+		expect(saveWords(from, to, names).text).toBe('2 changes');
+	});
+});
+
+describe('what the bar says when the server didn’t take a save', () => {
+	// REGRESSION: every failure without a detail said "Couldn’t reach the ImmichFrame server.",
+	// even when the server had answered (a 500, a 413).
+	it('says the server couldn’t save it when it answered without saying why', () => {
+		expect(failedSaveMessage(500, null)).toBe('The ImmichFrame server couldn’t save this change.');
+		expect(failedSaveMessage(413, '<html>Too large</html>')).toBe(
+			'The ImmichFrame server couldn’t save this change.'
+		);
+	});
+
+	it('says it couldn’t be reached when a gateway answered for it', () => {
+		for (const status of [502, 503, 504])
+			expect(failedSaveMessage(status, null)).toBe('Couldn’t reach the ImmichFrame server.');
+	});
+
+	it('says the server’s own explanation, and the setting it couldn’t read', () => {
+		expect(failedSaveMessage(400, { detail: 'The interval must be at least 1 second.' })).toBe(
+			'The interval must be at least 1 second.'
+		);
+		// REGRESSION: it began "Couldn’t save:", under the bar's own "Not saved".
+		expect(failedSaveMessage(400, { errors: { '$.General.interval': ['bad'] } })).toBe(
+			'“Time on each photo” has a value the server can’t read.'
+		);
+	});
+});
+
+describe('undoing "Weather turned on"', () => {
+	// REGRESSION: it said "Weather key changed back".
+	it('says "Weather turned off"', () => {
+		expect(undoWords(doc({ weatherApiKey: 'k' }), doc({}), names)).toBe('Weather turned off');
+	});
+});
+
+describe('the alert before removing an account', () => {
+	const typed = { name: 'Rosa', immichServerUrl: 'http://r', apiKey: 'typed-today' };
+	const saved = { name: 'Family', immichServerUrl: 'http://a', apiKey: 'saved-key:1' };
+	const file = { name: 'Grandma', immichServerUrl: 'http://b', apiKeyFile: '/j' };
+	const noUndo = 'Its photos leave the frame. To add it again, you’ll need its API key.';
+	const undo = 'Its photos leave the frame. You can undo this right after.';
+
+	// REGRESSION: an account added in this session promised "You can undo this right after.", but
+	// its key goes with it, so the toast then had no Undo.
+	it('promises no Undo for an account whose key goes with it, typed today or saved before', () => {
+		expect(removeAccountMessage([saved, typed], [saved, typed], 1)).toBe(noUndo);
+		expect(removeAccountMessage([saved, typed], [saved, typed], 0)).toBe(noUndo);
+	});
+
+	it('promises Undo for a key file, or a key another account still holds', () => {
+		expect(removeAccountMessage([saved, file], [saved, file], 1)).toBe(undo);
+		const twin = { ...saved, name: 'Family 2' };
+		expect(removeAccountMessage([saved, twin], [saved, twin], 1)).toBe(undo);
 	});
 });

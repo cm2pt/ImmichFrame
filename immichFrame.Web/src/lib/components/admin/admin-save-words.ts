@@ -1,8 +1,9 @@
 import type { GeneralSettings, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import { accountDefaults, generalDefaults } from './admin-defaults';
-import { changeOf, flatten, normalize, settingOf } from './admin-editor.svelte';
+import { countChanges, flatten, normalize, settingOf } from './admin-editor.svelte';
 import { describeUnsavedChanges, settingLabel, valueLabel } from './admin-history';
 import { cleanName, serverKey } from './admin-rules';
+import { UNREACHABLE } from './admin-library.svelte';
 
 // The words a save and an undo are announced with, worked out from the documents themselves
 // (before and after), so they can be tested without a page.
@@ -17,6 +18,31 @@ export function changedKeys(from: ServerSettings, to: ServerSettings): string[] 
 	const a = flatten(JSON.parse(normalize(from)));
 	const b = flatten(JSON.parse(normalize(to)));
 	return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
+}
+
+/** A save the server answered but didn't take, and didn't say why. */
+export const SERVER_COULD_NOT_SAVE = 'The ImmichFrame server couldn’t save this change.';
+
+/**
+ * What the save bar says when the server answers a save with an error: its own explanation
+ * (a JSON `detail`) when it sent one; the setting it couldn't read (model binding); for a
+ * gateway's 502, 503 or 504 (the server itself never answered) the same sentence as no answer at
+ * all; anything else, that the server couldn't save it. (The bar already says "Not saved".)
+ */
+export function failedSaveMessage(status: number, data: unknown): string {
+	const body =
+		typeof data === 'object' && data
+			? (data as { detail?: unknown; errors?: Record<string, unknown> })
+			: {};
+	if (typeof body.detail === 'string' && body.detail.trim()) return body.detail;
+	const errors = body.errors ? Object.keys(body.errors) : [];
+	const unreadable = (errors.find((k) => k.startsWith('$')) ?? errors[0])
+		?.replace(/^\$\.?/, '')
+		.replace(/\[\d+\]/g, '')
+		.split('.')
+		.at(-1);
+	if (unreadable) return `“${settingLabel(unreadable)}” has a value the server can’t read.`;
+	return status === 502 || status === 503 || status === 504 ? UNREACHABLE : SERVER_COULD_NOT_SAVE;
 }
 
 // Moved to admin-rules (the editor counts changes with it too); kept importable from here.
@@ -43,6 +69,23 @@ export function letsGoOfKey(fromDoc: ServerSettings, toDoc: ServerSettings): boo
 	return keys(from).some((k) => !kept.has(k));
 }
 
+/**
+ * What the alert before removing account `i` promises, by the same rule the save goes by
+ * (letsGoOfKey): its key goes with it when no other account holds it, typed in this session
+ * or saved before, and then there's no Undo; an account with a key file (or a key another
+ * account shares) can be brought back.
+ */
+export function removeAccountMessage(
+	saved: ServerAccountSettings[],
+	accounts: ServerAccountSettings[],
+	i: number
+): string {
+	const after = accounts.filter((_, j) => j !== i);
+	return letsGoOfKey({ Accounts: saved }, { Accounts: after })
+		? 'Its photos leave the frame. To add it again, you’ll need its API key.'
+		: 'Its photos leave the frame. You can undo this right after.';
+}
+
 type Names = (accounts: ServerAccountSettings[]) => string[];
 
 /** What a save says in its toast: one phrase when one covers it, else a count. */
@@ -52,12 +95,13 @@ export function saveWords(
 	names: Names
 ): { text: string; weighty: boolean } {
 	const keys = changedKeys(from, to);
-	// Counted as the bar counts them: an address with its key is one change.
-	const settings = new Set(keys.map(changeOf));
+	// Counted as the bar counts them ("2 changes not saved"): an address with its key is one
+	// change, and so is an account added or removed.
+	const count = countChanges(JSON.parse(normalize(from)), JSON.parse(normalize(to)));
 	const toNames = names(to.Accounts ?? []);
 	const fromNames = names(from.Accounts ?? []);
 	// A key replaced is said as such (and it has no Undo: see letsGoOfKey).
-	if (settings.size === 1 && keys.every((k) => /(\.apiKey|\.apiKeyFile|weatherApiKey)$/.test(k))) {
+	if (count === 1 && keys.every((k) => /(\.apiKey|\.apiKeyFile|weatherApiKey)$/.test(k))) {
 		const m = /^Accounts\.(\d+)\./.exec(keys[0]);
 		const whose = m && toNames.length > 1 ? `${toNames[Number(m[1])]}’s ` : '';
 		const file = m ? to.Accounts?.[Number(m[1])]?.apiKeyFile : null;
@@ -114,10 +158,9 @@ export function saveWords(
 		fromNames
 	);
 	const weighty =
-		settings.size > 1 ||
-		keys.some((k) => /^Accounts\.length$|authenticationSecret|adminPassword/.test(k));
+		count > 1 || keys.some((k) => /^Accounts\.length$|authenticationSecret|adminPassword/.test(k));
 	return {
-		text: phrase ?? `${settings.size} ${settings.size === 1 ? 'change' : 'changes'}`,
+		text: phrase ?? `${count} ${count === 1 ? 'change' : 'changes'}`,
 		weighty
 	};
 }
@@ -198,6 +241,8 @@ export function undoWords(fromDoc: ServerSettings, toDoc: ServerSettings, names:
 		| undefined;
 	const prefix = account && after.length > 1 ? `${names(after)[Number(index)]} › ` : '';
 	if (field === 'movement') return `Movement back to ${movementName(to.General)}`;
+	// Undoing "Weather turned on" turns it off again (a key replaced or removed has no Undo).
+	if (field === 'weatherApiKey' && !to.General?.weatherApiKey) return 'Weather turned off';
 	if (field === 'key' || secret.test(field))
 		return `${prefix}${settingLabel(field === 'key' ? 'apiKey' : field)} changed back`;
 	if (field === 'name') {

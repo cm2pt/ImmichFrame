@@ -1,4 +1,6 @@
 import { getWeatherPlace } from '$lib/services/admin';
+import type { GeneralSettings } from '$lib/immichFrameApi';
+import { effective, generalDefaults } from './admin-defaults';
 
 /**
  * The place the weather location points at, as OpenWeatherMap named it (the Look page looks it
@@ -53,4 +55,21 @@ export function lookUpPlace(
 	recent.set(id, { at: now, answer });
 	for (const [key, { at }] of recent) if (now - at >= KEEP_MS) recent.delete(key);
 	return answer;
+}
+
+/**
+ * Whether OpenWeatherMap refuses the weather key in these settings: the Look page's own lookup
+ * (asked once for both, see lookUpPlace), which only runs with a location set. The save engine
+ * asks it after a save that set the key, to say nothing for a key the Weather row calls Not
+ * Accepted. (`ask` is for tests.)
+ */
+export async function weatherKeyRefused(
+	general: GeneralSettings,
+	ask: typeof getWeatherPlace = getWeatherPlace
+): Promise<boolean> {
+	const latLong = general.weatherLatLong;
+	if (!general.weatherApiKey || !latLong) return false;
+	const language = effective(general, generalDefaults, 'language');
+	const place = await lookUpPlace({ apiKey: general.weatherApiKey, latLong, language }, ask);
+	return !!place.refused;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { frameStatus, screensOnline } from './frame-status';
 
-describe('frameStatus (C1 F5, F11)', () => {
+describe('frameStatus', () => {
 	it('REGRESSION: the subtitle fits one line on an iPhone, in the sidebar’s words', () => {
 		// "No screen is showing it right now." wrapped to two lines on an iPhone, so the card
 		// grew when the status came in; and it said "no screens" differently from the sidebar.

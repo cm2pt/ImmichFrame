@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shortDuration, spelledDuration, valueLabel } from './admin-history';
 
-describe('durations (C1 F4)', () => {
+describe('durations', () => {
 	it('REGRESSION: the slider’s label abbreviates in one style, seconds included', () => {
 		// It read "45 seconds" up to a minute, then "1 min", "1 min 30 s": two styles in one control.
 		expect(shortDuration(5)).toBe('5 s');

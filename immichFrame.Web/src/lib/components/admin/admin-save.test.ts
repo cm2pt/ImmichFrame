@@ -3,6 +3,7 @@ import type { ServerSettings } from '$lib/immichFrameApi';
 import { AdminEditor } from './admin-editor.svelte';
 import { SaveEngine, type PutResult } from './admin-save.svelte';
 import { UNREACHABLE } from './admin-library.svelte';
+import { weatherKeyRefused } from './weather-place.svelte';
 
 // A fake server: each PUT waits until the test answers it, so the order of events is exact.
 function fakeServer() {
@@ -418,7 +419,7 @@ describe('SaveEngine round 1 fixes', () => {
 		expect(engine.undoDepth).toBe(0);
 	});
 
-	describe('a weather key OpenWeatherMap refuses (C1 F6)', () => {
+	describe('a weather key OpenWeatherMap refuses', () => {
 		const withCheck = (refused: Promise<boolean>) => {
 			const editor = new AdminEditor();
 			editor.load({ General: { weatherLatLong: '38.72,-9.14' }, Accounts: [] });
@@ -480,6 +481,85 @@ describe('SaveEngine round 1 fixes', () => {
 			expect(engine.toast).toMatchObject({ text: 'Settings restored from the file' });
 		});
 
+		// REGRESSION: the page could stop asking OpenWeatherMap and every test still passed: a
+		// refused key then toasted "Weather turned on", with Undo.
+		it('asks the Look page’s lookup unless told otherwise', () => {
+			const engine = new SaveEngine(new AdminEditor(), {
+				put: async () => ({ kind: 'signed-out' })
+			});
+			const env = (engine as unknown as { env: { weatherKeyRefused: unknown } }).env;
+			expect(env.weatherKeyRefused).toBe(weatherKeyRefused);
+		});
+
+		// REGRESSION: a refused weather key hid the toast and Undo of everything saved with it.
+		it('still announces a save that did more than enter the key', async () => {
+			const { editor, server, engine, asked } = withCheck(Promise.resolve(true));
+			editor.settings.General!.weatherApiKey = 'not-a-real-key';
+			editor.settings.General!.showClock = false;
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			expect(asked).toEqual([]);
+			expect(engine.toast).toMatchObject({ text: '2 changes', undo: true });
+		});
+
+		it('still announces a key saved with a location', async () => {
+			const { editor, server, engine } = withCheck(Promise.resolve(true));
+			editor.load({ General: {}, Accounts: [] });
+			editor.settings.General!.weatherApiKey = 'not-a-real-key';
+			editor.settings.General!.weatherLatLong = '41.15,-8.61';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			expect(engine.toast).toMatchObject({ text: '2 changes', undo: true });
+		});
+
+		it('still announces an account removed in the same save, with its Undo', async () => {
+			const refused = Promise.resolve(true);
+			const { editor, server, engine } = withCheck(refused);
+			editor.load({
+				General: { weatherLatLong: '38.72,-9.14' },
+				Accounts: [
+					{ name: 'Family', immichServerUrl: 'http://a', apiKeyFile: '/k' },
+					{ name: 'Grandma', immichServerUrl: 'http://b', apiKeyFile: '/j' }
+				]
+			});
+			editor.settings.Accounts = [editor.settings.Accounts![0]];
+			editor.settings.General!.weatherApiKey = 'not-a-real-key';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			expect(engine.toast).toMatchObject({ text: '2 changes', undo: true });
+		});
+
+		it('still announces a restore from a file', async () => {
+			const { editor, server, engine } = withCheck(Promise.resolve(true));
+			engine.noteNext('Settings restored from the file');
+			editor.settings.General!.weatherApiKey = 'not-a-real-key';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			expect(engine.toast).toMatchObject({ text: 'Settings restored from the file' });
+		});
+
+		it('says nothing once the page is loaded again before OpenWeatherMap answers', async () => {
+			let accept!: (refused: boolean) => void;
+			const { editor, server, engine } = withCheck(new Promise((r) => (accept = r)));
+			editor.settings.General!.weatherApiKey = 'good-key';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			engine.reset();
+			accept(false);
+			await flushPromises();
+			expect(engine.toast).toBeNull();
+		});
+
 		it('other saves don’t ask OpenWeatherMap', async () => {
 			const { editor, server, engine, asked } = withCheck(Promise.resolve(true));
 			editor.settings.General!.showClock = false;
@@ -519,7 +599,7 @@ describe('SaveEngine round 1 fixes', () => {
 		expect(engine.toast).toMatchObject({ tone: 'warn', plain: 'API key replaced' });
 	});
 
-	it('REGRESSION: a save the server never answered says so once, in the one sentence (C1 F9)', async () => {
+	it('REGRESSION: a save the server never answered says so once, in the one sentence', async () => {
 		// The bar read "Not saved" over "Couldn’t save. Check the connection to ImmichFrame.",
 		// and the same failure was worded four other ways elsewhere.
 		const editor = new AdminEditor();

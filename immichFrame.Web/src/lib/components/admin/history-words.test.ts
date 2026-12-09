@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	datedRestores,
 	describeHistoryChange,
 	describeHistoryEntry,
 	restoreMessage,
@@ -80,7 +81,7 @@ describe('describeHistoryChange', () => {
 	});
 });
 
-describe('the frame secret in History (C1 F7)', () => {
+describe('the frame secret in History', () => {
 	it('REGRESSION: rows say Created, Replaced and Turned off, as the buttons do', () => {
 		// History said "Added frame secret" and "Removed frame secret" for Create Secret… and
 		// Turn Off Secret….
@@ -384,7 +385,7 @@ describe('restoreMessage', () => {
 });
 
 describe('restoreTitle', () => {
-	it('REGRESSION: says the day, as the toast after it does (C1 F8)', () => {
+	it('REGRESSION: says the day, as the toast after it does', () => {
 		// The alert said "Restore settings from 5:37 PM?", the toast "Restored the settings from
 		// today at 5:37 PM" and the row "Went back to an earlier version": three wordings.
 		expect(restoreTitle('Today, 6:32 PM')).toBe('Restore settings from today at 6:32\u00a0PM?');
@@ -409,7 +410,7 @@ describe('restoreTitle', () => {
 	});
 });
 
-describe('restore wording (C1 F8)', () => {
+describe('restore wording', () => {
 	it('the toast puts the subject first, with the same day and time as the alert', () => {
 		expect(restoredToast('Today, 5:37 PM')).toBe('Settings restored from today at 5:37\u00a0PM');
 		expect(restoredToast('12 Nov 2025, 10:00')).toBe('Settings restored from 12 Nov 2025 at 10:00');
@@ -434,5 +435,27 @@ describe('restore wording (C1 F8)', () => {
 	it('whenInSentence turns a savedAt text into words for a sentence', () => {
 		expect(whenInSentence('Today, 5:20 AM')).toBe('today at 5:20\u00a0AM');
 		expect(whenInSentence('Monday, 18:40')).toBe('Monday at 18:40');
+	});
+});
+
+describe('a History row’s restore', () => {
+	const when = (iso: string) =>
+		iso.startsWith('2026-12-09') ? `Today, ${iso.slice(11, 16)}` : iso;
+
+	// REGRESSION: the row said "Restored earlier settings" though its alert and toast had said when
+	// the settings were from.
+	it('says when the settings it brought back were from', () => {
+		const changes = [{ title: 'Restored earlier settings', marker: true, restored: 7 }];
+		const entries = [{ version: 7, savedAtUtc: '2026-12-09T18:32:00Z' }];
+		const [row] = datedRestores(changes, entries, '2026-12-09T19:00:00Z', when);
+		expect(row.title).toBe('Restored settings from 18:32');
+	});
+
+	it('says "earlier settings" when that version is no longer listed, and leaves other rows', () => {
+		const other = { title: 'Clock turned off' };
+		const changes = [{ title: 'Restored earlier settings', marker: true, restored: 3 }, other];
+		const out = datedRestores(changes, [], '2026-12-09T19:00:00Z', when);
+		expect(out[0].title).toBe('Restored earlier settings');
+		expect(out[1]).toBe(other);
 	});
 });

@@ -425,7 +425,7 @@ describe('countChanges', () => {
 		expect(editor.changeCount).toBe(2);
 	});
 	// REGRESSION: one address edit read "2 changes not saved" (and Lock "These changes can’t
-	// be saved"): a new address also clears the saved key, and both were counted (C1 F10).
+	// be saved"): a new address also clears the saved key, and both were counted.
 	it('a new server address and the key it clears are one change, as the toast says', () => {
 		const before = { General: {}, Accounts: [family] };
 		const after = {

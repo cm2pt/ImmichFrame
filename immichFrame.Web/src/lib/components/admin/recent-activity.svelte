@@ -10,7 +10,7 @@
 		describeHistoryChange,
 		describeHistoryEntry,
 		restoreOutcome,
-		restoredRowTitle,
+		datedRestores,
 		restoreTitle,
 		whenInSentence,
 		type HistoryChange
@@ -163,16 +163,13 @@
 	// A setting going from "not set" to its own default ("off → off") changes nothing you'd see.
 	const noChange = 'No changes';
 	function summary(entry: SettingsHistoryEntryDto): HistoryChange[] {
-		const said = describeHistoryEntry(entry.changes ?? [], names).map((c) => {
-			if (c.restored === undefined) return c;
-			// A restore says when the version it brought back was saved, as its alert and toast did.
-			const then = entries?.find((e) => e.version === c.restored)?.savedAtUtc;
-			const when = (iso: string) => savedAt(new Date(iso).getTime());
-			return {
-				...c,
-				title: restoredRowTitle(then ? when(then) : undefined, when(entry.savedAtUtc!))
-			};
-		});
+		// A restore says when the version it brought back was saved, as its alert and toast did.
+		const said = datedRestores(
+			describeHistoryEntry(entry.changes ?? [], names),
+			entries ?? [],
+			entry.savedAtUtc!,
+			(iso) => savedAt(new Date(iso).getTime())
+		);
 		return said.length ? said : [{ title: noChange }];
 	}
 

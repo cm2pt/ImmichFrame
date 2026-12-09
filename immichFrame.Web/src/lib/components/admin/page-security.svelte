@@ -1,11 +1,10 @@
 <script lang="ts">
 	import type { ServerSettings } from '$lib/immichFrameApi';
-	import Sheet from './sheet.svelte';
 	import ValueRow from './value-row.svelte';
-	import FieldRow from './field-row.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import PageCard from './page-card.svelte';
-	import { changePasswordState, setupReturn } from './sign-in';
+	import { PasswordChange } from './change-password.svelte';
+	import ChangePasswordSheet from './change-password-sheet.svelte';
 
 	interface Props {
 		settings: ServerSettings;
@@ -28,32 +27,14 @@
 	}
 
 	// Setup's rules and words (sign-in.ts): Change stays off until the password could sign in.
-	let newPassword = $state('');
-	let confirmPassword = $state('');
-	let passwordChecked = $state(false);
 	let passwordReady = $state(false);
-	let passwordState = $derived(changePasswordState(newPassword, confirmPassword, passwordChecked));
-	function setPassword() {
-		passwordChecked = true;
-		if (!passwordState.ready) return;
-		general.adminPassword = newPassword;
-		newPassword = confirmPassword = '';
-		passwordChecked = false;
+	const change = new PasswordChange((password) => {
+		general.adminPassword = password;
 		passwordReady = true;
 		passwordSheet = false;
-	}
-	// Return in Password with Repeat still empty goes on to Repeat, as on the setup screen.
-	function passwordKey(e: KeyboardEvent) {
-		if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-		e.preventDefault();
-		if (setupReturn(newPassword, confirmPassword) === 'repeat') {
-			passwordChecked = true;
-			document.querySelector<HTMLInputElement>('#password-repeat input')?.focus();
-		} else setPassword();
-	}
+	});
 	function closePasswordSheet() {
-		newPassword = confirmPassword = '';
-		passwordChecked = false;
+		change.clear();
 		passwordSheet = false;
 	}
 	let passwordSheet = $state(false);
@@ -162,45 +143,6 @@
 	</PageCard>
 
 	{#if passwordSheet}
-		<!-- A sheet that makes a change: Cancel and Change, in the iPhone's nav bar and at the
-		     bottom right on a Mac, as the Add Immich Account sheet has them. -->
-		<Sheet
-			title="Change Password"
-			returnFocusTo="change-password"
-			onclose={closePasswordSheet}
-			confirm={{ label: 'Change', disabled: !passwordState.ready, onconfirm: setPassword }}
-		>
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div onkeydown={passwordKey}>
-				<PageCard footer={passwordState.note} footerId="password-note">
-					<FieldRow
-						title="Password"
-						id="password-new"
-						type="password"
-						autocomplete="new-password"
-						placeholder="At least 8 characters"
-						value={newPassword}
-						oninput={(v) => (newPassword = v)}
-						onchange={() => (passwordChecked = true)}
-						invalid={passwordState.wrong === 'password'}
-						describedby="password-note"
-					/>
-					<FieldRow
-						title="Repeat"
-						id="password-repeat"
-						type="password"
-						autocomplete="new-password"
-						placeholder="Same password"
-						value={confirmPassword}
-						oninput={(v) => {
-							confirmPassword = v;
-							passwordChecked = true;
-						}}
-						invalid={passwordState.wrong === 'repeat'}
-						describedby="password-note"
-					/>
-				</PageCard>
-			</div>
-		</Sheet>
+		<ChangePasswordSheet {change} onclose={closePasswordSheet} />
 	{/if}
 </div>
