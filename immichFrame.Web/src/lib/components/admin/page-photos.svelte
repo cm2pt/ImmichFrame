@@ -16,6 +16,7 @@
 		monogramOf,
 		refreshLibrary,
 		refusal,
+		signedInAs,
 		UNREACHABLE,
 		withScheme
 	} from './admin-library.svelte';
@@ -397,6 +398,7 @@
 	</PageCard>
 {:else}
 	{@const i = single ? 0 : selected!}
+	{@const signedIn = signedInAs(accounts[i], libraries[i])}
 	<!-- Drilled in, the shell titles the page with the account's name and puts "‹ Photos" above
 	     it; a single account sits under the Photos title. -->
 	<!-- One identity, centred, as Internet Accounts shows an account: the picture, then where it
@@ -411,6 +413,10 @@
 			<p class="text-[1.0625rem] mac:text-[13px] font-semibold">
 				{accountLabel(accounts[i], i, libraries[i])}
 			</p>
+		{/if}
+		{#if signedIn}
+			<!-- Whose Immich account the key opens, when the account goes by another name here. -->
+			<p class="text-label-2 text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]">{signedIn}</p>
 		{/if}
 		<p
 			class="text-label-2 text-[0.875rem] mac:text-[11px] transition-opacity md:text-[0.8125rem] {recounting &&
