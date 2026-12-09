@@ -472,6 +472,8 @@ public class AccountHealthTests
         var finished = await Task.WhenAny(load, Task.Delay(TimeSpan.FromSeconds(5)));
 
         Assert.That(finished, Is.SameAs(load));
+        // Seen, so the timeout isn't left unobserved (see AFailureNobodyWaitsFor_IsObserved).
+        Assert.That(load.Exception?.InnerException, Is.TypeOf<TimeoutException>());
     }
 
     // Requests at once to a healthy account each get their own call, one after the other.
@@ -562,20 +564,21 @@ public class AccountHealthTests
         Assert.ThrowsAsync<HttpRequestException>(() => health.Load<int>(hung, () => Task.FromException<int>(new HttpRequestException("reset")), standIn: true));
         Assert.That(health.IsResting(hung, out _), Is.True);
         var calls = 0;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
 
         var loads = Enumerable.Range(0, 30)
             .Select(_ => health.Load(hung, () => { Interlocked.Increment(ref calls); return new TaskCompletionSource<int>().Task; }, standIn: true))
             .ToList();
+        // Already faulted as they were made: no clock needed to show they didn't wait.
         var failedAtOnce = loads.Count(l => l.IsFaulted && l.Exception!.InnerException is TimeoutException);
-        var took = clock.Elapsed;
 
         Assert.Multiple(() =>
         {
             Assert.That(calls, Is.EqualTo(1), "connections opened to the hung account");
             Assert.That(failedAtOnce, Is.EqualTo(29));
-            Assert.That(took, Is.LessThan(TimeSpan.FromMilliseconds(100)));
         });
+        // The probe times out after the deadline: seen here, so its exception isn't left
+        // unobserved for a later test's finalizer (AFailureNobodyWaitsFor_IsObserved) to count.
+        await Task.WhenAll(loads.Select(l => l.ContinueWith(t => _ = t.Exception, TaskScheduler.Default)));
     }
 
     // X3: a load past its deadline is the probe while it still runs; when it answers, the account is
@@ -617,15 +620,24 @@ public class AccountHealthTests
     [Test]
     public async Task AFailureNobodyWaitsFor_IsObserved()
     {
+        // REGRESSION: under CPU load this failed for another test's unobserved task, finalized
+        // while this one listened. Earlier tests' garbage goes first, and only this test's own
+        // failure (by its message) counts.
+        const string reset = "reset (nobody waits for this call)";
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
         var unobserved = 0;
-        EventHandler<UnobservedTaskExceptionEventArgs> count = (_, _) => Interlocked.Increment(ref unobserved);
+        EventHandler<UnobservedTaskExceptionEventArgs> count = (_, e) =>
+        {
+            if (e.Exception.Flatten().InnerExceptions.Any(x => x.Message == reset)) Interlocked.Increment(ref unobserved);
+        };
         TaskScheduler.UnobservedTaskException += count;
         try
         {
             var late = new TaskCompletionSource<int>();
             var health = Health(TimeSpan.FromMilliseconds(20));
             await health.FromEach([new Account("slow", () => late.Task), Good()], a => a.Total(), "deal");
-            late.SetException(new HttpRequestException("reset"));
+            late.SetException(new HttpRequestException(reset));
             await Task.Delay(50);
             GC.Collect();
             GC.WaitForPendingFinalizers();
