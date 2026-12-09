@@ -333,17 +333,19 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// <summary>
     /// Loads something from an account that isn't dealt by the slideshow (a photo's image). A
     /// load that fails because the account can't be reached counts like any failed call (the
-    /// account rests). While it rests, or a call to it is overdue, a load gets the short deadline,
-    /// so a request fails fast instead of waiting for the HTTP client's timeout; a late answer is
-    /// handed to <paramref name="discardLate"/>.
+    /// account rests). When another account can stand in, or while it rests or a call to it is
+    /// overdue, a load gets the short deadline, so a request fails fast instead of waiting for the
+    /// HTTP client's timeout; a late answer is handed to <paramref name="discardLate"/>. A photo is
+    /// looked for account after account, so a hung account that isn't resting yet costs a wrong
+    /// try at most the deadline, not 100 s.
     /// </summary>
-    /// <param name="standIn">Whether another account can stand in (for the log's words).</param>
+    /// <param name="standIn">Whether another account can stand in: the deadline applies.</param>
     public async Task<T> Load<T>(object account, Func<Task<T>> call, Action<T>? discardLate = null, bool standIn = false)
     {
         var task = Start(call);
         try
         {
-            var result = IsResting(account, out _) ? await task.WaitAsync(Deadline, _time) : await task;
+            var result = standIn || IsResting(account, out _) ? await task.WaitAsync(Deadline, _time) : await task;
             Answered(account);
             return result;
         }

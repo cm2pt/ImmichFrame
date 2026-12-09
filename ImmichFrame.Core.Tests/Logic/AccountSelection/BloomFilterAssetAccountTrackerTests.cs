@@ -1,4 +1,5 @@
 using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.AccountSelection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,10 +22,13 @@ public class BloomFilterAssetAccountTrackerTests
         return account;
     }
 
-    private static BloomFilterAssetAccountTracker Tracker(TimeProvider? time = null) =>
-        new(NullLogger<BloomFilterAssetAccountTracker>.Instance, time);
+    private static BloomFilterAssetAccountTracker Tracker() => new(NullLogger<BloomFilterAssetAccountTracker>.Instance);
 
     private static ApiException Api(int status) => new("Immich", status, "", new Dictionary<string, IEnumerable<string>>(), null!);
+
+    /// <summary>A load where only <paramref name="owner"/> has the photo; the others refuse it (400), as Immich does.</summary>
+    private static Func<IAccountImmichFrameLogic, Task<string>> OnlyIn(IAccountImmichFrameLogic owner, List<IAccountImmichFrameLogic> asked) =>
+        async a => { asked.Add(a); await Task.Yield(); return a == owner ? "photo" : throw Api(400); };
 
     // REGRESSION (review round 4, U1): ForAsset caught a wrong account's refusal only when it was
     // thrown at once, but a load fails later (its task), so a photo two records claimed was never
@@ -87,7 +91,7 @@ public class BloomFilterAssetAccountTrackerTests
         Api(401), Api(403), new TimeoutException(), new TaskCanceledException(), new HttpRequestException("refused"),
     ];
 
-    // V2: the caller's own cancellation still stops the search.
+    // V2: the caller's own cancellation still stops the walk.
     [Test]
     public async Task ALoad_TheCallerCancelled_IsNotHandedOn()
     {
@@ -107,143 +111,160 @@ public class BloomFilterAssetAccountTrackerTests
         Assert.That(asked, Is.EqualTo(new[] { family.Object }));
     }
 
-    // REGRESSION (review round 5, V1): only the build before was kept, so two rebuilds before a
-    // new batch lost the queued photos' account (the patch's TwoQuickRebuilds test, too).
+    // The record is the hint: the account whose record claims the photo is asked first, alone.
     [Test]
-    public async Task EarlierBuildsRecords_ServeQueuedPhotos_AfterSeveralRebuilds()
+    public async Task TheAccountThatDealtAPhoto_IsAskedFirst()
     {
-        var clock = new Clock();
-        var tracker = Tracker(clock);
+        var tracker = Tracker();
         var id = Guid.NewGuid();
-        await tracker.RecordAssetLocation(Account("http://grandma.example", "made-up-2").Object, id);
+        var family = Account("http://family.example", "made-up-1");
+        var grandma = Account("http://grandma.example", "made-up-2");
+        tracker.KeepOnly([family.Object, grandma.Object]);
+        await tracker.RecordAssetLocation(grandma.Object, id);
+        var asked = new List<IAccountImmichFrameLogic>();
 
-        Mock<IAccountImmichFrameLogic> family = null!, grandma = null!;
-        for (var build = 0; build < 3; build++)
+        var from = await tracker.ForAssetAsync(id, [family.Object, grandma.Object], OnlyIn(grandma.Object, asked));
+
+        Assert.Multiple(() =>
         {
-            clock.Advance(TimeSpan.FromSeconds(1));
-            family = Account("http://family.example", "made-up-1");
-            grandma = Account("http://grandma.example", "made-up-2");
-            tracker.KeepOnly([family.Object, grandma.Object]);
-        }
-
-        Assert.That(tracker.ForAsset(id, [family.Object, grandma.Object], a => a), Is.SameAs(grandma.Object));
+            Assert.That(from, Is.EqualTo("photo"));
+            Assert.That(asked, Is.EqualTo(new[] { grandma.Object }));
+        });
     }
 
-    // REGRESSION (review round 5, V1): build 1 deals A, build 2 deals B, then a save: with only
-    // the build before kept, A's account was lost.
+    // REGRESSION (review rounds 5 and 6, V1/W1/W2): records of earlier builds were kept for a
+    // while and then dropped (a window, a count), and a photo outside them went to the first account
+    // only. Now a photo dealt before any number of rebuilds, with the admin's preview dealing after
+    // each, is found by walking the current accounts, and served by its own.
+    [Test]
+    public async Task APhotoDealtBeforeSixRebuildsWithPreviews_IsServedByItsOwnAccount()
+    {
+        var tracker = Tracker();
+        var queued = Guid.NewGuid();
+        await tracker.RecordAssetLocation(Account("http://grandma.example", "made-up-2").Object, queued);
+
+        Mock<IAccountImmichFrameLogic> family = null!, grandma = null!, friends = null!;
+        for (var build = 0; build < 6; build++)
+        {
+            family = Account("http://family.example", "made-up-1");
+            grandma = Account("http://grandma.example", "made-up-2");
+            friends = Account("http://friends.example", "made-up-3");
+            tracker.KeepOnly([family.Object, grandma.Object, friends.Object]);
+            foreach (var a in new[] { family, grandma, friends })
+                for (var i = 0; i < 4; i++) await tracker.RecordAssetLocation(a.Object, Guid.NewGuid()); // the preview
+        }
+
+        var asked = new List<IAccountImmichFrameLogic>();
+        var from = await tracker.ForAssetAsync(queued, [family.Object, grandma.Object, friends.Object], OnlyIn(grandma.Object, asked));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(from, Is.EqualTo("photo"));
+            Assert.That(asked, Is.EqualTo(new[] { family.Object, grandma.Object }), "walked in account order, stopping at its owner");
+        });
+    }
+
+    // Build 1 deals A, build 2 deals B, build 3: both are found (by the walk).
     [Test]
     public async Task ThreeBuilds_FindBothEarlierBuildsPhotos()
     {
-        var clock = new Clock();
-        var tracker = Tracker(clock);
+        var tracker = Tracker();
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
-
-        var family1 = Account("http://family.example", "made-up-1");
         var grandma1 = Account("http://grandma.example", "made-up-2");
-        tracker.KeepOnly([family1.Object, grandma1.Object]);
+        tracker.KeepOnly([Account("http://family.example", "made-up-1").Object, grandma1.Object]);
         await tracker.RecordAssetLocation(grandma1.Object, a);
-
-        clock.Advance(TimeSpan.FromMinutes(5));
-        var family2 = Account("http://family.example", "made-up-1");
         var grandma2 = Account("http://grandma.example", "made-up-2");
-        tracker.KeepOnly([family2.Object, grandma2.Object]);
+        tracker.KeepOnly([Account("http://family.example", "made-up-1").Object, grandma2.Object]);
         await tracker.RecordAssetLocation(grandma2.Object, b);
 
-        clock.Advance(TimeSpan.FromMinutes(5));
         var family3 = Account("http://family.example", "made-up-1");
         var grandma3 = Account("http://grandma.example", "made-up-2");
         tracker.KeepOnly([family3.Object, grandma3.Object]);
         IReadOnlyCollection<IAccountImmichFrameLogic> now = [family3.Object, grandma3.Object];
 
-        Assert.Multiple(() =>
+        Assert.Multiple(async () =>
         {
-            Assert.That(tracker.ForAsset(a, now, x => x), Is.SameAs(grandma3.Object), "build 1's photo");
-            Assert.That(tracker.ForAsset(b, now, x => x), Is.SameAs(grandma3.Object), "build 2's photo");
+            Assert.That(await tracker.ForAssetAsync(a, now, OnlyIn(grandma3.Object, [])), Is.EqualTo("photo"), "build 1's photo");
+            Assert.That(await tracker.ForAssetAsync(b, now, OnlyIn(grandma3.Object, [])), Is.EqualTo("photo"), "build 2's photo");
         });
     }
 
-    // V1: a record is kept for the window after it was last written, then dropped.
+    // A photo nobody has: each account is asked once, then the last refusal is the answer (a 404).
     [Test]
-    public async Task ARecord_IsDropped_OnceTheWindowHasPassed()
+    public async Task APhotoNobodyHas_AsksEachAccountOnce()
     {
-        var clock = new Clock();
-        var tracker = Tracker(clock);
-        var id = Guid.NewGuid();
-        await tracker.RecordAssetLocation(Account("http://grandma.example", "made-up-2").Object, id);
+        var tracker = Tracker();
+        var accounts = new[] { Account("http://a.example", "made-up-1"), Account("http://b.example", "made-up-2"), Account("http://c.example", "made-up-3") }
+            .Select(m => m.Object).ToList();
+        tracker.KeepOnly(accounts);
+        var asked = new List<IAccountImmichFrameLogic>();
 
+        var refused = Assert.ThrowsAsync<ApiException>(() => tracker.ForAssetAsync(Guid.NewGuid(), accounts, OnlyIn(null!, asked)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.StatusCode, Is.EqualTo(400));
+            Assert.That(asked, Is.EqualTo(accounts));
+        });
+    }
+
+    // When the account that may hold a photo can't be reached and the others don't have it, the
+    // caller hears that Immich couldn't be reached (a 504), not "not found".
+    [Test]
+    public async Task NobodyGivesIt_AndOneCouldntBeReached_TheCallerGetsThatFailure()
+    {
+        var tracker = Tracker();
+        var id = Guid.NewGuid();
+        var grandma = Account("http://grandma.example", "made-up-2");
+        var family = Account("http://family.example", "made-up-1");
+        tracker.KeepOnly([family.Object, grandma.Object]);
+        await tracker.RecordAssetLocation(grandma.Object, id);
+
+        Assert.ThrowsAsync<TimeoutException>(() => tracker.ForAssetAsync<string>(id, [family.Object, grandma.Object],
+            async a => { await Task.Yield(); throw a == grandma.Object ? new TimeoutException() : Api(400); }));
+    }
+
+    // In the walk, resting accounts come last.
+    [Test]
+    public async Task TheWalk_AsksRestingAccountsLast()
+    {
+        var tracker = Tracker();
         var family = Account("http://family.example", "made-up-1");
         var grandma = Account("http://grandma.example", "made-up-2");
-        tracker.KeepOnly([family.Object, grandma.Object]);
-        clock.Advance(BloomFilterAssetAccountTracker.Window - TimeSpan.FromMinutes(1));
-        var inside = tracker.ForAsset(id, [family.Object, grandma.Object], a => a);
-        clock.Advance(TimeSpan.FromMinutes(2));
-        var outside = tracker.ForAsset(id, [family.Object, grandma.Object], a => a);
+        var friends = Account("http://friends.example", "made-up-3");
+        tracker.KeepOnly([family.Object, grandma.Object, friends.Object]);
+        var asked = new List<IAccountImmichFrameLogic>();
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(inside, Is.SameAs(grandma.Object), "inside the window");
-            Assert.That(outside, Is.SameAs(family.Object), "past the window: one try on the first account");
-        });
+        await tracker.ForAssetAsync(Guid.NewGuid(), [family.Object, grandma.Object, friends.Object], OnlyIn(friends.Object, asked),
+            last: a => a == family.Object);
+
+        Assert.That(asked, Is.EqualTo(new[] { grandma.Object, friends.Object }));
     }
 
-    // V1: an identity keeps at most RecordsPerAccount records; the oldest go first.
+    // REGRESSION (round 7): a photo is looked for account after account, and a load from an
+    // account that hangs but doesn't rest yet waited for the HTTP client's 100 s before the walk
+    // moved on. With another account to stand in, the load gets the deadline.
     [Test]
-    public async Task AnAccount_KeepsOnlyItsNewestRecords()
+    public async Task AWrongTryOnAHungAccount_CostsAtMostTheDeadline()
     {
-        var clock = new Clock();
-        var tracker = Tracker(clock);
-        var first = Guid.NewGuid();
-        var last = Guid.NewGuid();
-        Mock<IAccountImmichFrameLogic> family = null!, grandma = null!;
-        for (var build = 0; build <= BloomFilterAssetAccountTracker.RecordsPerAccount; build++)
-        {
-            clock.Advance(TimeSpan.FromSeconds(1));
-            family = Account("http://family.example", "made-up-1");
-            grandma = Account("http://grandma.example", "made-up-2");
-            tracker.KeepOnly([family.Object, grandma.Object]);
-            await tracker.RecordAssetLocation(grandma.Object, build == 0 ? first : Guid.NewGuid());
-        }
+        var tracker = Tracker();
+        var health = new AccountHealth(NullLogger.Instance) { Deadline = TimeSpan.FromMilliseconds(200) };
+        var hung = Account("http://hung.example", "made-up-1");
+        var grandma = Account("http://grandma.example", "made-up-2");
+        tracker.KeepOnly([hung.Object, grandma.Object]);
+        var never = new TaskCompletionSource<string>();
 
-        await tracker.RecordAssetLocation(grandma.Object, last);
-        IReadOnlyCollection<IAccountImmichFrameLogic> now = [family.Object, grandma.Object];
+        var load = tracker.ForAssetAsync(Guid.NewGuid(), [hung.Object, grandma.Object],
+            a => health.Load(a, () => a == hung.Object ? never.Task : Task.FromResult("grandma"), standIn: true),
+            last: a => health.IsResting(a, out _));
+        var finished = await Task.WhenAny(load, Task.Delay(TimeSpan.FromSeconds(5)));
 
-        Assert.Multiple(() =>
+        Assert.That(finished, Is.SameAs(load), "the walk waited for the hung account");
+        Assert.Multiple(async () =>
         {
-            Assert.That(tracker.ForAsset(first, now, a => a), Is.SameAs(family.Object), "the oldest record was dropped");
-            Assert.That(tracker.ForAsset(last, now, a => a), Is.SameAs(grandma.Object));
+            Assert.That(await load, Is.EqualTo("grandma"));
+            Assert.That(health.IsResting(hung.Object, out _), Is.True, "the hung account rests now");
         });
-    }
-
-    // V1: a record is never used for another identity, and goes when its key changes.
-    [Test]
-    public async Task AChangedKey_DropsTheOldRecords()
-    {
-        var clock = new Clock();
-        var tracker = Tracker(clock);
-        var id = Guid.NewGuid();
-        await tracker.RecordAssetLocation(Account("http://grandma.example", "made-up-2").Object, id);
-
-        var family = Account("http://family.example", "made-up-1");
-        var grandmaNewKey = Account("http://grandma.example", "made-up-3");
-        tracker.KeepOnly([family.Object, grandmaNewKey.Object]);
-        var withNewKey = tracker.ForAsset(id, [family.Object, grandmaNewKey.Object], a => a);
-
-        var grandmaOldKey = Account("http://grandma.example", "made-up-2");
-        tracker.KeepOnly([family.Object, grandmaOldKey.Object]);
-        var keyBack = tracker.ForAsset(id, [family.Object, grandmaOldKey.Object], a => a);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(withNewKey, Is.SameAs(family.Object), "the old key's record isn't used for the new key");
-            Assert.That(keyBack, Is.SameAs(family.Object), "the old key's records went when its key changed");
-        });
-    }
-
-    private sealed class Clock : TimeProvider
-    {
-        private DateTimeOffset _now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan by) => _now += by;
     }
 }

@@ -142,7 +142,8 @@ namespace ImmichFrame.Core.Tests.Logic
         }
 
         // REGRESSION (re-review round 2, S3): a photo only a hanging account holds waited for the
-        // HTTP client's timeout; a resting account's photo now fails after the short deadline.
+        // HTTP client's timeout; a resting account's photo now fails after the short deadline. (Since
+        // round 7 the other account is then asked too; its refusal doesn't hide the timeout.)
         [Test]
         public async Task GetAsset_FromARestingAccount_FailsFast()
         {
@@ -151,6 +152,8 @@ namespace ImmichFrame.Core.Tests.Logic
             resting.Setup(a => a.GetAsset(id, It.IsAny<AssetTypeEnum?>(), It.IsAny<string?>())).Returns(new TaskCompletionSource<AssetResponse>().Task);
             var healthy = Account(10);
             healthy.Setup(a => a.GetAssets()).ReturnsAsync(Enumerable.Empty<AssetResponseDto>());
+            healthy.Setup(a => a.GetAsset(id, It.IsAny<AssetTypeEnum?>(), It.IsAny<string?>()))
+                .ThrowsAsync(new ApiException("Not found or no asset.read access", 400, "", new Dictionary<string, IEnumerable<string>>(), null));
             var (logic, tracker) = Real(resting, healthy);
             await logic.GetAssets();
             await tracker.RecordAssetLocation(resting.Object, id);
@@ -162,6 +165,7 @@ namespace ImmichFrame.Core.Tests.Logic
             {
                 Assert.That(finished, Is.SameAs(load), "waited for the resting account");
                 Assert.That(load.Exception?.InnerException, Is.TypeOf<TimeoutException>());
+                healthy.Verify(a => a.GetAsset(id, It.IsAny<AssetTypeEnum?>(), It.IsAny<string?>()), Times.Once);
             });
         }
     }

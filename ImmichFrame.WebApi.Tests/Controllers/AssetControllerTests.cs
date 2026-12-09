@@ -290,10 +290,10 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         }
 
         // REGRESSION (review round 3, T1): with two accounts, a rebuild kept no record of which
-        // account dealt a queued photo. The record is kept by account identity (server and key),
-        // so the photo still goes to the account that holds it, not merely the first one.
+        // account dealt a queued photo, so it went to the first account only. Since round 7 the
+        // current accounts are walked: a refusal moves on, so the photo still comes from its account.
         [Test]
-        public async Task ARebuild_KeepsTheRecordOfAnAccountThatIsStillThere()
+        public async Task ARebuild_StillLoadsAQueuedPhotoFromTheAccountThatHoldsIt()
         {
             var make = _factory.Services.GetRequiredService<Func<IList<IAccountImmichFrameLogic>, ImmichFrame.Core.Helpers.AccountHealth, IAccountSelectionStrategy>>();
             var photo = new AssetResponseDto { Id = Guid.NewGuid(), Type = AssetTypeEnum.IMAGE };
@@ -307,7 +307,11 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             var grandmaAgain = Account("http://second.example", "made-up-2", null); // an album changed
             var after = make([firstAgain.Object, grandmaAgain.Object], health);
 
-            Assert.That(after.ForAsset(photo.Id, a => a), Is.SameAs(grandmaAgain.Object));
+            var refused = new ImmichFrame.Core.Api.ApiException("Not found or no asset.read access", 400, "", new Dictionary<string, IEnumerable<string>>(), null);
+            var from = await after.ForAssetAsync(photo.Id, a =>
+                ReferenceEquals(a, grandmaAgain.Object) ? Task.FromResult("grandma") : Task.FromException<string>(refused));
+
+            Assert.That(from, Is.EqualTo("grandma"));
         }
 
         private static Mock<IAccountImmichFrameLogic> Account(string server, string key, AssetResponseDto? next)
