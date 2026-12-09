@@ -113,7 +113,7 @@
 					class="bg-fill text-label-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px]"
 					><Glyph name="calendarHeart" size={15} stroke={2} /></span
 				>
-				<span class="min-w-0 flex-1 truncate text-[0.9375rem] md:text-[0.875rem]"
+				<span class="min-w-0 flex-1 truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
 					>{calendarLabel(url)}</span
 				>
 				<button
@@ -142,22 +142,24 @@
 					aria-label="Calendar link"
 					aria-invalid={!!calendarProblem}
 					aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
-					class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
+					class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
 					onkeydown={(e) => e.key === 'Escape' && cancelCalendar()}
 				/>
-				<button type="button" class="if-hit text-label-2 text-[0.875rem]" onclick={cancelCalendar}
-					>Cancel</button
+				<button
+					type="button"
+					class="if-hit text-label-2 text-[0.875rem] mac:text-[13px]"
+					onclick={cancelCalendar}>Cancel</button
 				>
 				<button
 					type="submit"
-					class="if-hit text-[0.875rem] font-semibold text-primary disabled:opacity-40"
+					class="if-hit text-[0.875rem] mac:text-[13px] font-semibold text-primary disabled:opacity-40"
 					disabled={!newCalendar.trim() || !!calendarProblem}>Add</button
 				>
 			</form>
 			{#if calendarProblem}
 				<p
 					id="calendar-problem"
-					class="pb-2 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					class="pb-2 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					aria-live="polite"
 				>
 					{calendarProblem}
@@ -167,7 +169,7 @@
 			<button
 				id="add-calendar"
 				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[0.875rem]"
 				onclick={() => (addingCalendar = true)}>Add Calendar…</button
 			>
 		{/if}

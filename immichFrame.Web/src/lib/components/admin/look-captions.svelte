@@ -307,7 +307,10 @@
 		{/snippet}
 	</SettingRow>
 	{#if general.primaryColor && !isColour(general.primaryColor)}
-		<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+		<p
+			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			role="alert"
+		>
 			“{general.primaryColor}” isn’t a color. Pick a swatch or a custom color.
 		</p>
 	{/if}
@@ -330,7 +333,10 @@
 			{/snippet}
 		</SettingRow>
 		{#if general.secondaryColor && !isColour(general.secondaryColor)}
-			<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+			<p
+				class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+				role="alert"
+			>
 				“{general.secondaryColor}” isn’t a color. Pick a swatch or a custom color.
 			</p>
 		{/if}
@@ -353,7 +359,10 @@
 		{/snippet}
 	</SettingRow>
 	{#if general.baseFontSize && !isTextSize(general.baseFontSize)}
-		<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+		<p
+			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			role="alert"
+		>
 			“{general.baseFontSize}” isn’t a size the frame can use. Pick one of the sizes.
 		</p>
 	{/if}
@@ -368,7 +377,10 @@
 		{/snippet}
 	</SettingRow>
 	{#if general.language && !isLanguage(general.language)}
-		<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+		<p
+			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			role="alert"
+		>
 			“{general.language}” isn’t a language the frame has. Pick one from the list.
 		</p>
 	{/if}

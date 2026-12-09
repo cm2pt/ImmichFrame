@@ -357,16 +357,6 @@ img.icon-weather {
 	outline-offset: 2px;
 	border-radius: 6px;
 }
-/* moves into look-slideshow.svelte (P4's layout tiles) at integration */
-/* A picture tile chosen as a radio (Layout): the ring goes round the picture, following its
-   corners, outside the selection ring, and not round its caption. */
-.if-admin button.group[role='radio']:focus-visible {
-	outline: none;
-}
-.if-admin button.group[role='radio']:focus-visible > span:first-child {
-	outline: 3px solid var(--if-accent-fill);
-	outline-offset: 6px;
-}
 
 /* Sidebar: its own surface, like a macOS window's source list. */
 .if-admin .bg-sidebar {
@@ -579,9 +569,10 @@ html.dark.if-admin-root {
    44 pt rows and full-size switches. */
 @media (min-width: 1024px) and (pointer: fine) {
 	/* moves into the pages' own markup at integration (P2: account-*, page-photos, add-screen,
-	   frame-status, settings-search, setting-field, sheets' bodies; P4: look-*, page-screens,
-	   page-security, page-advanced, recent-activity, settings-backup) as mac: utilities, as
-	   P3's components already set theirs (mac:text-[13px]!, which wins over this). */
+	   frame-status, settings-search, setting-field, sheets' bodies) as mac: utilities, as P3's
+	   components and P4's pages (look-*, weather-location, page-screens, page-security,
+	   page-advanced, recent-activity, settings-backup) already set theirs: an element with a
+	   mac:text- class is left alone here. */
 	/* Two text sizes, as System Settings has: 13 px for everything a row says or does (labels,
 	   values, pop-ups, links, buttons, counts, list options) and 11 px for secondary small print
 	   (subtitles, times, notes). The phone sizes the pages carry map onto them here, in the
@@ -611,25 +602,6 @@ html.dark.if-admin-root {
 			.text-label-2.md\:text-\[0\.8125rem\]
 		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header, [class*='mac:text-']) {
 		font-size: 11px;
-	}
-	/* moves into recent-activity.svelte (P4) at integration */
-	/* History's rows measure like the other rows: 40 px for one line (centred), and a title with
-	   a subtitle as tall as Favorites' two lines (the same 2 px gap and 11 px line). */
-	.if-admin [data-history-row] > button {
-		min-height: 40px;
-	}
-	/* (The 40 px includes the separator above, as other rows' do.) */
-	.if-admin [data-history-row]:not(:first-child) > button {
-		min-height: 39px;
-	}
-	.if-admin [data-history-row] > button:has(> span:first-child > span.block:only-child) {
-		align-items: center;
-	}
-	.if-admin [data-history-row] > button > span:first-child > span.block + span.block {
-		line-height: 1.375;
-	}
-	.if-admin [data-history-row] > button > span:first-child > span.block:nth-child(2) {
-		margin-top: 0.125rem;
 	}
 	/* moves into add-screen.svelte (P2) at integration */
 	/* The device tiles in Add a Screen are labels a row would say: 13 px, not small print. */

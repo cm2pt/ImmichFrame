@@ -150,7 +150,8 @@
 				style="--fill:{(stepIndex / (steps.length - 1)) * 100}%"
 				oninput={(e) => (general.interval = steps[Number(e.currentTarget.value)])}
 			/>
-			<span class="text-label-2 shrink-0 text-right text-[0.875rem] tabular-nums sm:w-20"
+			<span
+				class="text-label-2 shrink-0 text-right text-[0.875rem] mac:text-[13px] tabular-nums sm:w-20"
 				>{duration(interval)}</span
 			>
 		{/snippet}
@@ -184,6 +185,9 @@
 		: 'Portrait photos get dark bars at the sides of a wide screen.'}
 >
 	<!-- Like Appearance in System Settings: only the selected thumbnail gets a ring. -->
+	<!-- The keyboard ring goes round the picture, following its corners, outside the selection
+	     ring, and not round the caption: the tile itself drops the admin's ring (a selector as
+	     specific as `.if-admin :focus-visible`, which a plain focus-visible: utility loses to). -->
 	<div
 		class="flex justify-center gap-4 px-1 py-5 sm:gap-10 sm:px-0"
 		use:radioGroup
@@ -196,11 +200,11 @@
 				type="button"
 				role="radio"
 				aria-checked={selected}
-				class="group flex max-w-[10.5rem] min-w-0 flex-1 flex-col items-center gap-2 focus-visible:outline-none"
+				class="group flex max-w-[10.5rem] min-w-0 flex-1 flex-col items-center gap-2 [.if-admin_&:focus-visible]:outline-none"
 				onclick={() => (general.layout = option.value)}
 			>
 				<span
-					class="flex aspect-[16/9] w-full items-stretch justify-center gap-1 rounded-[8px] bg-neutral-900 p-1.5 transition-shadow group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-primary {selected
+					class="flex aspect-[16/9] w-full items-stretch justify-center gap-1 rounded-[8px] bg-neutral-900 p-1.5 transition-shadow group-focus-visible:outline-3 group-focus-visible:outline-offset-6 group-focus-visible:outline-[var(--if-accent-fill)] {selected
 						? 'ring-[3px] ring-[var(--if-accent-fill)] ring-offset-2 ring-offset-white dark:ring-offset-[#1c1c1e]'
 						: 'shadow-[0_0_0_1px_rgb(0_0_0/0.16)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.24)]'}"
 				>
@@ -214,7 +218,9 @@
 						></span>
 					{/if}
 				</span>
-				<span class="text-[0.8125rem] {selected ? 'font-semibold' : ''}">{option.title}</span>
+				<span class="text-[0.8125rem] mac:text-[13px] {selected ? 'font-semibold' : ''}"
+					>{option.title}</span
+				>
 			</button>
 		{/each}
 	</div>
@@ -287,9 +293,11 @@
 		onclick={onopencaptions}
 	>
 		<span class="min-w-0">
-			<span class="block text-[0.9375rem] md:text-[0.875rem]">Clock & Captions</span>
+			<span class="block text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Clock & Captions</span
+			>
 			<!-- Wraps on a phone, as iOS subtitles do; one line on a Mac. -->
-			<span class="text-label-2 block text-[0.8125rem] md:truncate md:text-[0.75rem]"
+			<span
+				class="text-label-2 block text-[0.8125rem] mac:text-[11px] md:truncate md:text-[0.75rem]"
 				>{captionSummary}</span
 			>
 		</span>
@@ -303,10 +311,12 @@
 		onclick={onopenweather}
 	>
 		<span class="min-w-0">
-			<span class="block text-[0.9375rem] md:text-[0.875rem]">Weather & Calendars</span>
+			<span class="block text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+				>Weather & Calendars</span
+			>
 			<!-- A refused key is a problem to fix, in red; off or unavailable is just how it is. -->
 			<span
-				class="block text-[0.8125rem] md:truncate md:text-[0.75rem] {weatherSummary.problem
+				class="block text-[0.8125rem] mac:text-[11px] md:truncate md:text-[0.75rem] {weatherSummary.problem
 					? 'text-[#d70015] dark:text-[#ff6961]'
 					: 'text-label-2'}">{weatherSummary.text}</span
 			>

@@ -201,10 +201,10 @@
 					<Glyph name="triangleAlert" size={17} stroke={2} />
 				</span>
 				<div class="min-w-0 flex-1">
-					<p class="truncate text-[0.9375rem] md:text-[0.875rem]">
+					<p class="truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">
 						{screenName(screen)}
 					</p>
-					<p class="text-label-2 text-[0.8125rem] md:text-[0.75rem]">
+					<p class="text-label-2 text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]">
 						{[
 							device.label,
 							screen.sentSecret ? 'Wrong secret' : 'No secret',
@@ -232,7 +232,7 @@
 >
 	{#if actionError}
 		<p
-			class="border-sep border-b py-2.5 text-[0.875rem] text-[#d70015] dark:text-[#ff6961]"
+			class="border-sep border-b py-2.5 text-[0.875rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			role="alert"
 		>
 			{actionError}
@@ -240,7 +240,7 @@
 	{/if}
 	{#if error}
 		<div class="flex min-h-11 items-center justify-between gap-3 py-2">
-			<p class="text-[0.875rem]">{error}</p>
+			<p class="text-[0.875rem] mac:text-[13px]">{error}</p>
 			<Btn variant="ghost" color="primary" size="small" onclick={load}>Try Again</Btn>
 		</div>
 	{:else if screens === null}
@@ -257,8 +257,8 @@
 		<!-- What's expected; the waiting itself shows with the steps below. -->
 		<div class="flex flex-col items-center px-4 py-8 text-center">
 			<span class="text-label-3"><Glyph name="tv" size={44} stroke={1.5} /></span>
-			<p class="mt-3 text-[1.0625rem] font-semibold">No screens yet</p>
-			<p class="text-label-2 mt-1 max-w-[22rem] text-[0.875rem] leading-snug">
+			<p class="mt-3 text-[1.0625rem] mac:text-[13px] font-semibold">No screens yet</p>
+			<p class="text-label-2 mt-1 max-w-[22rem] text-[0.875rem] mac:text-[13px] leading-snug">
 				Choose a device below and follow its steps. It appears here as soon as it opens the frame.
 			</p>
 		</div>
@@ -266,7 +266,7 @@
 		{#if connected && screens.some((x) => x.clientIdentifier === connected)}
 			{@const fresh = screens.find((x) => x.clientIdentifier === connected)!}
 			<p
-				class="flex items-center gap-2 border-b border-sep py-2.5 text-[0.9375rem] font-medium md:text-[0.875rem]"
+				class="flex items-center gap-2 border-b border-sep py-2.5 text-[0.9375rem] mac:text-[13px] font-medium md:text-[0.875rem]"
 				role="status"
 				transition:slide={{ duration: 200 }}
 			>
@@ -313,7 +313,7 @@
 										? `rename-error-${screen.clientIdentifier}`
 										: undefined}
 									placeholder={screenName(screen)}
-									class="bg-fill h-8 min-w-0 flex-[1_1_12rem] rounded-[7px] px-2.5 text-[0.9375rem] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
+									class="bg-fill h-8 min-w-0 flex-[1_1_12rem] rounded-[7px] px-2.5 text-[0.9375rem] mac:text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
 									onkeydown={(e) => {
 										if (e.key === 'Escape') {
 											e.preventDefault();
@@ -331,7 +331,7 @@
 								{#if renameError}
 									<p
 										id="rename-error-{screen.clientIdentifier}"
-										class="basis-full text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+										class="basis-full text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 										role="alert"
 									>
 										{renameError}
@@ -341,10 +341,14 @@
 						{:else}
 							<!-- Wraps rather than cutting off: the number that tells two unnamed tablets apart
 							     is at the end. -->
-							<p class="text-[0.9375rem] [overflow-wrap:anywhere] md:text-[0.875rem]">
+							<p
+								class="text-[0.9375rem] mac:text-[13px] [overflow-wrap:anywhere] md:text-[0.875rem]"
+							>
 								{screenName(screen)}
 							</p>
-							<p class="text-label-2 flex items-start gap-1.5 text-[0.8125rem] md:text-[0.75rem]">
+							<p
+								class="text-label-2 flex items-start gap-1.5 text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]"
+							>
 								<span
 									class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {live
 										? 'bg-[#30d158]'

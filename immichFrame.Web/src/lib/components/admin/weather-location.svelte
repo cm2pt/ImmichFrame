@@ -123,8 +123,11 @@
 				onclick={() => choosePlace(option.latLong)}
 			>
 				<span class="min-w-0 flex-1">
-					<span class="block truncate text-[0.9375rem] md:text-[0.875rem]">{option.name}</span>
-					<span class="text-label-2 block truncate text-[0.8125rem] md:text-[0.75rem]"
+					<span class="block truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+						>{option.name}</span
+					>
+					<span
+						class="text-label-2 block truncate text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]"
 						>{[option.region, regionName(option.country)].filter(Boolean).join(', ')}</span
 					>
 				</span>
@@ -138,7 +141,7 @@
 		<PageCard>
 			<button
 				type="button"
-				class="flex min-h-11 w-full items-center gap-2 py-2 text-left text-[0.9375rem] text-primary aria-disabled:opacity-50 md:text-[0.875rem]"
+				class="flex min-h-11 w-full items-center gap-2 py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary aria-disabled:opacity-50 md:text-[0.875rem]"
 				aria-disabled={locating}
 				aria-busy={locating}
 				onclick={useMyLocation}
@@ -150,7 +153,7 @@
 			<span class="sr-only" aria-live="polite">{locateStatus}</span>
 			{#if locateError}<p
 					role="alert"
-					class="border-sep flex min-h-11 items-center border-t py-2 text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+					class="border-sep flex min-h-11 items-center border-t py-2 text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 				>
 					{locateError}
 				</p>{/if}

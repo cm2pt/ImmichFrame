@@ -199,7 +199,7 @@
 	{#if error}
 		<PageCard title="Recent changes">
 			<div class="flex min-h-11 items-center justify-between gap-2 py-2">
-				<p class="text-[0.875rem]">{error}</p>
+				<p class="text-[0.875rem] mac:text-[13px]">{error}</p>
 				<Btn size="small" variant="ghost" color="primary" onclick={load}>Try Again</Btn>
 			</div>
 		</PageCard>
@@ -229,33 +229,43 @@
 						: null}
 					{@const open = confirming === row.version}
 					<div
-						class="border-sep border-t outline-none first:border-t-0"
+						class="group/row border-sep border-t outline-none first:border-t-0"
 						data-history-row={index}
 						tabindex="-1"
 					>
-						<!-- The whole row is the button (iOS: a row you tap); the newest is where you are. -->
+						<!-- The whole row is the button (iOS: a row you tap); the newest is where you are.
+						     On a Mac it measures like the other rows: 40 px for one line, centred (39 px
+						     under a separator, which the 40 includes), and a title with a subtitle as tall
+						     as Favorites' two lines (the same 2 px gap and 11 px line). -->
 						<button
 							type="button"
 							id={`history-${row.version}`}
-							class="flex w-full items-start gap-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
+							class="flex w-full items-start gap-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default mac:min-h-[39px] mac:group-first/row:min-h-[40px] {!setBack &&
+							lines.length <= 1
+								? 'mac:items-center'
+								: ''}"
 							disabled={index === 0 || busy !== null}
 							aria-haspopup={index === 0 ? undefined : 'dialog'}
 							onclick={() => (confirming = open ? null : row.version)}
 						>
 							<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-								<span class="block text-[0.9375rem] leading-snug md:text-[0.875rem]"
+								<span class="block text-[0.9375rem] mac:text-[13px] leading-snug md:text-[0.875rem]"
 									>{lines[0]}</span
 								>
 								{#if setBack}
 									<!-- Later saves changed something and set it back: said once, quietly,
 									     so the row keeps the date of its own change. -->
-									<span class="text-label-2 block text-[0.8125rem]"
+									<span
+										class="text-label-2 block text-[0.8125rem] mac:mt-0.5 mac:text-[11px] mac:leading-snug"
 										>Changed and set back {setBack}</span
 									>
 								{/if}
 								{#if lines.length > 1}
 									<!-- The other changes by name (two at most), so nothing is hidden behind a count. -->
-									<span class="text-label-2 block text-[0.8125rem]"
+									<span
+										class="text-label-2 block text-[0.8125rem] mac:text-[11px] mac:leading-snug {setBack
+											? ''
+											: 'mac:mt-0.5'}"
 										>{lines.slice(1, 3).join(' · ')}{lines.length > 3
 											? ` and ${lines.length - 3} more`
 											: ''}</span
@@ -263,7 +273,7 @@
 								{/if}
 							</span>
 							<span
-								class="text-label-2 flex shrink-0 items-center gap-1 text-[0.8125rem] tabular-nums"
+								class="text-label-2 flex shrink-0 items-center gap-1 text-[0.8125rem] mac:text-[11px] tabular-nums"
 							>
 								{#if index === 0}<span class="text-label-3">Current ·</span>{/if}
 								{timeOf(row.savedAtUtc)}
@@ -280,7 +290,7 @@
 				{#if d === days.length - 1 && rows.length > 6 && !showAll}
 					<button
 						type="button"
-						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] text-primary"
+						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] mac:text-[13px] text-primary"
 						onclick={async () => {
 							showAll = true;
 							// The button goes away: focus moves to the first row it revealed.

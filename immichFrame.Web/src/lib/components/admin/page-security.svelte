@@ -56,7 +56,7 @@
 			<button
 				id="secret-new"
 				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[0.875rem]"
 				onclick={() => (secretAction = 'new')}
 			>
 				Create New Secret…
@@ -64,13 +64,13 @@
 		{:else}
 			<!-- The state as a row, with the action at its end. -->
 			<div class="flex min-h-11 items-center justify-between gap-3 py-2">
-				<span class="text-[0.9375rem] md:text-[0.875rem]">Secret</span>
+				<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Secret</span>
 				<span class="flex items-center gap-3">
-					<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Off</span>
+					<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Off</span>
 					<button
 						id="secret-new"
 						type="button"
-						class="if-hit text-[0.9375rem] text-primary md:text-[0.875rem]"
+						class="if-hit text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 						onclick={() => (secretAction = 'new')}>Create…</button
 					>
 				</span>
@@ -79,7 +79,7 @@
 		{#if general.authenticationSecret}
 			<button
 				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 				onclick={() => (secretAction = 'off')}
 			>
 				Turn Off Secret…
@@ -127,14 +127,16 @@
 	>
 		{#if passwordFromEnvironment}
 			<div class="flex min-h-11 items-center justify-between py-2">
-				<span class="text-[0.9375rem] md:text-[0.875rem]">Admin password</span>
-				<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Set on the server</span>
+				<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Admin password</span>
+				<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+					>Set on the server</span
+				>
 			</div>
 		{:else}
 			<button
 				id="change-password"
 				type="button"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 				onclick={() => (passwordSheet = true)}
 			>
 				Change Password…

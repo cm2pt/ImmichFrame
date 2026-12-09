@@ -86,7 +86,7 @@
 		class="hidden min-h-11 items-center justify-between gap-3 py-2 md:flex"
 		data-setting="Backup"
 	>
-		<span class="text-[0.9375rem] md:text-[0.875rem]">Settings file</span>
+		<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Settings file</span>
 		<span class="flex gap-2">
 			<Btn
 				size="small"
@@ -103,12 +103,12 @@
 	<div class="md:hidden">
 		<button
 			type="button"
-			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] text-primary"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] mac:text-[13px] text-primary"
 			onclick={download}>Export Settings…</button
 		>
 		<button
 			type="button"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[1.0625rem] text-primary"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[1.0625rem] mac:text-[13px] text-primary"
 			onclick={() => input?.click()}>Restore from File…</button
 		>
 	</div>
@@ -128,7 +128,10 @@
 	<!-- Results are spoken (the footnote swap alone isn't), and a file that can't be read is
 	     an alert in red, as other errors on the page are. -->
 	{#if failed}
-		<p class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]" role="alert">
+		<p
+			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			role="alert"
+		>
 			{message}
 		</p>
 	{/if}
