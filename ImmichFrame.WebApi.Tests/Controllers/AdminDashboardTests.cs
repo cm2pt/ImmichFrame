@@ -225,7 +225,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         private static HttpResponseMessage Json(string json) =>
             new(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
 
-        [TestCase("", HttpStatusCode.NotFound)]
+        [TestCase("", HttpStatusCode.NoContent)]
         [TestCase("upload/profile/me.jpg", HttpStatusCode.OK)]
         public async Task Avatar_IsTheUsersProfilePicture_WhenTheyHaveOne(string profileImagePath, HttpStatusCode expected)
         {
@@ -249,6 +249,49 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             var response = await admin.GetAsync("/api/Admin/Accounts/0/Avatar");
 
             Assert.That(response.StatusCode, Is.EqualTo(expected));
+        }
+
+        // REGRESSION: an account whose key Immich refuses, or whose server can't be reached, got a
+        // 404 or a 502 for its picture, an error in the browser's console on every visit to its
+        // page. There's simply no picture to show: the page uses the monogram.
+        [Test]
+        public async Task Avatar_IsNoContent_WhenImmichRefusesTheKey()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            ImmichAnswers("/users/me", () => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent("""{"message":"Invalid API key","statusCode":401}""", System.Text.Encoding.UTF8, "application/json")
+            });
+
+            var response = await admin.GetAsync("/api/Admin/Accounts/0/Avatar");
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
+        [Test]
+        public async Task Avatar_IsNoContent_WhenImmichCantBeReached()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            _immich.Protected()
+                .Setup<Task<HttpResponseMessage>>("SendAsync",
+                    ItExpr.Is<HttpRequestMessage>(r => r.RequestUri!.AbsolutePath.EndsWith("/users/me")),
+                    ItExpr.IsAny<CancellationToken>())
+                .ThrowsAsync(new HttpRequestException("Connection refused"));
+
+            var response = await admin.GetAsync("/api/Admin/Accounts/0/Avatar");
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
+        [Test]
+        public async Task Avatar_UnknownAccount_IsNotFound()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+
+            Assert.That((await admin.GetAsync("/api/Admin/Accounts/3/Avatar")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
 
         [Test]

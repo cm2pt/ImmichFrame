@@ -66,6 +66,18 @@ describe('thumbnails', () => {
 		expect(revoked).toEqual([familyUrl]);
 	});
 
+	// REGRESSION: the server answers 204 when an account has no picture to show (none set, a
+	// refused key, Immich unreachable); taking that empty answer as an image gave a broken <img>
+	// in place of the monogram.
+	it('no picture (204) is no image, and the monogram stays', async () => {
+		const other = { name: 'Other', immichServerUrl: 'http://d', apiKey: 'saved-key:4' };
+		fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+		adminApi.trackEditedAccounts(() => [other]);
+		adminApi.setSavedAccounts([other]);
+		expect(await adminApi.getAvatarUrl(0)).toBeNull();
+		expect(created).toBe(0);
+	});
+
 	it('an unsaved account gets no image', async () => {
 		adminApi.trackEditedAccounts(() => [{ name: 'New', immichServerUrl: 'http://c', apiKey: 'k' }]);
 		adminApi.setSavedAccounts([family]);

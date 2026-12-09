@@ -193,7 +193,8 @@ function cachedImage(index: number, what: string): Promise<string | null> {
 	if (!entry) {
 		const url = inTurn(async () => {
 			const res = await fetch(`/api/Admin/Accounts/${index}/${what}`, authOpts());
-			return res.ok ? URL.createObjectURL(await res.blob()) : null;
+			// 204: there's no picture to show (the monogram stays).
+			return res.status === 200 ? URL.createObjectURL(await res.blob()) : null;
 		}).catch(() => null);
 		entry = { account, url };
 		thumbnails.set(key, entry);
