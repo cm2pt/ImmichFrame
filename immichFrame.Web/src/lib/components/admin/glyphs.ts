@@ -65,6 +65,10 @@ export const glyphs = {
 	tablet:
 		'<rect width="16" height="20" x="4" y="2" rx="2" ry="2" /> <line x1="12" x2="12.01" y1="18" y2="18" />',
 	smartphone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2" /> <path d="M12 18h.01" />',
+	// A tablet with a phone in front of it (SF Symbols' ipad.and.iphone): the tablet's outline
+	// stops short of the phone, so the two read apart at tile size.
+	tabletAndPhone:
+		'<path d="M10 21H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2" /> <rect width="9" height="13" x="13" y="9" rx="1.5" ry="1.5" /> <path d="M17.5 19h.01" />',
 	ellipsis:
 		'<circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" />',
 	arrowRight: '<path d="M5 12h14" /> <path d="m12 5 7 7-7 7" />',
