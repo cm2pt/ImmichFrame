@@ -1,3 +1,5 @@
+import { getWeatherPlace } from '$lib/services/admin';
+
 /**
  * The place the weather location points at, as OpenWeatherMap named it (the Look page looks it
  * up), shared with the live preview so the sample weather is the frame's own place, not an
@@ -13,4 +15,42 @@ export interface PlaceLookup {
 	failed?: boolean;
 	/** OpenWeatherMap refused the key (a 401); only then is the key itself the problem. */
 	refused?: boolean;
+}
+
+type PlaceRequest = { apiKey: string; latLong: string; language?: string | null };
+
+// Lookups by what was asked, kept a little while: the Look page and the save's toast (which
+// says nothing for a key OpenWeatherMap refuses) ask the same question within a second, and
+// OpenWeatherMap is asked once. Not kept longer: a new key can start working hours later.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, never read reactively
+const recent = new Map<string, { at: number; answer: Promise<PlaceLookup> }>();
+const KEEP_MS = 30_000;
+
+/**
+ * The weather location by name, or why OpenWeatherMap said no (see PlaceLookup). An error or
+ * another status is an empty answer. (`ask` and `now` are for tests.)
+ */
+export function lookUpPlace(
+	request: PlaceRequest,
+	ask: typeof getWeatherPlace = getWeatherPlace,
+	now = Date.now()
+): Promise<PlaceLookup> {
+	const id = JSON.stringify([request.apiKey, request.latLong, request.language ?? null]);
+	const kept = recent.get(id);
+	if (kept && now - kept.at < KEEP_MS) return kept.answer;
+	const answer = ask(request).then(
+		(res): PlaceLookup =>
+			res.status === 200
+				? {
+						name: res.data.name,
+						message: res.data.message,
+						failed: res.data.failed,
+						refused: res.data.refused
+					}
+				: {},
+		(): PlaceLookup => ({})
+	);
+	recent.set(id, { at: now, answer });
+	for (const [key, { at }] of recent) if (now - at >= KEEP_MS) recent.delete(key);
+	return answer;
 }

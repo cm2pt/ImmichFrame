@@ -1,4 +1,4 @@
-import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
+import type { GeneralSettings, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import type { AdminEditor } from './admin-editor.svelte';
 import { normalize } from './admin-editor.svelte';
 import { accountLabel, peekLibrary } from './admin-library.svelte';
@@ -42,6 +42,9 @@ export interface SaveEnvironment {
 	modalOpen?: () => boolean;
 	/** What each account is called, for the toasts. */
 	names?: (accounts: ServerAccountSettings[]) => string[];
+	/** Whether OpenWeatherMap refuses the weather key in these settings (the Look page's own
+	 * lookup): a save that set it then says nothing, as the Weather row says Not Accepted. */
+	weatherKeyRefused?: (general: GeneralSettings) => Promise<boolean>;
 }
 
 interface UndoEntry {
@@ -149,6 +152,7 @@ export class SaveEngine {
 			typingIn: typingInPage,
 			modalOpen: modalInPage,
 			names: (accounts) => accounts.map((a, i) => accountLabel(a, i, peekLibrary(a))),
+			weatherKeyRefused: async () => false,
 			...env
 		};
 	}
@@ -269,6 +273,8 @@ export class SaveEngine {
 		this.error = '';
 		this.errorRetry = false;
 		if (this.toast?.undo) this.toast = null;
+		// A toast still waiting on an answer (a weather key's) belonged to the old document.
+		this.toastId++;
 	}
 
 	/** A failed save's message goes once its edits are saved or set back. */
@@ -410,18 +416,32 @@ export class SaveEngine {
 		// A refused key is fixed by entering it again, not by Undo.
 		const refusedKey = own.some(keyRefused);
 		const undoable = !undoText && !dropsKey && !refusedKey;
-		if (own.length)
-			this.show({
-				text: own.join(' '),
-				tone: 'warn',
-				undo: undoable,
-				// A refused key isn't a success to announce: the row says Not Accepted.
-				plain: refusedKey
-					? undefined
-					: (undoText ?? (words.weighty || dropsKey ? words.text : undefined))
-			});
-		else if (undoText) this.show({ text: undoText });
-		else if (words.weighty || dropsKey) this.show({ text: words.text, undo: undoable });
+		const announce = () => {
+			if (own.length)
+				this.show({
+					text: own.join(' '),
+					tone: 'warn',
+					undo: undoable,
+					// A refused key isn't a success to announce: the row says Not Accepted.
+					plain: refusedKey
+						? undefined
+						: (undoText ?? (words.weighty || dropsKey ? words.text : undefined))
+				});
+			else if (undoText) this.show({ text: undoText });
+			else if (words.weighty || dropsKey) this.show({ text: words.text, undo: undoable });
+		};
+		// A weather key just entered: nothing is said until OpenWeatherMap has answered, and
+		// nothing at all if it refuses the key (the Weather row says Not Accepted), as for an
+		// account's refused key. Asked outside the queue, so later saves don't wait for it; a
+		// toast another save showed meanwhile isn't replaced by this older one.
+		const weatherKey = sent.General?.weatherApiKey;
+		if (!undoText && !own.length && weatherKey && weatherKey !== from.General?.weatherApiKey) {
+			const shown = this.toastId;
+			this.env.weatherKeyRefused(sent.General!).then(
+				(refused) => !refused && this.toastId === shown && announce(),
+				() => this.toastId === shown && announce()
+			);
+		} else announce();
 		// Edited while it was in flight: that waits its turn.
 		if (editor.dirty && !this.waitingUndos) this.schedule();
 		return 'saved';

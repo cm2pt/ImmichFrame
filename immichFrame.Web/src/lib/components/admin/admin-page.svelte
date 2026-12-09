@@ -3,7 +3,9 @@
 	import { get } from 'svelte/store';
 	import { AppShell, Card, CardBody, Code, Heading, LoadingSpinner, Text } from '@immich/ui';
 	import * as adminApi from '$lib/services/admin';
-	import { AdminUiState, type ServerSettings } from '$lib/immichFrameApi';
+	import { AdminUiState, type GeneralSettings, type ServerSettings } from '$lib/immichFrameApi';
+	import { effective, generalDefaults } from './admin-defaults';
+	import { lookUpPlace } from './weather-place.svelte';
 	import { adminPasswordStore } from '$lib/stores/admin.store';
 	import { AdminEditor } from './admin-editor.svelte';
 	import AdminEditorShell from './admin-editor-shell.svelte';
@@ -21,7 +23,7 @@
 	let pageState: PageState = $state('loading');
 	const editor = new AdminEditor();
 	adminApi.trackEditedAccounts(() => editor.settings.Accounts ?? []);
-	const engine = new SaveEngine(editor, { put });
+	const engine = new SaveEngine(editor, { put, weatherKeyRefused });
 	let loginError = $state('');
 	let setupError = $state('');
 
@@ -210,6 +212,16 @@
 					: '') ||
 				'Couldn’t save. Check the connection to ImmichFrame.'
 		};
+	}
+
+	/** Whether OpenWeatherMap refuses the weather key just saved: the Look page's lookup (asked
+	 * once for both), which only runs with a location set. */
+	async function weatherKeyRefused(general: GeneralSettings): Promise<boolean> {
+		const latLong = general.weatherLatLong;
+		if (!general.weatherApiKey || !latLong) return false;
+		const language = effective(general, generalDefaults, 'language');
+		const place = await lookUpPlace({ apiKey: general.weatherApiKey, latLong, language });
+		return !!place.refused;
 	}
 
 	/** Reload in "Settings changed somewhere else": theirs replaces the edits. */

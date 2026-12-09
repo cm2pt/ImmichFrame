@@ -406,15 +406,88 @@ describe('SaveEngine round 1 fixes', () => {
 
 	it('turning weather off (with its own words) has no Undo', async () => {
 		const { editor, server, engine } = setup({ General: { weatherApiKey: 'saved-key:w' } });
-		engine.noteNext('Turned off weather');
+		engine.noteNext('Weather turned off');
 		editor.settings.General!.weatherApiKey = '';
 		engine.edited();
 		await vi.advanceTimersByTimeAsync(450);
 		server.calls[0].answer(saved);
 		await flushPromises();
-		expect(engine.toast).toMatchObject({ text: 'Turned off weather' });
+		expect(engine.toast).toMatchObject({ text: 'Weather turned off' });
 		expect(engine.toast?.undo).toBeFalsy();
 		expect(engine.undoDepth).toBe(0);
+	});
+
+	describe('a weather key OpenWeatherMap refuses (C1 F6)', () => {
+		const withCheck = (refused: Promise<boolean>) => {
+			const editor = new AdminEditor();
+			editor.load({ General: { weatherLatLong: '38.72,-9.14' }, Accounts: [] });
+			const server = fakeServer();
+			const asked: string[] = [];
+			const engine = new SaveEngine(editor, {
+				put: (s, o) => server.put(s, o),
+				blocked: () => false,
+				typingIn: () => null,
+				modalOpen: () => false,
+				names: (accounts) => accounts.map((a, i) => a.name || `Account ${i + 1}`),
+				weatherKeyRefused: (general) => {
+					asked.push(general.weatherApiKey ?? '');
+					return refused;
+				}
+			});
+			return { editor, server, engine, asked };
+		};
+
+		it('REGRESSION: says nothing, with no Undo, when the key is refused', async () => {
+			// It toasted "Weather turned on" with Undo while the row said OpenWeatherMap didn't
+			// accept the key.
+			const { editor, server, engine, asked } = withCheck(Promise.resolve(true));
+			editor.settings.General!.weatherApiKey = 'not-a-real-key';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			expect(asked).toEqual(['not-a-real-key']);
+			expect(engine.toast).toBeNull();
+		});
+
+		it('says "Weather turned on", with Undo, once the key is accepted', async () => {
+			let accept!: (refused: boolean) => void;
+			const { editor, server, engine } = withCheck(new Promise((r) => (accept = r)));
+			editor.settings.General!.weatherApiKey = 'good-key';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			// Nothing yet: OpenWeatherMap hasn't answered.
+			expect(engine.toast).toBeNull();
+			accept(false);
+			await flushPromises();
+			expect(engine.toast).toMatchObject({ text: 'Weather turned on', undo: true });
+		});
+
+		it('doesn’t cover a newer save’s toast when the answer comes late', async () => {
+			let accept!: (refused: boolean) => void;
+			const { editor, server, engine } = withCheck(new Promise((r) => (accept = r)));
+			editor.settings.General!.weatherApiKey = 'good-key';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			engine.show({ text: 'Settings restored from the file' });
+			accept(false);
+			await flushPromises();
+			expect(engine.toast).toMatchObject({ text: 'Settings restored from the file' });
+		});
+
+		it('other saves don’t ask OpenWeatherMap', async () => {
+			const { editor, server, engine, asked } = withCheck(Promise.resolve(true));
+			editor.settings.General!.showClock = false;
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			expect(asked).toEqual([]);
+		});
 	});
 
 	// REGRESSION: a new account whose key Immich refused came back with a warning offering Undo.

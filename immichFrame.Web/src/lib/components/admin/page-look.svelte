@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { weatherPlace, type PlaceLookup } from './weather-place.svelte';
+	import { lookUpPlace, weatherPlace, type PlaceLookup } from './weather-place.svelte';
 	import type { GeneralSettings, ServerAccountSettings } from '$lib/immichFrameApi';
 	import { accountDefaults, effective, generalDefaults } from './admin-defaults';
-	import * as adminApi from '$lib/services/admin';
 	import LookSlideshow from './look-slideshow.svelte';
 	import LookCaptions from './look-captions.svelte';
 	import LookWeather from './look-weather.svelte';
@@ -55,23 +54,16 @@
 		const language = get('language');
 		place = {};
 		if (!apiKey || !latLong) return;
+		let current = true;
 		const timer = setTimeout(async () => {
-			try {
-				const res = await adminApi.getWeatherPlace({ apiKey, latLong, language });
-				place =
-					res.status === 200
-						? {
-								name: res.data.name,
-								message: res.data.message,
-								failed: res.data.failed,
-								refused: res.data.refused
-							}
-						: {};
-			} catch {
-				place = {};
-			}
+			const found = await lookUpPlace({ apiKey, latLong, language });
+			// An answer about a key or place that has changed since is dropped.
+			if (current) place = found;
 		}, 600);
-		return () => clearTimeout(timer);
+		return () => {
+			current = false;
+			clearTimeout(timer);
+		};
 	});
 
 	// The preview shows the same place (or no weather when the key was refused).
