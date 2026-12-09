@@ -30,12 +30,18 @@
 		disabled = false,
 		id
 	}: Props = $props();
+	const uid = $props.id();
 </script>
 
+<!-- A dimmed row is a disabled group, so its dimmed title reads as part of a control that can't
+     be used (and contrast checks, like WCAG's, leave it out) rather than as faint body text. -->
 <div
 	class="border-sep min-h-11 border-t py-2.5 first:border-t-0 {nested ? 'ml-4 md:ml-6' : ''}"
 	{id}
 	data-setting={title}
+	role={disabled ? 'group' : undefined}
+	aria-disabled={disabled || undefined}
+	aria-labelledby={disabled ? `${uid}-title` : undefined}
 >
 	<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
 		<!-- A real basis (not flex-1's 0) so the control wraps under the title when both don't
@@ -44,6 +50,7 @@
 			{#if icon}{@render icon()}{/if}
 			<div class="min-w-0">
 				<p
+					id="{uid}-title"
 					class="text-[0.9375rem] mac:text-[13px] leading-snug md:text-[0.875rem] {disabled
 						? 'text-label-3'
 						: ''}"

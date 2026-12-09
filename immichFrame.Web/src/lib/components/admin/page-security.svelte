@@ -172,7 +172,7 @@
 		>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div onkeydown={passwordKey}>
-				<PageCard footer={passwordState.note}>
+				<PageCard footer={passwordState.note} footerId="password-note">
 					<FieldRow
 						title="Password"
 						id="password-new"
@@ -183,6 +183,7 @@
 						oninput={(v) => (newPassword = v)}
 						onchange={() => (passwordChecked = true)}
 						invalid={passwordState.wrong === 'password'}
+						describedby="password-note"
 					/>
 					<FieldRow
 						title="Repeat"
@@ -196,6 +197,7 @@
 							passwordChecked = true;
 						}}
 						invalid={passwordState.wrong === 'repeat'}
+						describedby="password-note"
 					/>
 				</PageCard>
 			</div>

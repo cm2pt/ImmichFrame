@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { newPasswordProblem, serverErrorFor, setupReturn } from './sign-in';
+	import { newPasswordProblem, serverErrorFor, setupReturn, setupWrongField } from './sign-in';
 
 	interface Props {
 		error?: string;
@@ -23,6 +23,7 @@
 	// The server's refusal is about the password that was sent: it goes once that's changed.
 	let sent = $state<string | null>(null);
 	let serverError = $derived(serverErrorFor(error, password, sent));
+	let wrong = $derived(setupWrongField({ problem, serverError, missing, mismatch }));
 	let repeatField: HTMLInputElement | undefined = $state();
 	let canSubmit = $derived(
 		password.length > 0 && confirmation === password && !newPasswordProblem(password)
@@ -77,6 +78,8 @@
 					placeholder="At least 8 characters"
 					bind:value={password}
 					readonly={working}
+					aria-invalid={wrong === 'password' || undefined}
+					aria-describedby="{uid}-message"
 					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] md:-ml-2 md:px-2"
 				/>
 			</div>
@@ -90,7 +93,7 @@
 					placeholder="Same password"
 					bind:value={confirmation}
 					readonly={working}
-					aria-invalid={mismatch || undefined}
+					aria-invalid={wrong === 'repeat' || undefined}
 					aria-describedby="{uid}-message"
 					onblur={() => (checked = true)}
 					onkeydown={(e) => {
@@ -102,7 +105,7 @@
 		</div>
 		<p
 			id="{uid}-message"
-			class="mt-2 min-h-5 px-4 text-[0.8125rem] {mismatch || missing || problem || serverError
+			class="mt-2 min-h-5 px-4 text-[0.8125rem] {wrong
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: 'text-label-2'}"
 			role="alert"

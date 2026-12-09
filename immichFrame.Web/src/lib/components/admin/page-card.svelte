@@ -13,9 +13,11 @@
 		/** Extra content under the group's note (e.g. a link button). */
 		after?: Snippet;
 		id?: string;
+		/** An id for the note, so a field can point at it (aria-describedby). */
+		footerId?: string;
 	}
 
-	let { title, footer, description, actions, children, after, id }: Props = $props();
+	let { title, footer, description, actions, children, after, id, footerId }: Props = $props();
 	let note = $derived(footer ?? description);
 </script>
 
@@ -42,6 +44,7 @@
 	</div>
 	{#if note}
 		<p
+			id={footerId}
 			class="if-group-footer text-label-2 mt-1.5 px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]"
 		>
 			{note}

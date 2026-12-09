@@ -610,8 +610,6 @@
 	// scrolled up into view.
 	$effect(() => {
 		if (!barVisible) return;
-		const root = document.documentElement;
-		root.style.scrollPaddingBottom = '7rem';
 		const onFocus = (e: FocusEvent) => {
 			const target = e.target as HTMLElement | null;
 			const bar = document.querySelector('.if-savebar [class*="rounded-2xl"]');
@@ -623,10 +621,7 @@
 			if (overlap > 0) window.scrollBy({ top: overlap });
 		};
 		document.addEventListener('focusin', onFocus);
-		return () => {
-			root.style.scrollPaddingBottom = '';
-			document.removeEventListener('focusin', onFocus);
-		};
+		return () => document.removeEventListener('focusin', onFocus);
 	});
 	// What keeps Save off: the editor's problems, then any custom pattern that can't be read, each
 	// a link to its row (under Clock & Captions; the switch that shows it when it's hidden).
@@ -650,6 +645,17 @@
 	// page included, where the field says it too), with Revert, and Try Again when it may work.
 	let saveFailed = $derived(!paused && barProblems.length === 0 && !!engine.error);
 	let barVisible = $derived(editor.dirty && (barProblems.length > 0 || paused || saveFailed));
+	// The bar and the toast grow with their words (a server's message wraps to three lines on a
+	// small phone), so the page keeps their measured height clear rather than a guess: <main>'s
+	// bottom padding, and scrolling to a control, leave room for whichever is up.
+	let barHeight = $state(0);
+	let toastHeight = $state(0);
+	let bottomInset = $derived(barVisible ? barHeight : toast ? toastHeight : 0);
+	$effect(() => {
+		const root = document.documentElement;
+		root.style.scrollPaddingBottom = bottomInset ? `${bottomInset}px` : '';
+		return () => (root.style.scrollPaddingBottom = '');
+	});
 	let barText = $derived(
 		paused
 			? 'These settings were changed somewhere else.'
@@ -865,8 +871,13 @@
 
 		<!-- One main landmark: on a phone's top level it holds the list of pages (iOS Settings'
 		     root); on a computer, and on a phone's pages, the page itself. -->
+		<!-- Its bottom padding clears the bar or toast at its measured height (--if-savebar-h). -->
 		<main
-			class="relative min-w-0 flex-1 pb-36 md:px-10 md:pt-10 {hashPage === null ? '' : 'px-4 pt-4'}"
+			class="relative min-w-0 flex-1 pb-[max(9rem,var(--if-savebar-h))] md:px-10 md:pt-10 {hashPage ===
+			null
+				? ''
+				: 'px-4 pt-4'}"
+			style:--if-savebar-h="{bottomInset}px"
 		>
 			{#if hashPage === null}
 				<div class="px-4 pt-10 md:hidden" in:fade={{ duration: 150 }}>
@@ -1116,6 +1127,7 @@
 		<div
 			class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
 			transition:fly={{ y: 16, duration: 200 }}
+			bind:offsetHeight={barHeight}
 		>
 			<div class="if-savebar-fade p-4 md:ml-[15rem]">
 				<div
@@ -1220,6 +1232,7 @@
 			<div
 				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
 				transition:fly={{ y: 12, duration: 200 }}
+				bind:offsetHeight={toastHeight}
 			>
 				<div
 					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {banner

@@ -75,6 +75,21 @@ export function changePasswordState(
 }
 
 /**
+ * Which first-run field the message under them is about, so that field (and only it) is marked
+ * invalid: the Password field for its own problems (too short, empty, the server's refusal), the
+ * Repeat field for a mismatch. The message shows the first of these, in the same order.
+ */
+export function setupWrongField(said: {
+	problem: string | null;
+	serverError: string;
+	missing: boolean;
+	mismatch: boolean;
+}): 'password' | 'repeat' | null {
+	if (said.problem || said.serverError || said.missing) return 'password';
+	return said.mismatch ? 'repeat' : null;
+}
+
+/**
  * The server's refusal, while it still applies: it is about the password that was sent, so it
  * goes as soon as that password is edited.
  */
