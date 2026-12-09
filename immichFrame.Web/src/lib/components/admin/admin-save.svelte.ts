@@ -4,8 +4,16 @@ import { normalize } from './admin-editor.svelte';
 import { UNREACHABLE, accountLabel, peekLibrary } from './admin-library.svelte';
 import { invalidFormats } from './format-presets';
 import { weatherKeyRefused } from './weather-place.svelte';
-import { changedKeys, letsGoOfKey, pairAccounts, saveWords, undoWords } from './admin-save-words';
+import {
+	changedKeys,
+	letsGoOfKey,
+	pairAccounts,
+	redoWords,
+	saveWords,
+	undoWords
+} from './admin-save-words';
 import { keyRefused } from './account-messages';
+import { keepMineWords, mergeSettings } from './settings-merge';
 
 /** How the server answered a save. */
 export type PutResult =
@@ -63,11 +71,29 @@ const SETTINGS_BACK = 'Settings back to how they were';
 // The text fields typed in since they were last committed ('change': left, or Return). Only
 // these hold a save: a field that merely has the focus (Tab landed in it) doesn't.
 const typed = new WeakSet<EventTarget>();
+// The text fields with a redo of their own waiting: an undo was made in the field itself (its
+// own ⌘Z while typing), and nothing typed since. ⇧⌘Z there is the field's.
+const ownRedo = new WeakSet<EventTarget>();
+/** Notes a field's input: an undo in it leaves it a redo of its own; typing takes that away. */
+export function noteFieldInput(field: EventTarget, inputType: string | undefined) {
+	if (inputType === 'historyUndo') ownRedo.add(field);
+	else if (inputType !== 'historyRedo') ownRedo.delete(field);
+}
+/** Whether ⇧⌘Z in this element is its own (a text field's redo after its own undo). */
+export const fieldHasOwnRedo = (el: EventTarget | null) => !!el && ownRedo.has(el);
 let watching = false;
 function watchTyping() {
 	if (watching || typeof document === 'undefined') return;
 	watching = true;
-	document.addEventListener('input', (e) => e.target && typed.add(e.target), true);
+	document.addEventListener(
+		'input',
+		(e) => {
+			if (!e.target) return;
+			typed.add(e.target);
+			noteFieldInput(e.target, (e as InputEvent).inputType);
+		},
+		true
+	);
 	document.addEventListener('change', (e) => e.target && typed.delete(e.target), true);
 }
 
@@ -92,6 +118,21 @@ export function typingInPage(): HTMLElement | null {
 		) && el.getAttribute('aria-label') !== 'Search settings';
 	return text || el.matches('textarea, [contenteditable="true"]') ? el : null;
 }
+/**
+ * Whether a key press is the page's Undo (⌘Z) or Redo (⇧⌘Z; Ctrl on other systems), as a Mac
+ * app's Edit menu has them. Neither while a text field is being typed in (its own undo and redo
+ * apply), nor in a field that has a redo of its own (after its own undo), nor behind a sheet or
+ * an alert, nor when there's nothing to undo or redo (the browser keeps the keys).
+ */
+export function editShortcut(
+	e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+	page: { typing: boolean; ownRedo: boolean; modal: boolean; canUndo: boolean; canRedo: boolean }
+): 'undo' | 'redo' | null {
+	if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'z') return null;
+	if (page.typing || page.modal) return null;
+	if (!e.shiftKey) return page.canUndo ? 'undo' : null;
+	return page.canRedo && !page.ownRedo ? 'redo' : null;
+}
 export const modalInPage = () =>
 	typeof document !== 'undefined' &&
 	!!document.querySelector('[data-if-modal], [aria-modal="true"]');
@@ -104,11 +145,14 @@ export const modalInPage = () =>
  * - One queue: a save (autosave, ⌘S, Lock, Undo, Keep Mine) waits for the one in flight, then
  *   sends only what is still unsaved. Two PUTs are never in flight, so each carries the version
  *   the last one got back.
- * - Undo pressed during a save waits for it, then undoes it.
+ * - Undo pressed during a save waits for it, then undoes it; Redo (⇧⌘Z) does an undone save
+ *   again, until a new change is saved.
  * - The undo history belongs to the document it was made on: replacing that from the server
  *   (Reload, signing in, a restore) clears it.
  * - "Changed somewhere else" stops saving: the alert asks; Cancel pauses saving until the next
- *   edit (the bar keeps Reload and Keep Mine at hand).
+ *   edit (the bar keeps Reload and Keep Mine at hand). Keep Mine saves this page's changes over
+ *   the server's version, keeping the other device's changes to everything else.
+ * - A save that failed because the server didn't answer is sent again once it does (retry()).
  */
 export class SaveEngine {
 	saving = $state(false);
@@ -126,10 +170,15 @@ export class SaveEngine {
 	toast: Toast | null = $state(null);
 	/** How many saves can be undone. */
 	undoDepth = $state(0);
+	/** How many undone saves can be done again. */
+	redoDepth = $state(0);
+	/** What Keep Mine will do, said in "Settings changed somewhere else". */
+	keepMineText = $state('');
 
 	private readonly editor: AdminEditor;
 	private readonly env: Required<SaveEnvironment>;
 	private undoStack: UndoEntry[] = [];
+	private redoStack: UndoEntry[] = [];
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private queue: Promise<unknown> = Promise.resolve();
 	private queuedSave: Promise<SaveOutcome> | null = null;
@@ -163,6 +212,12 @@ export class SaveEngine {
 	/** Undo has something to do now, or will once the save in flight is back. */
 	get canUndo() {
 		return this.undoDepth > 0 || this.saving || this.editor.dirty;
+	}
+
+	/** Redo has something to do now, or will once the undo waiting is done. A new change, even
+	 * one not saved yet, ends what could be done again. */
+	get canRedo() {
+		return !this.editor.dirty && (this.redoDepth > 0 || this.waitingUndos > 0);
 	}
 
 	/** An edit was made: save a moment after the last one. */
@@ -221,6 +276,41 @@ export class SaveEngine {
 		return !this.editor.dirty;
 	}
 
+	/** The server may be back (it answered, the browser went online, the page got the focus):
+	 * a save that failed because it didn't answer is sent again. Nothing happens otherwise. */
+	retry(): Promise<SaveOutcome> | undefined {
+		if (!this.error || !this.errorRetry || !this.editor.dirty || this.conflict !== 'none') return;
+		if (this.saving || this.queuedSave) return;
+		clearTimeout(this.timer);
+		return this.save();
+	}
+
+	/**
+	 * The page is being closed (or reloaded): what's waiting is sent at once, a text field's
+	 * typing included (the request outlives the page: see updateSettings). Only hidden (another
+	 * tab, another app; it may not come back), the same, but a field still being typed in waits
+	 * to be left, as ever. False when an edit would be lost: it can't be sent (a problem, the
+	 * conflict, a refusal, a sheet open) or the last try didn't reach the server.
+	 */
+	leaving(closing = true): boolean {
+		const editor = this.editor;
+		if (!editor.dirty) return true;
+		if (!closing && this.env.typingIn()) return true;
+		if (
+			this.signedOut ||
+			this.conflict !== 'none' ||
+			this.env.blocked() ||
+			this.env.modalOpen() ||
+			normalize(editor.settings) === this.refused
+		)
+			return false;
+		clearTimeout(this.timer);
+		// A save already waiting sends these edits too; otherwise one starts now. Called twice
+		// (visibilitychange, then pagehide), the second finds nothing left to send.
+		void this.save();
+		return !this.error;
+	}
+
 	/** Queues a save; one waiting save serves every caller until it starts. */
 	save(overwrite = false): Promise<SaveOutcome> {
 		if (this.queuedSave && !overwrite) return this.queuedSave;
@@ -242,9 +332,11 @@ export class SaveEngine {
 			if (this.conflict !== 'none') return;
 			const names = this.env.names;
 			if (editor.dirty) {
-				// The latest change isn't saved yet: dropping it is the undo.
+				// The latest change isn't saved yet: dropping it is the undo (Redo saves it).
 				const from = editor.snapshot();
 				editor.discard();
+				this.redoStack.push({ saved: normalize(from) });
+				this.redoDepth = this.redoStack.length;
 				this.show({ text: undoWords(from, JSON.parse(editor.saved), names) });
 				return;
 			}
@@ -257,7 +349,35 @@ export class SaveEngine {
 			const text = last.whole
 				? SETTINGS_BACK
 				: undoWords(JSON.parse(now), editor.snapshot(), names);
-			await this.send({ undoText: text });
+			if ((await this.send({ undoText: text })) === 'saved') {
+				this.redoStack.push({ saved: now, whole: last.whole });
+				this.redoDepth = this.redoStack.length;
+			}
+		});
+	}
+
+	/** Does the last undone save again (⇧⌘Z), announced as the change itself. */
+	redo(): Promise<void> {
+		clearTimeout(this.timer);
+		this.waitingUndos++;
+		return this.enqueue(async () => {
+			this.waitingUndos--;
+			const editor = this.editor;
+			if (this.conflict !== 'none' || editor.dirty) return;
+			const next = this.redoStack.pop();
+			this.redoDepth = this.redoStack.length;
+			if (!next) return;
+			const now = editor.saved;
+			editor.load(JSON.parse(next.saved));
+			editor.saved = now;
+			const text = next.whole
+				? 'Settings changed again'
+				: redoWords(JSON.parse(now), editor.snapshot(), this.env.names);
+			if ((await this.send({ redoText: text })) !== 'saved') {
+				// Not done (the bar says why): it can be tried again once that's sorted.
+				this.redoStack.push(next);
+				this.redoDepth = this.redoStack.length;
+			}
 		});
 	}
 
@@ -269,6 +389,8 @@ export class SaveEngine {
 		this.signedOut = false;
 		this.undoStack = [];
 		this.undoDepth = 0;
+		this.redoStack = [];
+		this.redoDepth = 0;
 		this.conflict = 'none';
 		this.theirs = null;
 		this.pausedAt = null;
@@ -301,11 +423,30 @@ export class SaveEngine {
 		this.note = text;
 	}
 
-	/** The answer to "Settings changed somewhere else". Reload is the page's (it loads them). */
+	/** The answer to "Settings changed somewhere else". Reload is the page's (it loads them).
+	 * This page's changes go over the server's version, and the other device's changes to the
+	 * settings this page didn't touch stay (shown on the page as they're saved). */
 	keepMine() {
 		this.conflict = 'none';
 		this.pausedAt = null;
+		const merge = this.merge();
+		if (merge) {
+			this.editor.settings = merge.settings;
+			this.editor.version++;
+		}
 		return this.save(true);
+	}
+	/** This page's edits merged into the server's version, when that could be read. */
+	private merge() {
+		if (!this.theirs) return null;
+		const names = this.env.names;
+		const editor = this.editor;
+		return mergeSettings(
+			JSON.parse(editor.saved),
+			editor.snapshot(),
+			JSON.parse(this.theirs),
+			(account, i) => names([account])[0] || `Account ${i + 1}`
+		);
 	}
 	cancelConflict() {
 		this.conflict = 'paused';
@@ -328,10 +469,13 @@ export class SaveEngine {
 
 	private async send({
 		overwrite = false,
-		undoText
+		undoText,
+		redoText
 	}: {
 		overwrite?: boolean;
 		undoText?: string;
+		/** Said for a redo, which (like an undo) has no Undo button: ⌘Z takes it back. */
+		redoText?: string;
 	}): Promise<SaveOutcome> {
 		const editor = this.editor;
 		if (!editor.dirty) return 'saved';
@@ -348,9 +492,11 @@ export class SaveEngine {
 		this.note = null;
 		const words = note
 			? { text: note, weighty: true }
-			: overwrite
-				? { text: 'Kept your changes', weighty: true }
-				: saveWords(from, sent, this.env.names);
+			: redoText
+				? { text: redoText, weighty: true }
+				: overwrite
+					? { text: 'Kept your changes', weighty: true }
+					: saveWords(from, sent, this.env.names);
 		const dropsKey = letsGoOfKey(from, sent);
 		// The accounts whose connection this save changed: only their warnings belong in its toast
 		// (the status card already says when another account can't connect). Accounts are matched
@@ -382,6 +528,7 @@ export class SaveEngine {
 		if (result.kind === 'conflict') {
 			this.conflict = 'asking';
 			this.theirs = result.theirs ? normalize(result.theirs) : null;
+			this.keepMineText = keepMineWords(this.merge());
 			if (note) this.note = note;
 			return 'conflict';
 		}
@@ -412,13 +559,17 @@ export class SaveEngine {
 		if (dropsKey) this.undoStack = [];
 		else if (!undoText) this.undoStack.push({ saved: before, whole: !!note });
 		this.undoDepth = this.undoStack.length;
+		// A new change ends what could be done again.
+		if (!undoText && !redoText) this.redoStack = [];
+		this.redoDepth = this.redoStack.length;
 
 		// A warning names its accounts first ("Family and Grandma: Can’t connect…").
 		const whose = (w: string) => w.slice(0, Math.max(0, w.indexOf(': '))).split(/, | and /);
 		const own = this.warnings.filter((w) => reconnected.some((n) => n && whose(w).includes(n)));
 		// A refused key is fixed by entering it again, not by Undo.
 		const refusedKey = own.some(keyRefused);
-		const undoable = !undoText && !dropsKey && !refusedKey;
+		const said = undoText ?? redoText;
+		const undoable = !said && !dropsKey && !refusedKey;
 		const announce = () => {
 			if (own.length)
 				this.show({
@@ -428,9 +579,9 @@ export class SaveEngine {
 					// A refused key isn't a success to announce: the row says Not Accepted.
 					plain: refusedKey
 						? undefined
-						: (undoText ?? (words.weighty || dropsKey ? words.text : undefined))
+						: (said ?? (words.weighty || dropsKey ? words.text : undefined))
 				});
-			else if (undoText) this.show({ text: undoText });
+			else if (said) this.show({ text: said });
 			else if (words.weighty || dropsKey) this.show({ text: words.text, undo: undoable });
 		};
 		// A save that only entered a weather key: nothing is said until OpenWeatherMap has answered,
@@ -442,7 +593,7 @@ export class SaveEngine {
 		const onlyWeatherKey =
 			!note &&
 			!overwrite &&
-			!undoText &&
+			!said &&
 			!own.length &&
 			!!sent.General?.weatherApiKey &&
 			changed.length === 1 &&

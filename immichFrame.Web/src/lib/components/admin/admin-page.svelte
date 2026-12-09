@@ -272,7 +272,7 @@
 {#if engine.conflict === 'asking' && pageState === 'editor'}
 	<AlertDialog
 		title={`Settings changed somewhere${NBSP}else`}
-		message="They were changed on another device after this page loaded them."
+		message={`They were changed on another device after this page loaded them. ${engine.keepMineText}`}
 		buttons={[
 			{ label: 'Reload', role: 'destructive', onclick: reloadTheirs },
 			{ label: 'Keep Mine', onclick: () => engine.keepMine() },

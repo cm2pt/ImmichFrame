@@ -44,12 +44,22 @@ export async function peekSettings(): Promise<ServerSettings | null> {
 	return res.status === 200 ? res.data : null;
 }
 
-/** `overwrite` saves even if the settings changed elsewhere (after the person chose to). */
+// The most a request may carry and still outlive the page (fetch's keepalive limit is 64 KiB for
+// everything in flight; a little is left for the rest).
+const KEEPALIVE_BYTES = 60_000;
+
+/**
+ * `overwrite` saves even if the settings changed elsewhere (after the person chose to). The
+ * request is kept alive, so a save sent as the page is reloaded or closed still arrives (a
+ * document too big for that is sent as usual).
+ */
 export async function updateSettings(settings: ServerSettings, overwrite = false) {
 	const opts = authOpts();
 	const headers: Record<string, string> = { ...opts.headers };
 	if (settingsVersion && !overwrite) headers['If-Match'] = settingsVersion;
-	const res = await api.updateAdminSettings(clean(settings), { headers });
+	const body = clean(settings);
+	const keepalive = new TextEncoder().encode(JSON.stringify(body)).length < KEEPALIVE_BYTES;
+	const res = await api.updateAdminSettings(body, { headers, keepalive });
 	if (res.status === 200) settingsVersion = res.headers.get('ETag') ?? settingsVersion;
 	return res;
 }
