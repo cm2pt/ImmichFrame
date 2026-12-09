@@ -26,11 +26,29 @@ if (typeof document !== 'undefined') {
 const focusable =
 	'button:not([disabled]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Where focus goes when a modal closes: an element, its id, or a function asked at that moment
+ * (for a modal whose action removes its opener, e.g. Turn Off Weather…, so the function can name
+ * what took the opener's place). Nothing, or nothing found, means whatever opened the modal.
+ */
+export type FocusReturn = HTMLElement | string | (() => HTMLElement | null | undefined) | null;
+
+/** The element a FocusReturn names right now, if it's still in the page. */
+export function resolveFocusReturn(
+	returnTo: FocusReturn | undefined,
+	fallback: HTMLElement | null
+): HTMLElement | null {
+	const el =
+		typeof returnTo === 'function'
+			? returnTo()
+			: typeof returnTo === 'string'
+				? document.getElementById(returnTo)
+				: (returnTo ?? fallback);
+	return el?.isConnected ? el : null;
+}
+
 /** Returns the clean-up to run when the modal closes. */
-export function holdFocus(
-	container: HTMLElement,
-	returnTo?: HTMLElement | string | null
-): () => void {
+export function holdFocus(container: HTMLElement, returnTo?: FocusReturn): () => void {
 	const focused = document.activeElement as HTMLElement | null;
 	const active = focused && focused !== document.body ? focused : lastPressed;
 	const shell = document.querySelector<HTMLElement>('.if-shell');
@@ -66,11 +84,10 @@ export function holdFocus(
 		open = Math.max(0, open - 1);
 		if (open === 0) shell?.removeAttribute('inert');
 		// After the page is interactive again, or focus can't land there.
-		// An id is looked up now: the opener may have been re-rendered while the modal was open.
+		// An id (or function) is looked up now: the opener may have been re-rendered, or replaced,
+		// while the modal was open.
 		requestAnimationFrame(() => {
-			const opener =
-				typeof returnTo === 'string' ? document.getElementById(returnTo) : (returnTo ?? active);
-			if (opener?.isConnected) opener.focus({ preventScroll: true });
+			resolveFocusReturn(returnTo, active)?.focus({ preventScroll: true });
 		});
 	};
 }

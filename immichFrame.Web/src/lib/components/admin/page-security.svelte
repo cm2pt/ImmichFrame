@@ -120,7 +120,7 @@
 	<PageCard
 		title={passwordFromEnvironment ? undefined : 'Admin password'}
 		footer={passwordFromEnvironment
-			? 'It’s set where ImmichFrame runs (IMMICHFRAME_ADMIN_PASSWORD); change it there and restart.'
+			? 'Whoever runs ImmichFrame sets it, and can change it on the server.'
 			: passwordReady
 				? 'Password changed. Use it the next time you open this page.'
 				: 'For this page only. Screens never need it.'}

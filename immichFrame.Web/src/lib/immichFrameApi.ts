@@ -146,6 +146,7 @@ export type WeatherPlaceDto = {
     name?: string | null;
     message?: string | null;
     failed?: boolean;
+    refused?: boolean;
 };
 export type WeatherSearchRequestDto = {
     apiKey?: string | null;
@@ -199,6 +200,8 @@ export type AdminPreviewAssetDto = {
     description?: string | null;
     tags?: string[] | null;
     "type"?: string | null;
+    width?: number | null;
+    height?: number | null;
 };
 export type ExifResponseDto = {
     city?: string | null;

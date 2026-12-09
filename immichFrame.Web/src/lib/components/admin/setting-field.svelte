@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { generalDefaults } from './admin-defaults';
 	import PopupSelect from './popup-select.svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { AnyFieldDef } from './admin-fields';
 	import {
 		CUSTOM_FORMAT,
@@ -18,7 +18,6 @@
 		NumberInput,
 		PasswordInput,
 		Select,
-		Text,
 		Textarea
 	} from '@immich/ui';
 
@@ -94,7 +93,7 @@
 			const example = formatExample(pattern, target.language, field.localized === true) ?? pattern;
 			const hint = formatHint(pattern);
 			// The phone's button keeps a short hint for times, where "02:30" alone is ambiguous.
-			const shortHint = hint === '24-hour' ? ' · 24h' : hint === '12-hour' ? ' · 12h' : '';
+			const shortHint = hint === '24-Hour' ? ' · 24h' : hint === '12-Hour' ? ' · 12h' : '';
 			return {
 				value: pattern,
 				label: hint ? `${example} · ${hint}` : example,
@@ -128,10 +127,13 @@
 		}
 	});
 
-	function selectFormat(value: string) {
+	async function selectFormat(value: string) {
 		customFormat = value === CUSTOM_FORMAT;
 		if (customFormat) {
 			customDraft = textValue;
+			// Custom… is chosen to type a pattern: the field opens with the cursor in it.
+			await tick();
+			document.querySelector<HTMLInputElement>(`[aria-labelledby="${uid}-pattern-name"]`)?.focus();
 		} else {
 			target[field.key] = value;
 		}
@@ -204,7 +206,7 @@
 					onchange={selectFormat}
 				/>
 				{#if customFormat}<div use:belowRow class="if-pattern pt-1 pb-0.5 text-left">
-						{@render custom('w-full')}
+						{@render custom('w-full pl-4 md:pl-6')}
 					</div>{/if}
 			</div>
 		{/if}
@@ -227,29 +229,36 @@
 </Field>
 
 {#snippet custom(cls: string)}
+	<!-- Its name at a row title's size and the help at a row note's size. In a row it's indented
+	     like a nested row (it belongs to the pop-up above it); under a labelled field it isn't. -->
 	<div class={cls}>
 		<!-- Named for its row ("Time format: custom pattern"): three of these can be open at once. -->
 		<span id="{uid}-pattern-name" class="sr-only"
 			>{name || field.label || 'Format'}: custom pattern</span
 		>
-		<Field label="Custom pattern" invalid={formatPreview === null}>
-			<Input
-				placeholder={presets[0] ?? ''}
-				value={customDraft}
-				aria-labelledby="{uid}-pattern-name"
-				aria-invalid={formatPreview === null}
-				aria-describedby="{uid}-format-help"
-				oninput={(e) => updateCustom(e.currentTarget.value)}
-			/>
-			<!-- Text, not HelperText: HelperText renders in the Field's slot, outside this live region. -->
+		<div class="flex flex-col gap-1.5">
+			<span aria-hidden="true" class="text-[0.9375rem] md:text-[0.875rem]">Custom pattern</span>
+			<!-- A Field without a label, for its invalid state: the red ring on a pattern that can't
+			     be read. -->
+			<Field invalid={formatPreview === null}>
+				<Input
+					placeholder={presets[0] ?? ''}
+					value={customDraft}
+					aria-labelledby="{uid}-pattern-name"
+					aria-invalid={formatPreview === null}
+					aria-describedby="{uid}-format-help"
+					oninput={(e) => updateCustom(e.currentTarget.value)}
+				/>
+			</Field>
+			<!-- Plain text, not HelperText: HelperText renders in a Field's slot, outside this live region. -->
 			<div id="{uid}-format-help" aria-live="polite">
 				{#if formatPreview === null}
-					<Text color="danger" size="small" class="pt-1">
+					<p class="text-[0.8125rem] text-[#d70015] md:text-[0.75rem] dark:text-[#ff6961]">
 						That pattern can’t be read: letters must be date codes (like HH:mm), other text in
 						'quotes'. It isn’t used until it can be read.
-					</Text>
+					</p>
 				{:else}
-					<Text size="small" class="text-label-2 pt-1">
+					<p class="text-label-2 text-[0.8125rem] md:text-[0.75rem]">
 						{formatPreview
 							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
 							: defaultExample
@@ -260,9 +269,9 @@
 							target="_blank"
 							rel="noopener noreferrer">date-fns.org/docs/format</a
 						>).
-					</Text>
+					</p>
 				{/if}
 			</div>
-		</Field>
+		</div>
 	</div>
 {/snippet}

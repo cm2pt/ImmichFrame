@@ -61,6 +61,9 @@ namespace ImmichFrame.WebApi.Controllers
         public string? Description { get; set; }
         public List<string> Tags { get; set; } = new();
         public string Type { get; set; } = string.Empty;
+        /// <summary>The size as shown, after the EXIF orientation, so the preview pairs portraits as the frame does.</summary>
+        public long? Width { get; set; }
+        public long? Height { get; set; }
     }
 
     [ApiController]
@@ -414,8 +417,15 @@ namespace ImmichFrame.WebApi.Controllers
                 .Select(t => t.Name)
                 .Where(n => !string.IsNullOrWhiteSpace(n))
                 .ToList(),
-            Type = a.Type.ToString()
+            Type = a.Type.ToString(),
+            Width = Turned(a.ExifInfo) ? a.ExifInfo?.ExifImageHeight : a.ExifInfo?.ExifImageWidth,
+            Height = Turned(a.ExifInfo) ? a.ExifInfo?.ExifImageWidth : a.ExifInfo?.ExifImageHeight
         };
+
+        // EXIF orientations 5–8 turn the picture a quarter: its width is the stored height (the
+        // frame's isPortrait does the same).
+        private static bool Turned(ExifResponseDto? exif) =>
+            int.TryParse(exif?.Orientation, out var o) && o is >= 5 and <= 8;
 
         /// <summary>
         /// One line per distinct problem, naming the accounts it affects ("Family and Grandma: Can’t

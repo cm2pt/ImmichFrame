@@ -14,6 +14,8 @@
 		nested?: boolean;
 		/** A control that needs room (a slider): full width when it wraps under the title. */
 		wide?: boolean;
+		/** Can't be used right now: the title dims, as a dimmed row in System Settings does. */
+		disabled?: boolean;
 		id?: string;
 	}
 
@@ -25,6 +27,7 @@
 		children,
 		nested = false,
 		wide = false,
+		disabled = false,
 		id
 	}: Props = $props();
 </script>
@@ -40,7 +43,11 @@
 		<div class="flex min-w-0 {nested ? 'flex-[1_1_4rem]' : 'flex-[1_1_8rem]'} items-center gap-3">
 			{#if icon}{@render icon()}{/if}
 			<div class="min-w-0">
-				<p class="text-[0.9375rem] leading-snug md:text-[0.875rem]">{title}</p>
+				<p
+					class="text-[0.9375rem] leading-snug md:text-[0.875rem] {disabled ? 'text-label-3' : ''}"
+				>
+					{title}
+				</p>
 				{#if description}
 					<p class="text-label-2 mt-0.5 text-[0.8125rem] leading-snug md:text-[0.75rem]">
 						{description}

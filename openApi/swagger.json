@@ -2171,6 +2171,16 @@
           "type": {
             "type": "string",
             "nullable": true
+          },
+          "width": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3706,6 +3716,9 @@
             "nullable": true
           },
           "failed": {
+            "type": "boolean"
+          },
+          "refused": {
             "type": "boolean"
           }
         },

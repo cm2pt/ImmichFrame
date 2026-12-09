@@ -6,6 +6,7 @@
 	import { effective, generalDefaults } from './admin-defaults';
 	import { holdFocus } from './modal-focus';
 	import { formatExample } from './format-presets';
+	import { previewSlides } from './preview-slides';
 	import type { AdminPreview } from './admin-preview.svelte';
 
 	interface Props {
@@ -82,16 +83,8 @@
 
 	const lang = $derived(get('language'));
 	const split = $derived(get('layout') === 'splitview');
-	const perSlide = $derived(split ? 2 : 1);
-	const slides = $derived.by(() => {
-		const items = preview.items;
-		if (!items.length) return [];
-		const groups = [];
-		for (let i = 0; i + perSlide <= items.length || (i === 0 && items.length); i += perSlide) {
-			groups.push(items.slice(i, i + perSlide));
-		}
-		return groups;
-	});
+	// Two portraits share a slide only when both are portrait stills, as on the frame.
+	const slides = $derived(previewSlides(preview.items, split));
 	const active = $derived(slides.length ? slide % slides.length : 0);
 	const first = $derived(slides[active]?.[0]);
 
@@ -185,25 +178,34 @@
 
 <PageCard title="Preview" footer="What your screens show, with a sample of the photos.">
 	{#snippet actions()}
+		<!-- The one control for VoiceOver: named by its own text, with what the preview shows as its
+		     description. -->
 		<button
 			type="button"
 			bind:this={largerButton}
 			class="if-hit text-primary"
-			aria-label="Show the preview larger"
+			aria-describedby="preview-summary"
 			onclick={() => (expanded = true)}>Larger</button
 		>
 	{/snippet}
 	<div class="py-4">
-		<button
-			type="button"
-			class="relative block w-full cursor-zoom-in overflow-hidden rounded-[10px] bg-black shadow-[0_0_0_0.5px_rgb(0_0_0/0.15)]"
+		<span id="preview-summary" class="sr-only">Preview of the frame: {summary}</span>
+		<div
+			class="relative w-full overflow-hidden rounded-[10px] bg-black shadow-[0_0_0_0.5px_rgb(0_0_0/0.15)]"
 			style="aspect-ratio:16/9"
 			bind:clientWidth={width}
-			aria-label="Preview of the frame: {summary} Show larger."
-			onclick={() => (expanded = true)}
 		>
-			{@render stage(scale)}
-		</button>
+			<div aria-hidden="true">{@render stage(scale)}</div>
+			<!-- Clicking the picture opens it larger too; for the pointer only, as Larger does it for
+			     the keyboard and VoiceOver. -->
+			<button
+				type="button"
+				tabindex="-1"
+				aria-hidden="true"
+				class="absolute inset-0 block h-full w-full cursor-zoom-in"
+				onclick={() => (expanded = true)}
+			></button>
+		</div>
 	</div>
 </PageCard>
 
@@ -232,7 +234,9 @@
 				class="flex items-center justify-between gap-3 pt-3 text-sm text-white/80"
 				style="height:{ROW}px"
 			>
-				<span class="truncate">{summary}</span>
+				<!-- Two lines when it needs them (a phone turned sideways): the whole sentence, never
+				     cut mid-word. -->
+				<span class="line-clamp-2 min-w-0 leading-snug">{summary}</span>
 				{@render done()}
 			</div>
 		</div>

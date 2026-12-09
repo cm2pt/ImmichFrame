@@ -8,7 +8,7 @@ import { accountDefaults, generalDefaults } from './admin-defaults';
 // changed") into the words the admin pages use ("Layout: One photo → Two portraits",
 // "Alex: Never-show albums changed").
 
-const labels: Record<string, string> = {
+export const labels: Record<string, string> = {
 	Interval: 'Time on each photo',
 	TransitionDuration: 'Change between photos',
 	Layout: 'Layout',
@@ -76,7 +76,7 @@ const values: Record<string, Record<string, string>> = {
 	Layout: { single: 'One Photo', splitview: 'Two Portraits' },
 	Style: { blur: 'Frosted', solid: 'Solid', transition: 'Fade', none: 'None' },
 	ImageFill: { true: 'Fill', false: 'Fit' },
-	UnitSystem: { metric: 'Metric', imperial: 'Imperial' },
+	UnitSystem: { metric: '°C', imperial: '°F' },
 	TransitionDuration: { '0.5': 'Quick', '1': 'Gentle', '2': 'Slow' },
 	PrimaryColor: {
 		'#f5deb3': 'Wheat',
@@ -105,22 +105,31 @@ const values: Record<string, Record<string, string>> = {
 	}
 };
 
-function value(key: string, raw: string): string {
+// "1 second", "30 seconds", "1 minute 30 seconds", "2 hours": units spelled out, in a sentence.
+const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function spelledDuration(s: number): string {
+	if (s < 60) return unit(s, 'second');
+	if (s < 3600) {
+		const m = Math.floor(s / 60);
+		return s % 60 ? `${unit(m, 'minute')} ${unit(s % 60, 'second')}` : unit(m, 'minute');
+	}
+	const h = Math.floor(s / 3600);
+	const m = Math.round((s % 3600) / 60);
+	return m ? `${unit(h, 'hour')} ${unit(m, 'minute')}` : unit(h, 'hour');
+}
+
+/**
+ * A saved value in the words of the control that sets it, with units spelled out ("45" →
+ * "45 seconds", "splitview" → "Two Portraits", "metric" → "°C", "7" days → "1 Week").
+ */
+export function value(key: string, raw: string): string {
 	const named = values[key]?.[raw.toLowerCase()] ?? values[key]?.[raw];
 	if (named) return named;
-	// Seconds as the slider says them ("1 min", not "60 s").
-	if (key === 'Interval' && /^\d+$/.test(raw)) {
-		const s = Number(raw);
-		if (s < 60) return `${s} s`;
-		if (s < 3600) return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
-		const h = Math.floor(s / 3600);
-		const m = Math.round((s % 3600) / 60);
-		return m ? `${h} h ${m} min` : `${h} h`;
-	}
-	// The date window, in the words of its Taken choices ("Past Year", "last 90 days").
+	if (key === 'Interval' && /^\d+$/.test(raw)) return spelledDuration(Number(raw));
+	// The date window, in the words of its Taken choices ("Past Year", "Last 90 Days").
 	if (key === 'ImagesFromDays') {
 		if (raw === '(empty)') return 'Any Time';
-		return { '365': 'Past Year', '1825': 'Past 5 Years' }[raw] ?? `last ${raw} days`;
+		return { '365': 'Past Year', '1825': 'Past 5 Years' }[raw] ?? `Last ${raw} Days`;
 	}
 	// Rating 0 and "not set" are both "Any" (so a change between them isn't a change).
 	if (key === 'Rating' && raw === '(empty)') return 'Any';
@@ -138,60 +147,41 @@ function value(key: string, raw: string): string {
 	if (mapped) return mapped;
 	if (raw === 'true') return 'on';
 	if (raw === 'false') return 'off';
-	if (key === 'Interval' || key === 'TransitionDuration') return `${raw} s`;
-	if (key === 'Rating') return raw === '0' ? 'Any' : `${raw} star${raw === '1' ? '' : 's'} and up`;
+	if ((key === 'Interval' || key === 'TransitionDuration') && Number.isFinite(Number(raw)))
+		return Number(raw) === 1 ? '1 second' : `${raw} seconds`;
+	// As the pop-ups name them (title case, as macOS menus do).
+	if (key === 'Rating')
+		return raw === '0'
+			? 'Any'
+			: raw === '5'
+				? '5 Stars'
+				: `${raw} Star${raw === '1' ? '' : 's'} and Up`;
 	if (key === 'Language') return languageName(raw);
 	// Patterns as what they show ("Thu, Dec 25"), the way the pop-ups list them.
 	if (key === 'ClockFormat' || key === 'ClockDateFormat' || key === 'PhotoDateFormat')
 		return formatExample(raw, 'en', key !== 'ClockFormat') ?? raw;
 	if (key === 'ImageLocationFormat')
-		return (
-			{ 'City,State,Country': 'city, region, country', 'City,Country': 'city, country' }[raw] ??
-			raw
-				.split(',')
-				.map((p) => (p.trim() === 'State' ? 'region' : p.trim().toLowerCase()))
-				.join(', ')
-		);
-	if (key === 'RefreshAlbumPeopleInterval') return raw === '1' ? '1 hour' : `${raw} hours`;
+		return raw
+			.split(',')
+			.map((p) => (p.trim() === 'State' ? 'Region' : p.trim()))
+			.join(', ');
+	// As the pop-ups on Advanced name them; a value set by hand as those would.
+	if (key === 'RefreshAlbumPeopleInterval')
+		return { '1': 'Every Hour', '24': 'Once a Day' }[raw] ?? `Every ${raw} Hours`;
 	// As the rows show them: the frame reads 0 days ahead as today, and 0 days kept as none.
-	if (key === 'CalendarDaysAhead') return Number(raw) <= 1 ? 'Today' : `Next ${raw} days`;
+	if (key === 'CalendarDaysAhead')
+		return Number(raw) <= 1 ? 'Today' : raw === '2' ? 'Today and Tomorrow' : `Next ${raw} Days`;
 	if (key === 'RenewImagesDuration')
-		return raw === '0' ? 'every time' : raw === '1' ? '1 day' : `${raw} days`;
+		return raw === '0'
+			? 'Every Time'
+			: raw === '1'
+				? '1 Day'
+				: raw === '7'
+					? '1 Week'
+					: `${raw} Days`;
 	// Non-breaking hyphens: a date never splits across lines ("2024-01-" / "01").
 	if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) return raw.slice(0, 10).replaceAll('-', '\u2011');
 	return raw;
-}
-
-export function humanizeChange(line: string, accountNames: string[]): string {
-	const restored = /^Restored version (\d+)$/.exec(line);
-	if (restored) return `Went back to an earlier version`;
-	if (line === 'First settings') return 'First setup';
-	if (line === 'Oldest kept version') return 'Oldest saved version';
-
-	let prefix = '';
-	let rest = line;
-	// "Account 2 "Grandma": …" carries the name it had then; older lines without one are named
-	// as the account is called now.
-	const account = /^Account (\d+)(?: "([^"]*)")?(: | added| removed)(.*)$/.exec(line);
-	if (account) {
-		const name = account[2] || accountNames[Number(account[1]) - 1] || `Account ${account[1]}`;
-		if (account[3] === ' added') return `Added ${name}`;
-		if (account[3] === ' removed') return `Removed ${name}`;
-		prefix = `${name}: `;
-		rest = account[4];
-	}
-
-	const arrow = /^(\w+): (.*) → (.*)$/.exec(rest);
-	if (arrow) {
-		const [, key, from, to] = arrow;
-		return `${prefix}${labels[key] ?? key}: ${value(key, from)} → ${value(key, to)}`;
-	}
-	const verb = /^(\w+) (changed|set|removed)$/.exec(rest);
-	if (verb) {
-		const [, key, what] = verb;
-		return `${prefix}${labels[key] ?? key} ${what === 'set' ? 'added' : what}`;
-	}
-	return line;
 }
 
 /**
