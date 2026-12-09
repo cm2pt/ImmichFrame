@@ -11,7 +11,7 @@ using NUnit.Framework;
 
 namespace ImmichFrame.WebApi.Tests.Helpers;
 
-// REGRESSION (review round 3, T4): the frame's photo endpoints answered 500 for a photo that
+// REGRESSION: the frame's photo endpoints answered 500 for a photo that
 // can't be found and for an Immich that doesn't answer; they now say which, with ProblemDetails.
 [TestFixture]
 public class ImmichProblemsTests
@@ -46,7 +46,7 @@ public class ImmichProblemsTests
         yield return new TestCaseData(new TaskCanceledException("HttpClient.Timeout"), 504, ImmichProblemsAttribute.UnreachableMessage).SetName("HttpTimeout_504");
         yield return new TestCaseData(new HttpRequestException("refused"), 502, ImmichProblemsAttribute.UnreachableMessage).SetName("Unreachable_502");
         yield return new TestCaseData(Api(503), 502, ImmichProblemsAttribute.PhotoErrorMessage).SetName("APhotosServerError_502");
-        // REGRESSION (review round 4, U3): a refused key was worded as "can’t be reached".
+        // REGRESSION: a refused key was worded as "can’t be reached".
         yield return new TestCaseData(Api(401), 502, ImmichProblemsAttribute.KeyRefusedMessage).SetName("RefusedKey_502");
         yield return new TestCaseData(Api(403), 502, ImmichProblemsAttribute.KeyRefusedMessage).SetName("ForbiddenKey_502");
     }
@@ -67,7 +67,7 @@ public class ImmichProblemsTests
         });
     }
 
-    // REGRESSION (review round 4, U3): a 400 from Immich on the batch (GET /api/Asset) was
+    // REGRESSION: a 400 from Immich on the batch (GET /api/Asset) was
     // reported as a photo that can't be found.
     [Test]
     public void ARefusalOnTheBatch_IsNotAMissingPhoto()

@@ -5,16 +5,19 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 
-namespace ImmichFrame.Core.Tests.Logic
+namespace ImmichFrame.Core.Tests.Logic.AccountSelection
 {
+    /// <summary>
+    /// Photos a screen queued before the accounts were rebuilt (an admin edit) still load from the
+    /// account that holds them, however many rebuilds and however long ago they were dealt.
+    /// </summary>
     [TestFixture]
-    public class BloomFilterAssetAccountTrackerReviewTests
+    public class BloomFilterAssetAccountTrackerRebuildTests
     {
-        // REVIEW round 4 (5721864): the record is now kept per account identity (server + key)
-        // across rebuilds, but its size is fixed by the account's photo count when it was first
-        // made. An account widened from a small album to its whole library (a common admin edit)
-        // keeps the small record, which fills up and then claims every photo. A photo of an
-        // account listed after it is then sent to it, Immich refuses it, and the frame gets a 404.
+        // REGRESSION: a record kept across rebuilds stayed sized for the account's photo count when
+        // it was made. An account widened from a small album to its whole library (a common admin
+        // edit) filled its small record, which then claimed every photo, so the other account's
+        // photos were sent to it first. Each build's record is sized from that build's count.
         [Test]
         public async Task AWidenedAccount_DoesNotClaimTheOtherAccountsPhotos()
         {
@@ -36,11 +39,10 @@ namespace ImmichFrame.Core.Tests.Logic
             Assert.That(misrouted, Is.LessThanOrEqualTo(5), $"{misrouted} of 100 of Grandma's photos were sent to Family");
         }
 
-        // REVIEW round 5 (baf1259, found live): the build before is kept only until the next
-        // rebuild, and a build's record exists only once that build has dealt a photo. The admin
-        // autosaves 450 ms after each edit, so two account edits in a row (or an edit and its Undo)
-        // rebuild twice before any screen asks for a new batch: the queued photos' record is gone,
-        // each goes to the first account only, and a photo of any other account fails (404).
+        // REGRESSION: only the build before was kept, until the next rebuild. The admin autosaves
+        // 450 ms after each edit, so two account edits in a row (or an edit and its Undo) rebuilt
+        // twice before any screen asked for a new batch: the queued photos went to the first
+        // account only, and a photo of any other account failed (404).
         [Test]
         public async Task TwoQuickRebuilds_StillFindTheAccountOfAQueuedPhoto()
         {
@@ -65,14 +67,14 @@ namespace ImmichFrame.Core.Tests.Logic
             Assert.That(loadedFrom, Is.EqualTo("grandma"));
         }
 
-        // REVIEW round 6 (ea3444c): the 2-hour window also hides the CURRENT build's record. A screen
-        // gets a batch of 25 at once and shows it one photo per interval, so with a 5-minute interval
-        // the last photos of every batch are shown more than 2 hours after they were recorded. With
-        // more than one account they then go to the first account only, and the others' photos fail.
+        // REGRESSION: records expired after a time window, the current build's too. A screen gets a
+        // batch of 25 at once and shows it one photo per interval, so with a 5-minute interval the
+        // last photos of a batch are shown over 2 hours after they were dealt; they went to the
+        // first account only, and the others' photos failed. Records don't expire.
         [Test]
         public async Task TheCurrentBuildsRecord_StillAnswers_AtTheEndOfASlowBatch()
         {
-            var clock = new ReviewClock(); // records no longer depend on time (round 7): the clock only marks the wait
+            var clock = new ManualClock(); // the tracker keeps no time: the clock only marks the wait
             var tracker = new BloomFilterAssetAccountTracker(NullLogger<BloomFilterAssetAccountTracker>.Instance);
             var family = Account("http://family.example", "made-up-family", total: 100);
             var grandma = Account("http://grandma.example", "made-up-grandma", total: 100);
@@ -87,10 +89,10 @@ namespace ImmichFrame.Core.Tests.Logic
             Assert.That(loadedFrom, Is.EqualTo("grandma"));
         }
 
-        // REVIEW round 6 (ea3444c): the admin page reloads its preview after every save
-        // (admin-editor-shell.svelte: engine.savedAt -> preview.load(4)), and a preview deals, so each
-        // autosaved account edit makes a new record per account. After 4 edits before a screen's next
-        // batch, the record of the photos that screen queued is pushed out (4 per account).
+        // REGRESSION: records were capped per account. The admin page reloads its preview after every
+        // save (admin-editor-shell.svelte: engine.savedAt -> preview.load(4)), and a preview deals,
+        // so each autosaved account edit made a new record per account; after 4 edits before a
+        // screen's next batch, the record of the photos it queued was pushed out.
         [Test]
         public async Task FourEditsWithThePreviewOpen_StillFindAQueuedPhoto()
         {
@@ -118,7 +120,7 @@ namespace ImmichFrame.Core.Tests.Logic
         private static ApiException Refused() =>
             new("Not found or no asset.read access", 400, "", new Dictionary<string, IEnumerable<string>>(), null);
 
-        private sealed class ReviewClock : TimeProvider
+        private sealed class ManualClock : TimeProvider
         {
             private DateTimeOffset _now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
             public override DateTimeOffset GetUtcNow() => _now;

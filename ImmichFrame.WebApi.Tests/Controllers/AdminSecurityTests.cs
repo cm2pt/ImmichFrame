@@ -285,7 +285,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             {
                 Assert.That(refused.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
                 Assert.That(refused.Headers.RetryAfter?.Delta, Is.EqualTo(TimeSpan.FromSeconds(5)));
-                // REGRESSION (review F3): the body said "in a minute" while Retry-After said 5 seconds.
+                // REGRESSION: the body said "in a minute" while Retry-After said 5 seconds.
                 Assert.That(await refused.Content.ReadAsStringAsync(), Is.EqualTo("Too many tries. Try again in 5 seconds."));
             });
             // Even the right password waits: otherwise guessing would only need to tell 429 from 200.

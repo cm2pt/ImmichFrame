@@ -519,7 +519,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("can’t be reached"));
         }
 
-        // REGRESSION (production smoke round 2): a preview photo no account can read (Immich's
+        // REGRESSION: a preview photo no account can read (Immich's
         // 400 "Not found or no asset.read access") answered 500 and logged an unhandled exception,
         // where the frame's own /api/Asset answers 404.
         [Test]

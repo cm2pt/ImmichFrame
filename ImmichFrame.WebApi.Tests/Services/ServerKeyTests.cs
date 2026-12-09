@@ -4,7 +4,7 @@ using NUnit.Framework;
 namespace ImmichFrame.WebApi.Tests.Services
 {
     /// <summary>
-    /// A saved key goes only to the server it was saved for (D-F1). These pin which addresses count
+    /// A saved key goes only to the server it was saved for. These pin which addresses count
     /// as that server: the same destination written differently does, anything that could reach
     /// another host, port or scheme doesn't.
     /// </summary>

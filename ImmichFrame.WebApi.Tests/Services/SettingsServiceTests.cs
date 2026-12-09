@@ -453,7 +453,7 @@ namespace ImmichFrame.WebApi.Tests.Services
             return lines;
         }
 
-        // REGRESSION (review F2): the admin page rightly says only "can't read the key file", but the
+        // REGRESSION: the admin page rightly says only "can't read the key file", but the
         // server log said no more, so whoever runs the server couldn't tell which account or file.
         [Test]
         public async Task UpdateAsync_MissingKeyFile_LogsTheAccountAndFile()
@@ -474,7 +474,7 @@ namespace ImmichFrame.WebApi.Tests.Services
                 l.Level == LogLevel.Warning && l.Text.Contains("Family") && l.Text.Contains("/no/such/dir/family.key")));
         }
 
-        // REGRESSION (review F2): at startup an unreadable key file was logged as "…on one line.. Starting
+        // REGRESSION: at startup an unreadable key file was logged as "…on one line.. Starting
         // with the valid subset", without the account or the file.
         [Test]
         public async Task Startup_UnreadableKeyFile_LogsTheAccountAndFile_WithoutADoublePeriod()

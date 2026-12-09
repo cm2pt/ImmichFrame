@@ -30,7 +30,7 @@ public class BloomFilterAssetAccountTrackerTests
     private static Func<IAccountImmichFrameLogic, Task<string>> OnlyIn(IAccountImmichFrameLogic owner, List<IAccountImmichFrameLogic> asked) =>
         async a => { asked.Add(a); await Task.Yield(); return a == owner ? "photo" : throw Api(400); };
 
-    // REGRESSION (review round 4, U1): ForAsset caught a wrong account's refusal only when it was
+    // REGRESSION: ForAsset caught a wrong account's refusal only when it was
     // thrown at once, but a load fails later (its task), so a photo two records claimed was never
     // handed on: the frame got a 404 although the next account had it.
     [Test]
@@ -67,7 +67,7 @@ public class BloomFilterAssetAccountTrackerTests
         Assert.That(asked, Is.EqualTo(new[] { family.Object }));
     }
 
-    // REGRESSION (review round 5, V2): only "not here" was handed on. An account whose key was
+    // REGRESSION: only "not here" was handed on. An account whose key was
     // refused (401/403), that timed out or couldn't be reached failed the photo although the
     // next account that may hold it was fine; that account rests anyway.
     [TestCaseSource(nameof(AccountFailures))]
@@ -91,7 +91,7 @@ public class BloomFilterAssetAccountTrackerTests
         Api(401), Api(403), new TimeoutException(), new TaskCanceledException(), new HttpRequestException("refused"),
     ];
 
-    // V2: the caller's own cancellation still stops the walk.
+    // the caller's own cancellation still stops the walk.
     [Test]
     public async Task ALoad_TheCallerCancelled_IsNotHandedOn()
     {
@@ -132,7 +132,7 @@ public class BloomFilterAssetAccountTrackerTests
         });
     }
 
-    // REGRESSION (review rounds 5 and 6, V1/W1/W2): records of earlier builds were kept for a
+    // REGRESSION: records of earlier builds were kept for a
     // while and then dropped (a window, a count), and a photo outside them went to the first account
     // only. Now a photo dealt before any number of rebuilds, with the admin's preview dealing after
     // each, is found by walking the current accounts, and served by its own.
@@ -242,7 +242,7 @@ public class BloomFilterAssetAccountTrackerTests
         Assert.That(asked, Is.EqualTo(new[] { grandma.Object, friends.Object }));
     }
 
-    // REGRESSION (review round 7, X1): every load got the short deadline once another account could
+    // REGRESSION: every load got the short deadline once another account could
     // stand in, so a healthy but slow Immich (disks waking, a busy NAS: 10 s to the first byte)
     // failed every photo and was rested. A photo its record places is waited for, as upstream does.
     [Test]
@@ -272,7 +272,7 @@ public class BloomFilterAssetAccountTrackerTests
         });
     }
 
-    // REGRESSION (review round 8, P1-R8-1): a photo queued before an account save has no record,
+    // REGRESSION: a photo queued before an account save has no record,
     // so every try was a "wrong try" with the short deadline, even the last one, where no other
     // account is left to stand in. With two accounts and a slow owner (> 8 s), queued photos failed
     // and the owner was rested. The last try is waited for.
@@ -306,7 +306,7 @@ public class BloomFilterAssetAccountTrackerTests
         });
     }
 
-    // REGRESSION (round 7): a photo is looked for account after account, and a load from an
+    // REGRESSION: a photo is looked for account after account, and a load from an
     // account that hangs but doesn't rest yet waited for the HTTP client's 100 s before the walk
     // moved on. With another account to stand in, the load gets the deadline.
     [Test]

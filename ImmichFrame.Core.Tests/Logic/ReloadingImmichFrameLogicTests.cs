@@ -123,7 +123,7 @@ public class ReloadingImmichFrameLogicTests
         }
     }
 
-    // REGRESSION (re-review round 2, S2): a photo batch dealt in the old slideshow order, kept
+    // REGRESSION: a photo batch dealt in the old slideshow order, kept
     // because it came late, was shown after the order changed. A settings change that leaves the
     // accounts alone keeps the logic but drops what was kept.
     [Test]

@@ -316,7 +316,7 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             return mock;
         }
 
-        // REGRESSION (review of Q-F1): an unreachable account still stopped the frame. Each request
+        // REGRESSION: an unreachable account still stopped the frame. Each request
         // waited for it (75 s on macOS, up to 100 s on Linux, every time) before using the others.
         // A slow account must be given up on after a short deadline and left out of that request.
         [Test]
@@ -347,7 +347,7 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             Assert.That(finished, Is.SameAs(work), "GetNextAsset waited for the silent account");
         }
 
-        // REGRESSION (re-review of F1): an ordered slideshow's deck for a big library takes longer
+        // REGRESSION: an ordered slideshow's deck for a big library takes longer
         // than the deadline to build. With one account it was cut off (502), and the account then
         // rested for 2 minutes although the deck was ready. Nobody can stand in, so it's waited for.
         [Test]
@@ -375,7 +375,7 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             });
         }
 
-        // REGRESSION (review of Q-F1): after missing the deadline once, the silent account was asked
+        // REGRESSION: after missing the deadline once, the silent account was asked
         // again by the next request, so every photo still waited the deadline. It rests instead.
         [Test]
         public async Task GetNextAsset_ASilentAccount_IsNotWaitedForAgain()
@@ -402,7 +402,7 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             });
         }
 
-        // REGRESSION (re-review round 2): two screens asking at the same moment joined one shared
+        // REGRESSION: two screens asking at the same moment joined one shared
         // "deal" call and got the very same batch, so in an ordered slideshow they showed the same
         // photos at the same time (and, finishing together, kept joining). Each request must get
         // its own batch: the next photos of the deck.

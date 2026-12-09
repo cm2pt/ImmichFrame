@@ -204,7 +204,7 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
-        // REGRESSION (review F6): at the cap the screen seen longest ago was forgotten even when the
+        // REGRESSION: at the cap the screen seen longest ago was forgotten even when the
         // admin had named it (the bedroom frame, switched off for the summer), while unnamed
         // one-off browsers stayed. Unnamed screens make room first.
         [TestCase(true)]

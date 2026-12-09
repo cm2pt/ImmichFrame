@@ -220,7 +220,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             });
         }
 
-        // REGRESSION (re-review, R3): "       a" was accepted at setup, but the sign-in check trims the
+        // REGRESSION: "       a" was accepted at setup, but the sign-in check trims the
         // password it's sent, so nothing could sign in afterwards: the instance was locked. And an
         // accented password can't be sent by a browser at all (fetch sends Latin-1 bytes, which the
         // server refuses).
@@ -263,7 +263,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             });
         }
 
-        // REGRESSION (re-review, R3): the same through a settings save: a new password with a space at
+        // REGRESSION: the same through a settings save: a new password with a space at
         // either end locked the admin out.
         [Test]
         public async Task PutSettings_ANewPasswordWithASpaceAtTheEnd_Returns400()

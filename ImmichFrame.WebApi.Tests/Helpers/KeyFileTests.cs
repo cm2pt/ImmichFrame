@@ -29,7 +29,7 @@ namespace ImmichFrame.WebApi.Tests.Helpers
 
         private static string? Read(string? path) => KeyFile.TryRead(path, out var key) ? key : null;
 
-        // REGRESSION (review F8): the path was checked, then opened and read. Swapped for a pipe in
+        // REGRESSION: the path was checked, then opened and read. Swapped for a pipe in
         // between, with a writer that sends nothing, the read would wait forever and hold up the
         // save or the startup. What was opened is checked again, so a pipe is never read.
         [Test]

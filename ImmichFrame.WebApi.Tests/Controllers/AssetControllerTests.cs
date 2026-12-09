@@ -268,11 +268,10 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         //     Assert.That(resultBytes, Is.EqualTo(videoBytes));
         // }
 
-        // REGRESSION (re-review round 2, S3, found live): the record of which account holds which
-        // photo listed the accounts of earlier builds, so a photo was loaded through a removed
-        // account (one the current build couldn't see resting), and the frame waited for its
-        // server's timeout. Only the current accounts are asked; and since round 3 (T1) the photo
-        // goes to a current account rather than being refused.
+        // REGRESSION: the record of which account holds which photo listed the accounts of earlier
+        // builds, so a photo was loaded through a removed account (one the current build couldn't
+        // see resting), and the frame waited for its server's timeout. Only the current accounts
+        // are asked, and the photo goes to a current account rather than being refused.
         [Test]
         public async Task APhotoOfARemovedAccount_GoesToACurrentAccount()
         {
@@ -289,9 +288,9 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(after.ForAsset(photo.Id, a => a), Is.SameAs(other.Object), "routed to an account the new build doesn't have");
         }
 
-        // REGRESSION (review round 3, T1): with two accounts, a rebuild kept no record of which
-        // account dealt a queued photo, so it went to the first account only. Since round 7 the
-        // current accounts are walked: a refusal moves on, so the photo still comes from its account.
+        // REGRESSION: with two accounts, a rebuild kept no record of which account dealt a queued
+        // photo, so it went to the first account only. The current accounts are walked: a refusal
+        // moves on, so the photo still comes from its account.
         [Test]
         public async Task ARebuild_StillLoadsAQueuedPhotoFromTheAccountThatHoldsIt()
         {
@@ -326,11 +325,11 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             return account;
         }
 
-        // REGRESSION (review round 3, T1, found live): after any change to an account (an album, people, videos),
-        // the accounts are rebuilt with an empty record of where each photo is, so every photo a
-        // screen had already queued (up to a whole batch) failed with 500 and the frame showed its
-        // error face for a full interval per photo. On 8859206 those photos still loaded.
-        // A photo the current build can't place should be looked up in the current accounts.
+        // REGRESSION: after any change to an account (an album, people, videos), the accounts are
+        // rebuilt with an empty record of where each photo is, so every photo a screen had already
+        // queued (up to a whole batch) failed with 500 and the frame showed its error face for a
+        // full interval per photo. A photo the current build can't place is looked up in the
+        // current accounts.
         [Test]
         public async Task APhotoQueuedBeforeTheAccountsWereRebuilt_StillLoadsFromTheCurrentAccounts()
         {

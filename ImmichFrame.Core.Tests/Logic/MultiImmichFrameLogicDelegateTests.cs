@@ -51,9 +51,9 @@ namespace ImmichFrame.Core.Tests.Logic
             Assert.ThrowsAsync<ApiException>(() => Create(Broken(), Broken()).GetTotalAssets());
         }
 
-        // REGRESSION (re-review, R4): the photo total and the slideshow each kept their own record of
+        // REGRESSION: the photo total and the slideshow each kept their own record of
         // the accounts, so a hung account was asked once by each and its rest wasn't shared.
-        // REGRESSION (re-review round 2, S1): with dealing no longer shared, requests at once must
+        // REGRESSION: with dealing no longer shared, requests at once must
         // still reach a hung account only once: its calls of every kind go one at a time.
         [Test]
         public async Task TheTotalAndTheSlideshow_ShareOneCallToAHungAccount()
@@ -115,7 +115,7 @@ namespace ImmichFrame.Core.Tests.Logic
             return mock;
         }
 
-        // REGRESSION (re-review round 2, S3): a photo both accounts hold (two accounts on one server)
+        // REGRESSION: a photo both accounts hold (two accounts on one server)
         // was loaded from the account that hung, and the frame waited 100 s for it. The one that
         // answers is tried first.
         [Test]
@@ -141,7 +141,7 @@ namespace ImmichFrame.Core.Tests.Logic
             });
         }
 
-        // REGRESSION (review round 7, X1): with two accounts, every photo load got the 8 s deadline,
+        // REGRESSION: with two accounts, every photo load got the 8 s deadline,
         // so a slow but healthy Immich failed every photo and rested. A claimed photo is waited for.
         [Test]
         public async Task GetAsset_AClaimedPhotoFromASlowHealthyAccount_IsWaitedFor()
@@ -168,9 +168,9 @@ namespace ImmichFrame.Core.Tests.Logic
             });
         }
 
-        // REGRESSION (re-review round 2, S3): a photo only a hanging account holds waited for the
-        // HTTP client's timeout; a resting account's photo now fails after the short deadline. (Since
-        // round 7 the other account is then asked too; its refusal doesn't hide the timeout.)
+        // REGRESSION: a photo only a hanging account holds waited for the HTTP client's timeout. A
+        // resting account's photo fails after the short deadline; the other account is then asked
+        // too, and its refusal doesn't hide the timeout.
         [Test]
         public async Task GetAsset_FromARestingAccount_FailsFast()
         {

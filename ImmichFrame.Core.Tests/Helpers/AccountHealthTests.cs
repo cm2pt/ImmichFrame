@@ -113,7 +113,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (re-review of F1): with one account, a slow answer (an 8-second hiccup, a deck
+    // REGRESSION: with one account, a slow answer (an 8-second hiccup, a deck
     // for a big library) was cut off at the deadline. Nobody can stand in, so it's waited for.
     [Test]
     public async Task TheOnlyAccount_IsWaitedForPastTheDeadline()
@@ -126,7 +126,7 @@ public class AccountHealthTests
         Assert.That(answers.Select(a => a.Result), Is.EqualTo(new[] { 5 }));
     }
 
-    // REGRESSION (re-review of F1): an answer that came after the deadline was thrown away, so the
+    // REGRESSION: an answer that came after the deadline was thrown away, so the
     // next request asked again (and an ordered slideshow skipped the photos it had dealt).
     [Test]
     public async Task ALateAnswer_IsGivenToTheNextRequest_WithoutAskingAgain()
@@ -146,7 +146,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (re-review, R4): requests that came while a call to a hung account was in progress
+    // REGRESSION: requests that came while a call to a hung account was in progress
     // each asked it again, piling up calls that ran until the HTTP client's timeout.
     [Test]
     public async Task RequestsAtOnce_ShareTheCallInProgress()
@@ -217,7 +217,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (re-review of F1): with one account, a single slow or failed call (an Immich
+    // REGRESSION: with one account, a single slow or failed call (an Immich
     // restart, an 8-second hiccup) made the frame and Up next fail for the whole 2-minute rest,
     // without asking Immich again although it was back. Resting only helps when another account
     // can stand in: when every account is resting, ask them anyway.
@@ -235,7 +235,7 @@ public class AccountHealthTests
         Assert.That(answers.Select(a => a.Result), Is.EqualTo(new[] { 5 }));
     }
 
-    // REGRESSION (re-review of F1): a call that missed the deadline but then finished (an ordered
+    // REGRESSION: a call that missed the deadline but then finished (an ordered
     // slideshow's deck for a big library takes longer than 8 s to build) still left the account
     // out for 2 minutes, although it had answered. A late success ends the rest.
     [Test]
@@ -255,7 +255,7 @@ public class AccountHealthTests
         Assert.That(answers.Select(a => a.Account.ToString()), Does.Contain("slow"));
     }
 
-    // REGRESSION (re-review round 2, S1): two requests at the same moment shared one "deal" call,
+    // REGRESSION: two requests at the same moment shared one "deal" call,
     // so two screens got the very same photos. Only read-only kinds are shared.
     [Test]
     public async Task DealingCalls_AreNeverShared()
@@ -272,7 +272,7 @@ public class AccountHealthTests
         Assert.That(account.Asked, Is.EqualTo(2));
     }
 
-    // REGRESSION (re-review round 2, S1): instead of sharing, a hanging account rests: while its
+    // REGRESSION: instead of sharing, a hanging account rests: while its
     // call runs past the deadline, other requests leave it out (another account stands in).
     [Test]
     public async Task AHangingAccount_IsLeftOut_NotAskedAgain()
@@ -290,7 +290,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (review round 3, T2): calls to one account went one at a time, so three screens
+    // REGRESSION: calls to one account went one at a time, so three screens
     // asking a slow but healthy Immich (4 s a call) waited 4, 8 and 12 s, and a screen that waited
     // behind another's call went ahead without the account. Until a call is overdue they run side
     // by side.
@@ -314,7 +314,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (review round 4, U2): before any call was overdue, 30 requests at once each made
+    // REGRESSION: before any call was overdue, 30 requests at once each made
     // a call to a freshly hung account: 30 connections. Until it has answered in time, an account
     // gets at most 4 calls at once.
     [Test]
@@ -332,7 +332,7 @@ public class AccountHealthTests
         });
     }
 
-    // U2: once it has answered in time, five screens at once each get their own call at once.
+    // once it has answered in time, five screens at once each get their own call at once.
     [Test]
     public async Task AProvenAccount_TakesFiveScreensAtOnce()
     {
@@ -349,7 +349,7 @@ public class AccountHealthTests
         await Task.WhenAll(screens);
     }
 
-    // U2: an account that answered in time and then hangs gets at most 8 calls at once.
+    // an account that answered in time and then hangs gets at most 8 calls at once.
     [Test]
     public async Task AProvenAccountThatHangs_GetsAtMostEightCallsAtOnce()
     {
@@ -387,7 +387,7 @@ public class AccountHealthTests
         await Task.WhenAll(more);
     }
 
-    // REGRESSION (review round 3, T3): a photo load from an account that hung waited the HTTP
+    // REGRESSION: a photo load from an account that hung waited the HTTP
     // client's 100 s every time, and its failure didn't count, so the account never rested.
     [Test]
     public async Task Load_ThatCantReachTheAccount_RestsIt_AndTheNextLoadFailsFast()
@@ -408,7 +408,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (review round 4, U3): any failure rested the account, so one broken original
+    // REGRESSION: any failure rested the account, so one broken original
     // that Immich answers with a 500 (darth has ~2,000) left the whole account out for 2 minutes.
     [TestCase(500)]
     [TestCase(502)]
@@ -427,7 +427,7 @@ public class AccountHealthTests
         });
     }
 
-    // U3: a dealing call that fails for a reason other than the account's doesn't rest it either;
+    // a dealing call that fails for a reason other than the account's doesn't rest it either;
     // a refused key does.
     [Test]
     public async Task ADealingCall_RestsTheAccount_OnlyForTheAccountsOwnFailures()
@@ -459,7 +459,7 @@ public class AccountHealthTests
         Assert.That(health.IsResting(account, out _), Is.False);
     }
 
-    // While a call to the account is overdue, a load gets the deadline (T3).
+    // While a call to the account is overdue, a load gets the deadline.
     [Test]
     public async Task Load_WhileACallIsOverdue_GetsTheDeadline()
     {
@@ -489,7 +489,7 @@ public class AccountHealthTests
         Assert.That(answers.Select(a => a.Single(x => x.Account == account).Result).Order(), Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
     }
 
-    // REGRESSION (re-review round 2, S1): with nobody to stand in, a hanging account is asked
+    // REGRESSION: with nobody to stand in, a hanging account is asked
     // anyway, but never a second time while its call still runs: the request waits for that call
     // and, when it brings an answer of this kind, takes it.
     [Test]
@@ -512,7 +512,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (re-review round 2, S2): a dealt batch kept from before a settings change (the
+    // REGRESSION: a dealt batch kept from before a settings change (the
     // slideshow's order) was shown after it. A change drops kept answers, and those still on the way.
     [Test]
     public async Task ASettingsChange_DropsLateAnswers()
@@ -531,7 +531,7 @@ public class AccountHealthTests
         Assert.That(answers.Single(a => a.Account == slow).Result, Is.EqualTo(2));
     }
 
-    // REGRESSION (re-review round 2, S3): a photo of a hanging account waited for the HTTP client's
+    // REGRESSION: a photo of a hanging account waited for the HTTP client's
     // 100-second timeout. A resting account's loads get the short deadline; a late one is closed.
     [Test]
     public async Task Load_FromARestingAccount_FailsFast_AndClosesALateAnswer()
@@ -554,7 +554,7 @@ public class AccountHealthTests
         });
     }
 
-    // REGRESSION (review round 7, X3): every photo load to a hung, resting account opened its own
+    // REGRESSION: every photo load to a hung, resting account opened its own
     // connection and waited out the deadline. One load at a time probes it; the rest fail at once.
     [Test]
     public async Task ABurstOfLoads_ToAHungRestingAccount_OpensAtMostOneCall()
@@ -581,7 +581,7 @@ public class AccountHealthTests
         await Task.WhenAll(loads.Select(l => l.ContinueWith(t => _ = t.Exception, TaskScheduler.Default)));
     }
 
-    // X3: a load past its deadline is the probe while it still runs; when it answers, the account is
+    // a load past its deadline is the probe while it still runs; when it answers, the account is
     // back and loads go through again.
     [Test]
     public async Task ALateLoad_IsTheProbe_UntilItEnds()
