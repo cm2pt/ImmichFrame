@@ -40,7 +40,10 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// <summary>Calls at once to an account not yet known to answer in time.</summary>
     public const int MaxCallsUntilProven = 4;
 
-    /// <summary>Calls at once to an account that answers in time (several screens at the same moment).</summary>
+    /// <summary>
+    /// Calls at once to an account that answers in time (several screens at the same moment).
+    /// Photo loads (<see cref="Load{T}"/>) aren't capped: one connection per photo request.
+    /// </summary>
     public const int MaxCalls = 8;
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;

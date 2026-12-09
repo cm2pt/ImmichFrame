@@ -1,3 +1,4 @@
+using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.AccountSelection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,6 +34,35 @@ namespace ImmichFrame.Core.Tests.Logic
                 !ReferenceEquals(tracker.ForAsset(id, [familyWide.Object, grandma.Object], a => a), grandma.Object));
 
             Assert.That(misrouted, Is.LessThanOrEqualTo(5), $"{misrouted} of 100 of Grandma's photos were sent to Family");
+        }
+
+        // REVIEW round 5 (baf1259, found live): the build before is kept only until the next
+        // rebuild, and a build's record exists only once that build has dealt a photo. The admin
+        // autosaves 450 ms after each edit, so two account edits in a row (or an edit and its Undo)
+        // rebuild twice before any screen asks for a new batch: the queued photos' record is gone,
+        // each goes to the first account only, and a photo of any other account fails (404).
+        [Test]
+        public async Task TwoQuickRebuilds_StillFindTheAccountOfAQueuedPhoto()
+        {
+            var tracker = new BloomFilterAssetAccountTracker(NullLogger<BloomFilterAssetAccountTracker>.Instance);
+            var family = Account("http://family.example", "made-up-family", total: 100);
+            var grandma = Account("http://grandma.example", "made-up-grandma", total: 100);
+            var queued = Guid.NewGuid();
+            await tracker.RecordAssetLocation(grandma.Object, queued); // a screen queues Grandma's photo
+
+            Mock<IAccountImmichFrameLogic> familyNow = family, grandmaNow = grandma;
+            for (var edit = 0; edit < 2; edit++) // two autosaved account edits, no new batch in between
+            {
+                familyNow = Account("http://family.example", "made-up-family", total: 100);
+                grandmaNow = Account("http://grandma.example", "made-up-grandma", total: 100);
+                tracker.KeepOnly([familyNow.Object, grandmaNow.Object]);
+            }
+
+            var refused = new ApiException("Not found or no asset.read access", 400, "", new Dictionary<string, IEnumerable<string>>(), null);
+            var loadedFrom = await tracker.ForAssetAsync(queued, [familyNow.Object, grandmaNow.Object], account =>
+                ReferenceEquals(account, familyNow.Object) ? Task.FromException<string>(refused) : Task.FromResult("grandma"));
+
+            Assert.That(loadedFrom, Is.EqualTo("grandma"));
         }
 
         private static Mock<IAccountImmichFrameLogic> Account(string server, string key, int total)

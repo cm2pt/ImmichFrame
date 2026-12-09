@@ -17,15 +17,16 @@ public interface IAssetAccountTracker
 
     /// <summary>
     /// Like <see cref="ForAsset{T}"/> for a load: when the account tried answers that it doesn't
-    /// have the photo (400/404), the next account that may hold it is tried.
+    /// have the photo (400/404), or can't be reached (it rests anyway), the next account that may
+    /// hold it is tried. Cancelling <paramref name="ct"/> stops that.
     /// </summary>
     Task<T> ForAssetAsync<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, Task<T>> f,
-        Func<IAccountImmichFrameLogic, bool>? last = null);
+        Func<IAccountImmichFrameLogic, bool>? last = null, CancellationToken ct = default);
 
     /// <summary>
     /// The accounts were rebuilt. Each new account starts a record of its own (sized for what it
-    /// now shows); the record an account with the same server and key had in the build before is
-    /// kept as a second lookup, for photos a screen queued before the change, until the next rebuild.
+    /// now shows); the recent records of an account with the same server and key stay as later
+    /// lookups, for photos screens queued before the change. Accounts that are gone lose theirs.
     /// </summary>
     void KeepOnly(IEnumerable<IAccountImmichFrameLogic> accounts);
 }
