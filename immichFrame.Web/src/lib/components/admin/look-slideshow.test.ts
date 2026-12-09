@@ -13,3 +13,15 @@ describe('the interval slider', () => {
 		expect(body).toContain('1 min 30 s');
 	});
 });
+
+describe('the interval’s value', () => {
+	it('REGRESSION: sits right after the track, not at the far end of its box', () => {
+		// Right-aligned in its fixed-width box, "45 s" sat about 95 px from the end of the track.
+		const { body } = render(LookSlideshow, {
+			props: { general: { interval: 45 }, onopencaptions: () => {}, onopenweather: () => {} }
+		});
+		const value = /<span\b[^>]*data-slider-value[^>]*>/.exec(body)![0];
+		expect(value).toContain('text-start');
+		expect(value).not.toContain('text-right');
+	});
+});

@@ -144,7 +144,8 @@
 				oninput={(e) => (general.interval = steps[Number(e.currentTarget.value)])}
 			/>
 			<span
-				class="text-label-2 shrink-0 text-right text-[0.875rem] mac:text-[13px] tabular-nums sm:w-20"
+				data-slider-value
+				class="text-label-2 shrink-0 text-start text-[0.875rem] mac:text-[13px] tabular-nums sm:w-20"
 				>{shortDuration(interval)}</span
 			>
 		{/snippet}
