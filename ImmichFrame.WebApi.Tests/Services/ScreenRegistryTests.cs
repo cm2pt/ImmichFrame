@@ -1,3 +1,4 @@
+using ImmichFrame.WebApi.Database;
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Tests.Helpers;
 using Microsoft.EntityFrameworkCore;
@@ -171,16 +172,147 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
-        [Test]
-        public async Task Record_StopsAddingScreensAtTheCap()
+        // REGRESSION: at the cap a new screen was ignored, so a family's new iPad never showed up
+        // because of old screens nobody had forgotten. The screen seen longest ago makes room.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Record_AtTheCap_TheOldestScreenMakesRoom(bool withDb)
         {
-            var registry = CreateRegistry(withDb: false);
-            for (var i = 0; i < ScreenRegistry.MaxScreens + 5; i++)
+            var registry = CreateRegistry(withDb);
+            for (var i = 0; i < ScreenRegistry.MaxScreens; i++)
             {
                 await registry.RecordAsync($"screen-{i}", null, null);
+                _clock.Advance(TimeSpan.FromSeconds(1));
+            }
+            // screen-0 is seen again, so screen-1 is now the oldest.
+            await registry.RecordAsync("screen-0", null, null);
+            _clock.Advance(TimeSpan.FromSeconds(1));
+
+            await registry.RecordAsync("new-ipad", null, null);
+
+            var ids = (await registry.GetScreensAsync()).Select(s => s.ClientIdentifier).ToList();
+            Assert.Multiple(async () =>
+            {
+                Assert.That(ids, Has.Count.EqualTo(ScreenRegistry.MaxScreens));
+                Assert.That(ids, Does.Contain("new-ipad").And.Contain("screen-0").And.Not.Contain("screen-1"));
+                if (withDb)
+                {
+                    await using var db = _db.CreateDbContext();
+                    Assert.That(await db.Screens.AnyAsync(s => s.ClientIdentifier == "screen-1"), Is.False);
+                    Assert.That(await db.Screens.AnyAsync(s => s.ClientIdentifier == "new-ipad"), Is.True);
+                }
+            });
+        }
+
+        // REGRESSION (review F6): at the cap the screen seen longest ago was forgotten even when the
+        // admin had named it (the bedroom frame, switched off for the summer), while unnamed
+        // one-off browsers stayed. Unnamed screens make room first.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task Record_AtTheCap_AnUnnamedScreenMakesRoomBeforeANamedOne(bool withDb)
+        {
+            var registry = CreateRegistry(withDb);
+            for (var i = 0; i < ScreenRegistry.MaxScreens; i++)
+            {
+                await registry.RecordAsync($"screen-{i}", null, null);
+                _clock.Advance(TimeSpan.FromSeconds(1));
+            }
+            await registry.RenameAsync("screen-0", "Bedroom");
+
+            await registry.RecordAsync("new-ipad", null, null);
+
+            var ids = (await registry.GetScreensAsync()).Select(s => s.ClientIdentifier).ToList();
+            Assert.That(ids, Does.Contain("screen-0").And.Contain("new-ipad").And.Not.Contain("screen-1"));
+        }
+
+        [Test]
+        public async Task Record_AtTheCap_EveryScreenNamed_TheOldestNamedOneMakesRoom()
+        {
+            var registry = CreateRegistry(withDb: false);
+            for (var i = 0; i < ScreenRegistry.MaxScreens; i++)
+            {
+                await registry.RecordAsync($"screen-{i}", null, null);
+                await registry.RenameAsync($"screen-{i}", $"Frame {i}");
+                _clock.Advance(TimeSpan.FromSeconds(1));
             }
 
-            Assert.That(await registry.GetScreensAsync(), Has.Count.EqualTo(ScreenRegistry.MaxScreens));
+            await registry.RecordAsync("new-ipad", null, null);
+
+            var ids = (await registry.GetScreensAsync()).Select(s => s.ClientIdentifier).ToList();
+            Assert.That(ids, Does.Contain("new-ipad").And.Not.Contain("screen-0"));
+        }
+
+        /// <summary>The test database, with writes held at a gate until the test lets each one through.</summary>
+        private sealed class GatedDb(SqliteTestDb inner) : IDbContextFactory<SettingsDbContext>
+        {
+            public readonly System.Collections.Concurrent.ConcurrentQueue<TaskCompletionSource> Gates = new();
+
+            public SettingsDbContext CreateDbContext() => inner.CreateDbContext();
+
+            public async Task<SettingsDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+            {
+                if (Gates.TryDequeue(out var gate))
+                {
+                    await gate.Task;
+                }
+
+                return inner.CreateDbContext();
+            }
+        }
+
+        // REGRESSION: a heartbeat wrote the copy of the screen it took before a rename, so when its
+        // write ran last the database went back to the old name (and the next restart showed it).
+        // Every write now saves the screen as it is when the write runs.
+        [Test]
+        public async Task Rename_IsNotUndoneByAHeartbeatWrittenAroundIt()
+        {
+            var gated = new GatedDb(_db);
+            var registry = new ScreenRegistry(gated, _clock, NullLogger<ScreenRegistry>.Instance);
+            await registry.RecordAsync("kitchen", null, null);
+            await registry.RenameAsync("kitchen", "Kitchen");
+            _clock.Advance(ScreenRegistry.PersistInterval);
+
+            var heartbeatGate = new TaskCompletionSource();
+            var renameGate = new TaskCompletionSource();
+            gated.Gates.Enqueue(heartbeatGate);
+            gated.Gates.Enqueue(renameGate);
+            var heartbeat = registry.RecordAsync("kitchen", "iPad", null); // due a write, held at its gate
+            var rename = registry.RenameAsync("kitchen", "Hall");         // waits for the heartbeat's write
+
+            heartbeatGate.SetResult();
+            await heartbeat;
+            async Task<string?> SavedName()
+            {
+                await using var db = _db.CreateDbContext();
+                return (await db.Screens.AsNoTracking().SingleAsync(s => s.ClientIdentifier == "kitchen")).Name;
+            }
+            Assert.That(await SavedName(), Is.EqualTo("Hall"), "the heartbeat wrote a copy taken before the rename");
+
+            renameGate.SetResult();
+            await rename;
+            Assert.That(await SavedName(), Is.EqualTo("Hall"));
+        }
+
+        // A screen forgotten while a write for it waited isn't written back.
+        [Test]
+        public async Task Forget_IsNotUndoneByAWaitingWrite()
+        {
+            var gated = new GatedDb(_db);
+            var registry = new ScreenRegistry(gated, _clock, NullLogger<ScreenRegistry>.Instance);
+            await registry.RecordAsync("kitchen", null, null);
+            await registry.RecordAsync("hall", null, null);
+            _clock.Advance(ScreenRegistry.PersistInterval);
+
+            var gate = new TaskCompletionSource();
+            gated.Gates.Enqueue(gate);
+            var hallWrite = registry.RecordAsync("hall", null, null);      // holds the write lock
+            var kitchenWrite = registry.RecordAsync("kitchen", null, null); // waits behind it
+            var forget = registry.ForgetAsync("kitchen");
+            gate.SetResult();
+            await Task.WhenAll(hallWrite, kitchenWrite, forget);
+
+            await using var db = _db.CreateDbContext();
+            Assert.That(await db.Screens.Select(s => s.ClientIdentifier).ToListAsync(), Is.EqualTo(new[] { "hall" }));
         }
 
         [Test]

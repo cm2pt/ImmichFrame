@@ -37,5 +37,14 @@ namespace ImmichFrame.Core.Interfaces
         Task<IEnumerable<(IAccountImmichFrameLogic, AssetResponseDto)>> GetAssets();
         Task<IEnumerable<(IAccountImmichFrameLogic, AssetResponseDto)>> PeekAssets() => GetAssets();
         T ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, T> f);
+
+        /// <summary>For a load: when the account tried doesn't have the photo, the next one that may is tried.</summary>
+        Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, Task<T>> f) => ForAsset(assetId, f);
+
+        /// <summary>
+        /// Like <see cref="ForAssetAsync{T}(Guid, Func{IAccountImmichFrameLogic, Task{T}})"/>; <paramref name="f"/> also
+        /// gets whether the try is a sure one (the record claims the asset for that account, or it's the last left).
+        /// </summary>
+        Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, bool, Task<T>> f) => ForAsset(assetId, a => f(a, true));
     }
 }

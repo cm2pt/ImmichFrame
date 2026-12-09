@@ -9,6 +9,7 @@ using ImmichFrame.Core.Api;
 using ImmichFrame.WebApi.Models;
 using ImmichFrame.WebApi.Tests.Mocks;
 using ImmichFrame.Core.Interfaces; // Added this back
+using ImmichFrame.Core.Logic.AccountSelection;
 using System.Text.Json;
 using NUnit.Framework;
 
@@ -165,7 +166,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         // Builds a valid AssetResponseDto from the generated client types. Only the
         // fields required by the schema are set; pass type/duration to reuse this for
         // video assets. Changes to the OpenAPI schema surface here as compile errors.
-        private static AssetResponseDto BuildAssetResponse(
+        internal static AssetResponseDto BuildAssetResponse(
             Guid id,
             AssetTypeEnum type = AssetTypeEnum.IMAGE,
             int? duration = null)
@@ -266,5 +267,89 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         //     var resultBytes = await response.Content.ReadAsByteArrayAsync();
         //     Assert.That(resultBytes, Is.EqualTo(videoBytes));
         // }
+
+        // REGRESSION (re-review round 2, S3, found live): the record of which account holds which
+        // photo listed the accounts of earlier builds, so a photo was loaded through a removed
+        // account (one the current build couldn't see resting), and the frame waited for its
+        // server's timeout. Only the current accounts are asked; and since round 3 (T1) the photo
+        // goes to a current account rather than being refused.
+        [Test]
+        public async Task APhotoOfARemovedAccount_GoesToACurrentAccount()
+        {
+            var make = _factory.Services.GetRequiredService<Func<IList<IAccountImmichFrameLogic>, ImmichFrame.Core.Helpers.AccountHealth, IAccountSelectionStrategy>>();
+            var photo = new AssetResponseDto { Id = Guid.NewGuid(), Type = AssetTypeEnum.IMAGE };
+            var removed = Account("http://old.example", "made-up-old", photo);
+            var health = new ImmichFrame.Core.Helpers.AccountHealth(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+            var before = make([removed.Object], health);
+            await before.GetNextAsset();
+            var other = Account("http://new.example", "made-up-new", photo);
+            var after = make([other.Object], health);
+
+            Assert.That(after.ForAsset(photo.Id, a => a), Is.SameAs(other.Object), "routed to an account the new build doesn't have");
+        }
+
+        // REGRESSION (review round 3, T1): with two accounts, a rebuild kept no record of which
+        // account dealt a queued photo, so it went to the first account only. Since round 7 the
+        // current accounts are walked: a refusal moves on, so the photo still comes from its account.
+        [Test]
+        public async Task ARebuild_StillLoadsAQueuedPhotoFromTheAccountThatHoldsIt()
+        {
+            var make = _factory.Services.GetRequiredService<Func<IList<IAccountImmichFrameLogic>, ImmichFrame.Core.Helpers.AccountHealth, IAccountSelectionStrategy>>();
+            var photo = new AssetResponseDto { Id = Guid.NewGuid(), Type = AssetTypeEnum.IMAGE };
+            var health = new ImmichFrame.Core.Helpers.AccountHealth(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            var first = Account("http://first.example", "made-up-1", null);
+            var grandma = Account("http://second.example", "made-up-2", photo);
+            first.Setup(a => a.GetTotalAssets()).ReturnsAsync(0);
+
+            await make([first.Object, grandma.Object], health).GetNextAsset(); // grandma deals the photo
+            var firstAgain = Account("http://first.example", "made-up-1", null);
+            var grandmaAgain = Account("http://second.example", "made-up-2", null); // an album changed
+            var after = make([firstAgain.Object, grandmaAgain.Object], health);
+
+            var refused = new ImmichFrame.Core.Api.ApiException("Not found or no asset.read access", 400, "", new Dictionary<string, IEnumerable<string>>(), null);
+            var from = await after.ForAssetAsync(photo.Id, a =>
+                ReferenceEquals(a, grandmaAgain.Object) ? Task.FromResult("grandma") : Task.FromException<string>(refused));
+
+            Assert.That(from, Is.EqualTo("grandma"));
+        }
+
+        private static Mock<IAccountImmichFrameLogic> Account(string server, string key, AssetResponseDto? next)
+        {
+            var settings = new Mock<IAccountSettings>();
+            settings.SetupGet(s => s.ImmichServerUrl).Returns(server);
+            settings.SetupGet(s => s.ApiKey).Returns(key);
+            var account = new Mock<IAccountImmichFrameLogic>();
+            account.SetupGet(a => a.AccountSettings).Returns(settings.Object);
+            account.Setup(a => a.GetTotalAssets()).ReturnsAsync(10);
+            account.Setup(a => a.GetNextAsset()).ReturnsAsync(next);
+            return account;
+        }
+
+        // REGRESSION (review round 3, T1, found live): after any change to an account (an album, people, videos),
+        // the accounts are rebuilt with an empty record of where each photo is, so every photo a
+        // screen had already queued (up to a whole batch) failed with 500 and the frame showed its
+        // error face for a full interval per photo. On 8859206 those photos still loaded.
+        // A photo the current build can't place should be looked up in the current accounts.
+        [Test]
+        public async Task APhotoQueuedBeforeTheAccountsWereRebuilt_StillLoadsFromTheCurrentAccounts()
+        {
+            var make = _factory.Services.GetRequiredService<Func<IList<IAccountImmichFrameLogic>, ImmichFrame.Core.Helpers.AccountHealth, IAccountSelectionStrategy>>();
+            var photo = new AssetResponseDto { Id = Guid.NewGuid(), Type = AssetTypeEnum.IMAGE };
+            var old = new Mock<IAccountImmichFrameLogic>();
+            old.Setup(a => a.GetTotalAssets()).ReturnsAsync(10);
+            old.Setup(a => a.GetNextAsset()).ReturnsAsync(photo);
+            var health = new ImmichFrame.Core.Helpers.AccountHealth(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+            var before = make([old.Object], health);
+            await before.GetNextAsset(); // the screen queues the photo
+            var current = new Mock<IAccountImmichFrameLogic>(); // the same account, rebuilt
+            var after = make([current.Object], health);
+
+            IAccountImmichFrameLogic? used = null;
+            Assert.DoesNotThrow(() => used = after.ForAsset(photo.Id, a => a),
+                "a queued photo was refused after an account setting changed");
+            Assert.That(used, Is.SameAs(current.Object));
+        }
     }
 }

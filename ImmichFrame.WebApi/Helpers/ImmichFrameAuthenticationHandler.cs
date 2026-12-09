@@ -26,6 +26,15 @@ public class ImmichFrameAuthenticationHandler : AuthenticationHandler<Authentica
         var authorizeAttribute = endpoint?.Metadata?.GetMetadata<IAuthorizeData>();
         var allowAnonymous = endpoint?.Metadata?.GetMetadata<IAllowAnonymous>();
 
+        // As the default scheme this handler runs for every request, including the admin
+        // endpoints, which name their own scheme. Their bearer token is the admin password, not
+        // the frame's secret: that's no attempt at the secret, so don't judge (or log) it as one.
+        if (authorizeAttribute?.AuthenticationSchemes is { Length: > 0 } schemes
+            && !schemes.Split(',').Select(s => s.Trim()).Contains(Scheme.Name))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
         if (_authenticationSecret == null || authorizeAttribute == null || allowAnonymous != null)
         {
             // No auth is required

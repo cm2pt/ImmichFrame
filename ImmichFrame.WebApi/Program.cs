@@ -102,9 +102,15 @@ builder.Services.AddSingleton<IServerBehaviorSettings>(srv => srv.GetRequiredSer
 // Register services
 builder.Services.AddSingleton<IWeatherService, OpenWeatherMapService>();
 builder.Services.AddSingleton<ICalendarService, IcalCalendarService>();
+// One record of where each photo is, kept across rebuilds of the accounts (photos a screen queued
+// before a change still load); each rebuild drops the accounts that are gone.
 builder.Services.AddSingleton<IAssetAccountTracker, BloomFilterAssetAccountTracker>();
-builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, IAccountSelectionStrategy>>(srv =>
-    accounts => ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts));
+builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, AccountHealth, IAccountSelectionStrategy>>(srv =>
+    (accounts, health) =>
+    {
+        srv.GetRequiredService<IAssetAccountTracker>().KeepOnly(accounts);
+        return ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts, health);
+    });
 builder.Services.AddHttpClient(); // Ensures IHttpClientFactory is available
 builder.Services.AddImmichApiHttpClient(); // Client carrying the Immich API key; must not follow redirects
 
@@ -137,6 +143,7 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddAuthorization(options => { options.AddPolicy("AllowAnonymous", policy => policy.RequireAssertion(context => true)); });
 
 builder.Services.AddSingleton<AdminAuthService>();
+builder.Services.AddSingleton(new AdminSignInThrottle(TimeProvider.System));
 // In file mode no database factory is registered: screens are then kept in memory only.
 builder.Services.AddSingleton(sp => new ScreenRegistry(
     sp.GetService<IDbContextFactory<SettingsDbContext>>(),

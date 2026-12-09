@@ -143,7 +143,8 @@ namespace ImmichFrame.WebApi.Controllers
         /// <summary>
         /// The settings for editing. Immich API keys and the weather key come as placeholders
         /// ("saved-key:…"), never as the keys themselves; a save that sends a placeholder back
-        /// keeps that key (SettingsService.ResolveSavedKey). The frame secret stays readable: the
+        /// keeps that key, and only for the same server (<see cref="SettingsService.ResolveAccountKey"/>,
+        /// <see cref="SettingsService.ResolveWeatherKey"/>). The frame secret stays readable: the
         /// page shows it to set up screens.
         /// </summary>
         [HttpGet("Settings", Name = "GetAdminSettings")]
@@ -161,12 +162,12 @@ namespace ImmichFrame.WebApi.Controllers
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<ActionResult<SettingsUpdateResultDto>> UpdateSettings([FromBody] ServerSettings settings)
         {
-            Core.Interfaces.IServerSettings validated;
+            SettingsSaveResult saved;
             try
             {
                 // If-Match: "<version>" — the version the page loaded. Without it (scripts, old
                 // pages) the save goes through as before.
-                validated = await _settingsService.UpdateAsync(settings, ExpectedVersion());
+                saved = await _settingsService.UpdateAsync(settings, ExpectedVersion());
             }
             catch (SettingsNotValidException ex)
             {
@@ -179,7 +180,10 @@ namespace ImmichFrame.WebApi.Controllers
                 Response.Headers.ETag = $"\"{ex.CurrentVersion}\"";
                 return Problem(detail: "The settings were changed somewhere else since this page loaded them.", statusCode: StatusCodes.Status409Conflict);
             }
-            Response.Headers.ETag = $"\"{_settingsService.CurrentVersion}\"";
+            // The version this save wrote, not whatever is current by now: another save may have
+            // landed since, and the page must not take that one's version as its own.
+            Response.Headers.ETag = $"\"{saved.Version}\"";
+            var validated = saved.Settings;
 
             // Non-blocking checks: saving is allowed even if a server is currently unreachable
             // (e.g. pre-provisioning), but the admin should know about it.
@@ -193,23 +197,21 @@ namespace ImmichFrame.WebApi.Controllers
         }
 
         [HttpPost("Settings/TestAccount", Name = "TestAccount")]
-        public async Task<AccountTestResultDto> TestAccount([FromBody] ServerAccountSettings account)
+        [ProducesResponseType(typeof(AccountTestResultDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<AccountTestResultDto>> TestAccount([FromBody] ServerAccountSettings account)
         {
-            // A saved key arrives as its placeholder: use the real one.
-            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
-            try
+            if (PrepareAccount(account, out var refused) is { } problem)
             {
-                account.ValidateAndInitialize(); // resolves ApiKeyFile if given
-            }
-            catch (Exception ex)
-            {
-                return new AccountTestResultDto { Success = false, Message = ImmichErrors.DescribeSettings(ex, account.ApiKeyFile) };
+                if (refused != null) return refused;
+                return new AccountTestResultDto { Success = false, Message = problem };
             }
 
             var check = await ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory);
             return new AccountTestResultDto { Success = check.Success, Message = check.Message, Version = check.Version };
         }
-            [HttpGet("Info", Name = "GetAdminInfo")]
+
+        [HttpGet("Info", Name = "GetAdminInfo")]
         public AdminInfoDto GetInfo()
         {
             return new AdminInfoDto
@@ -224,17 +226,14 @@ namespace ImmichFrame.WebApi.Controllers
         /// the account settings in the body, so it works for an account that isn't saved yet.
         /// </summary>
         [HttpPost("Library", Name = "GetAccountLibrary")]
-        public async Task<AccountLibraryDto> GetAccountLibrary([FromBody] ServerAccountSettings account)
+        [ProducesResponseType(typeof(AccountLibraryDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<AccountLibraryDto>> GetAccountLibrary([FromBody] ServerAccountSettings account)
         {
-            // A saved key arrives as its placeholder: use the real one.
-            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
-            try
+            if (PrepareAccount(account, out var refused) is { } problem)
             {
-                account.ValidateAndInitialize(); // resolves ApiKeyFile if given
-            }
-            catch (Exception ex)
-            {
-                return new AccountLibraryDto { Success = false, Message = ImmichErrors.DescribeSettings(ex, account.ApiKeyFile) };
+                if (refused != null) return refused;
+                return new AccountLibraryDto { Success = false, Message = problem };
             }
 
             return await ImmichAccountLibrary.Load(account, _httpClientFactory);
@@ -245,35 +244,87 @@ namespace ImmichFrame.WebApi.Controllers
         /// under Include. Takes the settings in the body, so unsaved changes count.
         /// </summary>
         [HttpPost("Library/Count", Name = "CountMatchingAssets")]
-        public async Task<MatchingCountDto> CountMatchingAssets([FromBody] ServerAccountSettings account)
+        [ProducesResponseType(typeof(MatchingCountDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<MatchingCountDto>> CountMatchingAssets([FromBody] ServerAccountSettings account)
         {
-            // A saved key arrives as its placeholder: use the real one.
-            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
-            try
+            if (PrepareAccount(account, out var refused) is { } problem)
             {
-                account.ValidateAndInitialize(); // resolves ApiKeyFile if given
-            }
-            catch (Exception ex)
-            {
-                return new MatchingCountDto { Message = ex.Message };
+                if (refused != null) return refused;
+                return new MatchingCountDto { Message = problem };
             }
 
             return await ImmichAccountLibrary.CountMatching(account, _httpClientFactory);
         }
 
+        /// <summary>
+        /// Readies an account the page sent for a request to its server: the saved key behind a
+        /// placeholder, or the key file's content. Returns null when it's ready; otherwise the
+        /// problem in words, shown at the account, and in <paramref name="refused"/> a 400 when
+        /// the placeholder's key may not be used here at all (saved for another server, or no
+        /// longer saved): a saved key only ever goes to the server it was saved for.
+        /// </summary>
+        private string? PrepareAccount(ServerAccountSettings account, out ActionResult? refused)
+        {
+            refused = null;
+            try
+            {
+                account.ApiKey = _settingsService.ResolveAccountKey(account.ApiKey, account.ImmichServerUrl);
+            }
+            catch (SettingsNotValidException ex)
+            {
+                refused = Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
+                return ex.Message;
+            }
+
+            try
+            {
+                account.ValidateAndInitialize(); // reads ApiKeyFile if given
+            }
+            catch (Exception ex)
+            {
+                if (ex is KeyFileException keyFile)
+                {
+                    KeyFile.LogProblem(_logger, Microsoft.Extensions.Logging.LogLevel.Warning, string.IsNullOrWhiteSpace(account.Name) ? account.ImmichServerUrl : account.Name, keyFile.Path);
+                }
+
+                return ImmichErrors.DescribeSettings(ex);
+            }
+
+            // The key travels in a request header, which can't hold a line break.
+            return KeyFile.IsJustAKey(account.ApiKey)
+                ? null
+                : "An API key has no spaces or line breaks. Check that it’s copied in full, and nothing else.";
+        }
+
         /// <summary>The place name the frame will show for a weather location (unsaved values work).</summary>
         [HttpPost("Weather/Place", Name = "GetWeatherPlace")]
-        public Task<WeatherPlaceDto> GetWeatherPlace([FromBody] WeatherPlaceRequestDto request)
+        [ProducesResponseType(typeof(WeatherPlaceDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<WeatherPlaceDto>> GetWeatherPlace([FromBody] WeatherPlaceRequestDto request)
         {
-            request.ApiKey = _settingsService.ResolveSavedKey(request.ApiKey);
-            return WeatherPlace.Lookup(request);
+            if (WeatherKeyRefused(request.ApiKey, out var key) is { } refused) return refused;
+            request.ApiKey = key;
+            return await WeatherPlace.Lookup(request);
         }
 
         [HttpPost("Weather/Search", Name = "SearchWeatherPlaces")]
-        public Task<WeatherSearchDto> SearchWeatherPlaces([FromBody] WeatherSearchRequestDto request)
+        [ProducesResponseType(typeof(WeatherSearchDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<WeatherSearchDto>> SearchWeatherPlaces([FromBody] WeatherSearchRequestDto request)
         {
-            request.ApiKey = _settingsService.ResolveSavedKey(request.ApiKey);
-            return WeatherPlace.Search(request);
+            if (WeatherKeyRefused(request.ApiKey, out var key) is { } refused) return refused;
+            request.ApiKey = key;
+            return await WeatherPlace.Search(request);
+        }
+
+        /// <summary>A 400 for a placeholder that isn't the saved weather key (only that one goes to OpenWeatherMap).</summary>
+        private ActionResult? WeatherKeyRefused(string? sent, out string? key)
+        {
+            key = _settingsService.ResolveWeatherKey(sent);
+            return key == null && sent != null
+                ? Problem(detail: SettingsService.WeatherKeyChangedMessage, statusCode: StatusCodes.Status400BadRequest)
+                : null;
         }
 
         [HttpGet("Screens", Name = "GetScreens")]

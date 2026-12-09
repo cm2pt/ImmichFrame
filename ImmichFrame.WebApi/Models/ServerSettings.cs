@@ -1,5 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 using ImmichFrame.Core.Interfaces;
+using ImmichFrame.WebApi.Helpers;
 using YamlDotNet.Serialization;
 
 namespace ImmichFrame.WebApi.Models;
@@ -85,7 +86,15 @@ public class ServerAccountSettings : IAccountSettings
     /// <summary>What the admin page calls this account (e.g. "Family"). Only a label: the frame never shows it.</summary>
     public string? Name { get; set; }
     public string ImmichServerUrl { get; set; } = string.Empty;
-    public string ApiKey { get; set; } = string.Empty;
+    private string _apiKey = string.Empty;
+
+    /// <summary>The Immich API key. Null (as the admin page sends for an account with a key file)
+    /// reads as no key.</summary>
+    public string ApiKey
+    {
+        get => _apiKey;
+        set => _apiKey = value ?? string.Empty;
+    }
     public string? ApiKeyFile { get; set; } = null;
     public bool ShowMemories { get; set; } = false;
     public bool ShowOnThisDayMemories { get; set; } = true;
@@ -114,7 +123,7 @@ public class ServerAccountSettings : IAccountSettings
             {
                 throw new Exception("Cannot specify both ApiKey and ApiKeyFile. Please provide only one.");
             }
-            ApiKey = File.ReadAllText(ApiKeyFile).Trim();
+            ApiKey = KeyFile.Read(ApiKeyFile);
         }
 
         if (string.IsNullOrWhiteSpace(ApiKey))

@@ -66,6 +66,12 @@ password stored in the database — if you ever lock yourself out by saving a wr
 set `IMMICHFRAME_ADMIN_PASSWORD` and restart the container to regain access. It does not
 open the admin UI when `IMMICHFRAME_CONFIG_SOURCE=file`.
 
+After five wrong admin passwords in a row, ImmichFrame makes the next try wait: 5 seconds
+at first, doubling up to a minute, counted per address. Behind a reverse proxy the address
+is the proxy's, so everyone coming through it shares that count: a wrong guess elsewhere can
+make you wait too. A right password, or a quarter of an hour without a wrong one, starts
+the count afresh.
+
 :::caution
 The admin UI exposes your Immich API keys to authenticated admins and transmits them in
 plain text. Run ImmichFrame behind HTTPS (e.g. a reverse proxy) if it is reachable from

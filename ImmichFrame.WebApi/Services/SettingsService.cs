@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.WebApi.Database;
+using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Helpers.Config;
 using ImmichFrame.WebApi.Models;
 using Microsoft.Data.Sqlite;
@@ -18,6 +19,9 @@ public class SettingsHistoryEntryDto
     /// <summary>What this save changed compared with the version before it. Secret values never appear.</summary>
     public List<string> Changes { get; set; } = new();
 }
+
+/// <summary>A save that went through: the settings now in use, and the version it was saved as.</summary>
+public record SettingsSaveResult(IServerSettings Settings, long Version);
 
 public record SettingsServiceOptions(string ConfigPath, SettingsSource Source = SettingsSource.Database);
 
@@ -242,7 +246,7 @@ public class SettingsService : ISettingsProvider
         }
         catch (Exception ex)
         {
-            _logger.LogCritical("Existing configuration is invalid and was not imported: {message}. Fix the configuration and restart.", ex.Message);
+            _logger.LogCritical("Existing configuration is invalid and was not imported: {message}. Fix the configuration and restart.", ex.Message.TrimEnd('.', ' '));
             _raw = raw;
             _current = ValidateOrSafeMode(raw);
             return;
@@ -270,11 +274,13 @@ public class SettingsService : ISettingsProvider
 
     /// <param name="expectedVersion">The version the change was made from (the admin page's
     /// If-Match); a save from an older version is refused with <see cref="SettingsConflictException"/>.</param>
-    public async Task<IServerSettings> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
+    /// <returns>The settings and the version this save wrote (read under the lock, so a save
+    /// that lands right after can't be mistaken for this one).</returns>
+    public async Task<SettingsSaveResult> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
     {
         EnsureMutable();
         ResolveSavedKeys(raw);
-        CheckAdminInput(raw);
+        CheckAdminInput(raw, _logger);
         var validated = NormalizeAndValidate(raw);
 
         await _updateLock.WaitAsync();
@@ -282,6 +288,12 @@ public class SettingsService : ISettingsProvider
         {
             if (expectedVersion is { } expected && expected != _version)
                 throw new SettingsConflictException(_version);
+            // Only a new password is checked: one saved before this rule (or sent back unchanged
+            // by the page) must not block every other save.
+            var password = raw.GeneralSettingsImpl?.AdminPassword;
+            if (!string.IsNullOrEmpty(password) && password != _raw.GeneralSettingsImpl?.AdminPassword
+                && AdminPasswordProblem(password, AdminPasswordTooShortChangeMessage) is { } problem)
+                throw new SettingsNotValidException(problem);
             return await PersistAsync(raw, validated);
         }
         finally
@@ -289,6 +301,44 @@ public class SettingsService : ISettingsProvider
             _updateLock.Release();
         }
     }
+
+    /// <summary>The fewest characters an admin password set here may have (an environment password isn't checked).</summary>
+    public const int MinAdminPasswordLength = 8;
+
+    /// <summary>The setup screen's answer to a password that's too short.</summary>
+    public const string AdminPasswordTooShortMessage = "Use at least 8 characters.";
+
+    /// <summary>A settings save's answer to a new admin password that's too short.</summary>
+    public const string AdminPasswordTooShortChangeMessage = "The admin password is too short. Use at least 8 characters.";
+
+    /// <summary>The answer to a password with a space at either end, which could never sign in.</summary>
+    public const string AdminPasswordSpaceMessage = "A password can’t start or end with a space.";
+
+    /// <summary>The answer to a password with characters a browser can't send in a request header.</summary>
+    public const string AdminPasswordCharactersMessage =
+        "A password can only use unaccented letters, numbers, spaces and symbols.";
+
+    /// <summary>
+    /// What's wrong with an admin password set here, or null. Every password accepted must be
+    /// able to sign in: the admin page sends it in the Authorization header, which the server
+    /// trims and a browser can only fill with plain ASCII (fetch refuses anything past U+00FF,
+    /// and the server refuses the Latin-1 bytes it sends for accented letters).
+    /// </summary>
+    internal static string? AdminPasswordProblem(string password, string tooShortMessage)
+    {
+        if (password.Length > 0 && (char.IsWhiteSpace(password[0]) || char.IsWhiteSpace(password[^1])))
+            return AdminPasswordSpaceMessage;
+        if (password.Any(c => c is < ' ' or > '~'))
+            return AdminPasswordCharactersMessage;
+        return IsLongEnoughAdminPassword(password) ? null : tooShortMessage;
+    }
+
+    /// <summary>
+    /// At least <see cref="MinAdminPasswordLength"/> characters as a person counts them: an
+    /// emoji or an accented letter made of several code points is one.
+    /// </summary>
+    internal static bool IsLongEnoughAdminPassword(string? password) =>
+        password != null && new System.Globalization.StringInfo(password).LengthInTextElements >= MinAdminPasswordLength;
 
     /// <summary>
     /// Claims a never-configured instance by writing the initial admin password. The
@@ -305,6 +355,11 @@ public class SettingsService : ISettingsProvider
             if (!setupRequired())
             {
                 return SetupResult.AlreadyClaimed;
+            }
+
+            if (AdminPasswordProblem(adminPassword, AdminPasswordTooShortMessage) is { } problem)
+            {
+                throw new SettingsNotValidException(problem);
             }
 
             var raw = Clone(_raw);
@@ -327,7 +382,7 @@ public class SettingsService : ISettingsProvider
     /// webhook that isn't a web address). Only for saves from the page: config files and older
     /// versions being restored load as before.
     /// </summary>
-    internal static void CheckAdminInput(ServerSettings raw)
+    internal static void CheckAdminInput(ServerSettings raw, ILogger? logger = null)
     {
         static bool IsWebAddress(string? value) => IsWebLink(value);
 
@@ -338,19 +393,19 @@ public class SettingsService : ISettingsProvider
             var name = CleanName(account.Name) is { Length: > 0 } clean ? clean : $"Account {i + 1}";
             if (!IsWebAddress(account.ImmichServerUrl))
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
-            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
-                throw new SettingsNotValidException($"{name}: there’s no key file at {account.ApiKeyFile} on the ImmichFrame server.");
             if (!string.IsNullOrWhiteSpace(account.ApiKey) && !string.IsNullOrWhiteSpace(account.ApiKeyFile))
                 throw new SettingsNotValidException($"{name}: use either an API key or a key file, not both.");
             // The key goes into a request header: a file with more than the key (several lines, a
-            // config file) would save and then break every request to Immich.
-            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile))
+            // config file) would save and then break every request to Immich. One message for
+            // every problem, so a save can't tell which files exist on the server.
+            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !KeyFile.TryRead(account.ApiKeyFile, out _))
             {
-                var key = ReadKeyFile(account.ApiKeyFile)
-                    ?? throw new SettingsNotValidException($"{name}: ImmichFrame can’t read the key file at {account.ApiKeyFile}. Check its permissions.");
-                if (!IsJustAKey(key))
-                    throw new SettingsNotValidException($"{name}: the key file at {account.ApiKeyFile} must hold just the API key, on one line.");
+                if (logger != null) KeyFile.LogProblem(logger, LogLevel.Warning, name, account.ApiKeyFile);
+                throw new SettingsNotValidException($"{name}: {KeyFile.Problem}");
             }
+            // A typed key with a line break would save, then fail building the slideshow.
+            if (!string.IsNullOrEmpty(account.ApiKey) && !KeyFile.IsJustAKey(account.ApiKey))
+                throw new SettingsNotValidException($"{name}: an API key has no spaces or line breaks. Check that it’s copied in full, and nothing else.");
             if (account.ImagesFromDays is < 1 or > 36500)
                 throw new SettingsNotValidException($"{name}: “Taken in the last” must be a whole number of days from 1 to 36,500.");
             if (account.Rating is < 0 or > 5)
@@ -531,34 +586,6 @@ public class SettingsService : ISettingsProvider
             m => m.Groups[1].Value.ToLowerInvariant() + m.Groups[2].Value.ToLowerInvariant());
     }
 
-    /// <summary>
-    /// A key file's content, trimmed; null when it can't be read (permissions, gone since the
-    /// existence check, not a regular file, or too big to be a key). Never throws: an unreadable
-    /// file is the admin's to fix, and must say so rather than fail every save with a 500.
-    /// </summary>
-    internal static string? ReadKeyFile(string path)
-    {
-        try
-        {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Attributes.HasFlag(FileAttributes.Directory) || info.Length > 4096)
-                return null;
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream);
-            var buffer = new char[4097];
-            var read = reader.ReadBlock(buffer, 0, buffer.Length);
-            return read > 4096 ? null : new string(buffer, 0, read).Trim();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>An API key as a header can carry it: some text, no spaces or control characters.</summary>
-    internal static bool IsJustAKey(string key) =>
-        key.Length > 0 && !key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));
-
     /// <summary>A CSS size the frame can use: "17px", "1.2rem", "110%".</summary>
     internal static bool IsTextSize(string value) =>
         System.Text.RegularExpressions.Regex.IsMatch(value, @"^[0-9]+(\.[0-9]+)?(px|rem|em|%)\z");
@@ -590,7 +617,7 @@ public class SettingsService : ISettingsProvider
                && lat is >= -90 and <= 90 && lon is >= -180 and <= 180;
     }
 
-    private static ServerSettings NormalizeAndValidate(ServerSettings raw)
+    private ServerSettings NormalizeAndValidate(ServerSettings raw)
     {
         Normalize(raw);
         var validated = Clone(raw);
@@ -598,10 +625,12 @@ public class SettingsService : ISettingsProvider
         {
             validated.Validate();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (KeyFileException ex)
         {
-            // Reading a key file failed (restoring a version whose file has changed since): say so in
-            // words, not .NET's "Access to the path … is denied."
+            // Restoring a version whose key file has changed since.
+            var accounts = raw.AccountsImpl?.ToList() ?? [];
+            var index = accounts.FindIndex(a => a.ApiKeyFile == ex.Path);
+            KeyFile.LogProblem(_logger, LogLevel.Warning, index < 0 ? "An account" : LogName(accounts[index], index), ex.Path);
             throw new SettingsNotValidException("ImmichFrame can’t read an account’s key file. Check the file and its permissions.", ex);
         }
         catch (Exception ex)
@@ -613,7 +642,7 @@ public class SettingsService : ISettingsProvider
     }
 
     /// <summary>Writes the settings and publishes them. Caller must hold <see cref="_updateLock"/>.</summary>
-    private async Task<IServerSettings> PersistAsync(ServerSettings raw, ServerSettings validated, long? restoredFrom = null)
+    private async Task<SettingsSaveResult> PersistAsync(ServerSettings raw, ServerSettings validated, long? restoredFrom = null)
     {
         await using var db = await RequireDbFactory().CreateDbContextAsync();
         var row = await db.SettingsDocuments.FindAsync(1);
@@ -673,7 +702,7 @@ public class SettingsService : ISettingsProvider
             _logger.LogError(ex, "Settings were saved, but applying them failed");
         }
 
-        return validated;
+        return new SettingsSaveResult(validated, row.Version);
     }
 
     private static async Task TrimHistoryAsync(SettingsDbContext db)
@@ -773,7 +802,7 @@ public class SettingsService : ISettingsProvider
             raw.GeneralSettingsImpl!.AdminPassword = _raw.GeneralSettingsImpl?.AdminPassword;
             var validated = NormalizeAndValidate(raw);
             _logger.LogInformation("Restoring settings version {version}", version);
-            return await PersistAsync(raw, validated, restoredFrom: version);
+            return (await PersistAsync(raw, validated, restoredFrom: version)).Settings;
         }
         finally
         {
@@ -789,14 +818,29 @@ public class SettingsService : ISettingsProvider
     /// first 16 hex digits of its SHA-256), which says which key it is without giving it away.
     /// A save, a connection test or a weather lookup that sends it back gets the real key in its
     /// place, matched by fingerprint, so reordering, renaming or moving accounts can't lose one.
+    /// An Immich key is only ever sent to the server it was saved for, and the weather key only
+    /// to OpenWeatherMap: otherwise anyone who can change an account's address could have the
+    /// frame send a saved key to a server of their choosing.
     /// </summary>
     public const string SavedKeyPrefix = "saved-key:";
+
+    /// <summary>The answer for a saved Immich key sent with a different server address.</summary>
+    public const string KeyForOtherServerMessage = "Enter the API key again for the new server address.";
+
+    /// <summary>The answer for a placeholder whose key is no longer saved.</summary>
+    public const string KeyChangedMessage = "This account’s saved API key was changed somewhere else. Reload the page, then try again.";
+
+    /// <summary>The answer for a weather key placeholder that isn't the saved weather key.</summary>
+    public const string WeatherKeyChangedMessage = "The saved weather key was changed somewhere else. Reload the page, then try again.";
 
     internal static string Fingerprint(string key) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16]
             .ToLowerInvariant();
 
     internal static string MaskKey(string key) => SavedKeyPrefix + Fingerprint(key);
+
+    private static bool IsPlaceholder(string? value) =>
+        value?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) == true;
 
     /// <summary>The settings for the admin page: as <see cref="GetRawSettings"/>, with each Immich
     /// API key and the weather key replaced by its placeholder.</summary>
@@ -814,33 +858,81 @@ public class SettingsService : ISettingsProvider
         return settings;
     }
 
-    /// <summary>The real key behind a placeholder; anything else comes back as it is. Null for a
-    /// placeholder of a key that isn't saved any more.</summary>
-    public string? ResolveSavedKey(string? value)
+    /// <summary>
+    /// A server address as it is compared for a saved key: scheme, host and port as the request
+    /// will use them (case and a default port ignored), and the path without a trailing slash.
+    /// </summary>
+    internal static string ServerKey(string? url)
     {
-        if (value == null || !value.StartsWith(SavedKeyPrefix, StringComparison.Ordinal)) return value;
-        var fingerprint = value[SavedKeyPrefix.Length..];
-        var raw = _raw;
-        return raw.AccountsImpl.Select(a => a.ApiKey)
-            .Append(raw.GeneralSettingsImpl?.WeatherApiKey ?? string.Empty)
-            .FirstOrDefault(k => !string.IsNullOrEmpty(k) && Fingerprint(k) == fingerprint);
+        var text = (url ?? string.Empty).Trim();
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri))
+            return text;
+        return $"{uri.Scheme}://{uri.UserInfo}@{uri.IdnHost}:{uri.Port}{uri.AbsolutePath.TrimEnd('/')}{uri.Query}";
+    }
+
+    private enum SavedKeyMatch { Found, OtherServer, Unknown }
+
+    private static (SavedKeyMatch Match, string? Key) FindAccountKey(ServerSettings saved, string placeholder, string? serverUrl)
+    {
+        var fingerprint = placeholder[SavedKeyPrefix.Length..];
+        var withKey = saved.AccountsImpl
+            .Where(a => !string.IsNullOrEmpty(a.ApiKey) && Fingerprint(a.ApiKey) == fingerprint)
+            .ToList();
+        if (withKey.Count == 0)
+            return (SavedKeyMatch.Unknown, null);
+        var server = ServerKey(serverUrl);
+        var match = withKey.FirstOrDefault(a => ServerKey(a.ImmichServerUrl) == server);
+        return match == null ? (SavedKeyMatch.OtherServer, null) : (SavedKeyMatch.Found, match.ApiKey);
+    }
+
+    /// <summary>
+    /// The Immich API key to use for a request to <paramref name="serverUrl"/>: a typed key as it
+    /// is, or the saved key behind a placeholder, but only one saved for that same server.
+    /// </summary>
+    /// <exception cref="SettingsNotValidException">The placeholder's key was saved for another
+    /// server, or isn't saved any more.</exception>
+    public string ResolveAccountKey(string? value, string? serverUrl)
+    {
+        if (!IsPlaceholder(value)) return value ?? string.Empty;
+        var (match, key) = FindAccountKey(_raw, value!, serverUrl);
+        return match switch
+        {
+            SavedKeyMatch.Found => key!,
+            SavedKeyMatch.OtherServer => throw new SettingsNotValidException(KeyForOtherServerMessage),
+            _ => throw new SettingsNotValidException(KeyChangedMessage)
+        };
+    }
+
+    /// <summary>The weather key to use: a typed key as it is, or the saved weather key behind its
+    /// placeholder. Null for a placeholder of anything else (an Immich key, a key no longer saved).</summary>
+    public string? ResolveWeatherKey(string? value)
+    {
+        if (!IsPlaceholder(value)) return value;
+        var saved = _raw.GeneralSettingsImpl?.WeatherApiKey;
+        return !string.IsNullOrEmpty(saved) && Fingerprint(saved) == value![SavedKeyPrefix.Length..] ? saved : null;
     }
 
     private void ResolveSavedKeys(ServerSettings raw)
     {
+        var saved = _raw;
         foreach (var account in raw.AccountsImpl ?? new List<ServerAccountSettings>())
         {
-            if (account.ApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) != true) continue;
-            account.ApiKey = ResolveSavedKey(account.ApiKey)
-                ?? throw new SettingsNotValidException(
-                    $"{(string.IsNullOrWhiteSpace(account.Name) ? "An account" : CleanName(account.Name))}: its saved API key was changed somewhere else. Reload the page, then try again.");
+            if (!IsPlaceholder(account.ApiKey)) continue;
+            var name = string.IsNullOrWhiteSpace(account.Name) ? "An account" : CleanName(account.Name);
+            var (match, key) = FindAccountKey(saved, account.ApiKey, account.ImmichServerUrl);
+            account.ApiKey = match switch
+            {
+                SavedKeyMatch.Found => key!,
+                SavedKeyMatch.OtherServer => throw new SettingsNotValidException(
+                    $"{name}: enter the API key again for the new server address."),
+                _ => throw new SettingsNotValidException(
+                    $"{name}: its saved API key was changed somewhere else. Reload the page, then try again.")
+            };
         }
-        if (raw.GeneralSettingsImpl is { } general
-            && general.WeatherApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) == true)
+        if (raw.GeneralSettingsImpl is { } general && IsPlaceholder(general.WeatherApiKey))
         {
-            general.WeatherApiKey = ResolveSavedKey(general.WeatherApiKey)
-                ?? throw new SettingsNotValidException(
-                    "The saved weather key was changed somewhere else. Reload the page, then try again.");
+            general.WeatherApiKey = ResolveWeatherKey(general.WeatherApiKey)
+                ?? throw new SettingsNotValidException(WeatherKeyChangedMessage);
         }
     }
 
@@ -854,17 +946,21 @@ public class SettingsService : ISettingsProvider
         }
         catch (Exception ex)
         {
-            _logger.LogCritical("Stored settings failed validation: {message}. Starting with the valid subset — fix the configuration via the admin UI.", ex.Message);
+            _logger.LogCritical("Stored settings failed validation: {message}. Starting with the valid subset — fix the configuration via the admin UI.", ex.Message.TrimEnd('.', ' '));
         }
 
         var safe = Clone(raw);
         var validAccounts = new List<ServerAccountSettings>();
-        foreach (var account in safe.AccountsImpl)
+        foreach (var (account, index) in safe.AccountsImpl.Select((a, i) => (a, i)))
         {
             try
             {
                 account.ValidateAndInitialize();
                 validAccounts.Add(account);
+            }
+            catch (KeyFileException ex)
+            {
+                KeyFile.LogProblem(_logger, LogLevel.Critical, $"Skipping account {LogName(account, index)}", ex.Path);
             }
             catch (Exception ex)
             {
@@ -875,6 +971,10 @@ public class SettingsService : ISettingsProvider
         safe.AccountsImpl = validAccounts;
         return safe;
     }
+
+    /// <summary>An account as the server log names it: its name, or its place and server address.</summary>
+    private static string LogName(ServerAccountSettings account, int index) =>
+        CleanName(account.Name) is { Length: > 0 } name ? name : $"Account {index + 1} ({account.ImmichServerUrl})";
 
     private void LogIgnoredFileConfig()
     {

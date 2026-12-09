@@ -12,15 +12,18 @@ public class ImmichFrameAdminAuthenticationHandler : AuthenticationHandler<Authe
     public const string SchemeName = "ImmichFrameAdminScheme";
 
     private readonly AdminAuthService _adminAuthService;
+    private readonly AdminSignInThrottle _throttle;
 
     public ImmichFrameAdminAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        AdminAuthService adminAuthService)
+        AdminAuthService adminAuthService,
+        AdminSignInThrottle throttle)
         : base(options, logger, encoder)
     {
         _adminAuthService = adminAuthService;
+        _throttle = throttle;
     }
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -52,10 +55,17 @@ public class ImmichFrameAdminAuthenticationHandler : AuthenticationHandler<Authe
             return Task.FromResult(AuthenticateResult.Fail("Missing Authorization Header"));
         }
 
+        // Too many wrong passwords from this address: refused without looking at this one, so
+        // guessing goes no faster than the waits allow. The check, the comparison and the count
+        // happen in one step per address, so requests sent together can't slip through.
+        var address = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         var token = authHeader.Substring("Bearer ".Length).Trim();
-        if (!_adminAuthService.ValidatePassword(token))
+        switch (_throttle.Attempt(address, () => _adminAuthService.ValidatePassword(token), out var wait))
         {
-            return Task.FromResult(AuthenticateResult.Fail("The admin password was not correct!"));
+            case AdminSignInThrottle.Outcome.Throttled:
+                return Task.FromResult(AuthenticateResult.Fail(new AdminSignInThrottledException(wait)));
+            case AdminSignInThrottle.Outcome.Wrong:
+                return Task.FromResult(AuthenticateResult.Fail("The admin password was not correct!"));
         }
 
         return Task.FromResult(AuthenticateResult.Success(CreateTicket("admin")));

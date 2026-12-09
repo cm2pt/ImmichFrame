@@ -4,7 +4,8 @@
     {
         public ImmichApi(string url, HttpClient httpClient)
         {
-            BaseUrl = url + "/api";
+            // "http://immich:2283/" is as good as "http://immich:2283": no "//api".
+            BaseUrl = (url ?? string.Empty).TrimEnd('/') + "/api";
             _httpClient = httpClient;
             _settings = new Lazy<Newtonsoft.Json.JsonSerializerSettings>(CreateSerializerSettings);
         }
