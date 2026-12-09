@@ -202,6 +202,37 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
 
+        // REGRESSION: the place search used its own static HttpClient, set from outside, so it
+        // skipped the app's client factory (and its handlers) and tests had to swap a global.
+        // Now it is the named client from IHttpClientFactory: the handler given here answers it.
+        [Test]
+        public async Task WeatherSearch_UsesTheNamedClientFromTheFactory()
+        {
+            var (admin, _, weatherPlaceholder) = await SaveFamily();
+            _sent.Clear();
+
+            var response = await admin.PostAsJsonAsync("/api/Admin/Weather/Search",
+                new { ApiKey = weatherPlaceholder, Query = "Lisbon" });
+
+            var search = _sent.Where(s => s.Uri.Host == "api.openweathermap.org").ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(search, Has.Count.EqualTo(1));
+                Assert.That(search.Single().Uri.Query, Does.Contain("appid=secret-weather-key"));
+            });
+            // The handler refuses it (401), and the page gets its plain sentence.
+            var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+            Assert.That((string?)body["message"], Does.Contain("didn’t accept this API key"));
+        }
+
+        [Test]
+        public void TheWeatherSearchClient_HasATenSecondTimeout()
+        {
+            var factory = _factory.Services.GetRequiredService<IHttpClientFactory>();
+            Assert.That(factory.CreateClient(WeatherPlace.HttpClientName).Timeout, Is.EqualTo(TimeSpan.FromSeconds(10)));
+        }
+
         // REGRESSION: "apiKey": null with a key file was refused by model validation (400 "The ApiKey
         // field is required.") before the key file was even read.
         [TestCase("/api/Admin/Settings/TestAccount")]

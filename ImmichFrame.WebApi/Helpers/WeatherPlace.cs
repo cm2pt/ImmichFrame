@@ -103,13 +103,20 @@ namespace ImmichFrame.WebApi.Helpers
             }
         }
 
-        internal static HttpClient Http { get; set; } = new() { Timeout = TimeSpan.FromSeconds(10) };
+        /// <summary>
+        /// The named client for OpenWeatherMap's geocoding, registered in Program.cs with a
+        /// 10-second timeout; tests give it their own handler.
+        /// </summary>
+        public const string HttpClientName = "OpenWeatherMapGeocoding";
+
+        /// <summary>The time a place search may take before the page says it didn't answer.</summary>
+        public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
         /// <summary>
         /// Places matching a name, from OpenWeatherMap's geocoding, so the location can be chosen
         /// by name ("Lisbon") instead of typed as coordinates. The key never leaves the server.
         /// </summary>
-        public static async Task<WeatherSearchDto> Search(WeatherSearchRequestDto request)
+        public static async Task<WeatherSearchDto> Search(HttpClient http, WeatherSearchRequestDto request)
         {
             if (string.IsNullOrWhiteSpace(request.ApiKey))
             {
@@ -126,7 +133,7 @@ namespace ImmichFrame.WebApi.Helpers
             {
                 var url = "https://api.openweathermap.org/geo/1.0/direct?limit=5"
                     + $"&q={Uri.EscapeDataString(query)}&appid={Uri.EscapeDataString(request.ApiKey.Trim())}";
-                using var response = await Http.GetAsync(url);
+                using var response = await http.GetAsync(url);
                 response.EnsureSuccessStatusCode();
                 var json = await response.Content.ReadAsStringAsync();
                 var language = ImmichFrame.Core.Helpers.LanguageCodes.ForOpenWeatherMap(request.Language);

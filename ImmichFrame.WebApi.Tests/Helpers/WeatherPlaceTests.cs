@@ -141,41 +141,41 @@ namespace ImmichFrame.WebApi.Tests.Helpers
         [Test]
         public async Task Search_WithoutKeyOrQuery_DoesNotCallOut()
         {
-            var noKey = await WeatherPlace.Search(new WeatherSearchRequestDto { Query = "Lisbon" });
-            var shortQuery = await WeatherPlace.Search(new WeatherSearchRequestDto { ApiKey = "k", Query = " L " });
+            var handler = new StatusHandler(System.Net.HttpStatusCode.OK);
+            using var http = new HttpClient(handler);
+            var noKey = await WeatherPlace.Search(http, new WeatherSearchRequestDto { Query = "Lisbon" });
+            var shortQuery = await WeatherPlace.Search(http, new WeatherSearchRequestDto { ApiKey = "k", Query = " L " });
             Assert.Multiple(() =>
             {
                 Assert.That(noKey.Places, Is.Empty);
                 Assert.That(noKey.Failed, Is.False);
                 Assert.That(shortQuery.Places, Is.Empty);
                 Assert.That(shortQuery.Failed, Is.False);
+                Assert.That(handler.Calls, Is.Zero);
             });
         }
 
         [Test]
         public async Task Search_RefusedKey_IsAPlainProblem()
         {
-            var before = WeatherPlace.Http;
-            try
+            using var http = new HttpClient(new StatusHandler(System.Net.HttpStatusCode.Unauthorized));
+            var result = await WeatherPlace.Search(http, new WeatherSearchRequestDto { ApiKey = "bad", Query = "Lisbon" });
+            Assert.Multiple(() =>
             {
-                WeatherPlace.Http = new HttpClient(new StatusHandler(System.Net.HttpStatusCode.Unauthorized));
-                var result = await WeatherPlace.Search(new WeatherSearchRequestDto { ApiKey = "bad", Query = "Lisbon" });
-                Assert.Multiple(() =>
-                {
-                    Assert.That(result.Failed, Is.True);
-                    Assert.That(result.Message, Does.Contain("didn’t accept this API key"));
-                });
-            }
-            finally
-            {
-                WeatherPlace.Http = before;
-            }
+                Assert.That(result.Failed, Is.True);
+                Assert.That(result.Message, Does.Contain("didn’t accept this API key"));
+            });
         }
 
         private sealed class StatusHandler(System.Net.HttpStatusCode status) : HttpMessageHandler
         {
+            public int Calls { get; private set; }
+
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-                => Task.FromResult(new HttpResponseMessage(status));
+            {
+                Calls++;
+                return Task.FromResult(new HttpResponseMessage(status));
+            }
         }
     }
 }

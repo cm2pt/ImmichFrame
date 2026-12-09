@@ -315,7 +315,7 @@ namespace ImmichFrame.WebApi.Controllers
         {
             if (WeatherKeyRefused(request.ApiKey, out var key) is { } refused) return refused;
             request.ApiKey = key;
-            return await WeatherPlace.Search(request);
+            return await WeatherPlace.Search(_httpClientFactory.CreateClient(WeatherPlace.HttpClientName), request);
         }
 
         /// <summary>A 400 for a placeholder that isn't the saved weather key (only that one goes to OpenWeatherMap).</summary>
