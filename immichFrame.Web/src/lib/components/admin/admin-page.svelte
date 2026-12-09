@@ -169,12 +169,13 @@
 	}
 
 	/** Sends the settings; the save engine decides when, and what the answer means for the page. */
-	async function put(sent: ServerSettings, overwrite: boolean): Promise<PutResult> {
-		const res = await adminApi.updateSettings(sent, overwrite);
+	async function put(sent: ServerSettings, basedOn: boolean | string): Promise<PutResult> {
+		const res = await adminApi.updateSettings(sent, basedOn);
 		if (res.status == 409) {
-			// What the server holds now, so undoing Keep Mine can bring it back.
-			const theirs = await adminApi.peekSettings().catch(() => null);
-			return { kind: 'conflict', theirs };
+			// What the server holds now and its version: the edits are merged into it (and undoing
+			// that brings it back).
+			const peek = await adminApi.peekSettings().catch(() => null);
+			return { kind: 'conflict', theirs: peek?.settings ?? null, version: peek?.version };
 		}
 		if (res.status == 200) {
 			// A new admin password signs this browser in with it.
@@ -272,7 +273,7 @@
 {#if engine.conflict === 'asking' && pageState === 'editor'}
 	<AlertDialog
 		title={`Settings changed somewhere${NBSP}else`}
-		message={`They were changed on another device after this page loaded them. ${engine.keepMineText}`}
+		message={engine.keepMineText}
 		buttons={[
 			{ label: 'Reload', role: 'destructive', onclick: reloadTheirs },
 			{ label: 'Keep Mine', onclick: () => engine.keepMine() },

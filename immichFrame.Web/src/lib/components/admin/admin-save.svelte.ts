@@ -14,13 +14,15 @@ import {
 } from './admin-save-words';
 import { keyRefused } from './account-messages';
 import { keepMineWords, mergeSettings } from './settings-merge';
+import { fitsKeepalive } from '$lib/services/admin';
 
 /** How the server answered a save. */
 export type PutResult =
 	| { kind: 'saved'; warnings?: string[] }
 	/** Changed somewhere else since this page loaded them; `theirs` is what the server holds now
-	 * (when it could be read), so undoing Keep Mine brings it back. */
-	| { kind: 'conflict'; theirs?: ServerSettings | null }
+	 * and `version` its version (when they could be read): this page's changes are merged into
+	 * it and saved as based on that version, and undoing that brings theirs back. */
+	| { kind: 'conflict'; theirs?: ServerSettings | null; version?: string | null }
 	| { kind: 'signed-out' }
 	/** `final`: the server refused these settings (trying again won't help until they change). */
 	| { kind: 'failed'; message: string; final?: boolean };
@@ -42,7 +44,9 @@ export interface Toast {
 
 /** Where the page meets the world: the server, and what's on screen. */
 export interface SaveEnvironment {
-	put(settings: ServerSettings, overwrite: boolean): Promise<PutResult>;
+	/** Sends the settings. `basedOn`: false for the version this page has; a version (the one a
+	 * merge was made from) to be checked instead; true to save whatever the server has now. */
+	put(settings: ServerSettings, basedOn: boolean | string): Promise<PutResult>;
 	/** Something can't be saved as it is (the bar says what): nothing is sent. */
 	blocked?: () => boolean;
 	/** The text field being typed in: its value saves once it's committed (left, or Return). */
@@ -55,6 +59,9 @@ export interface SaveEnvironment {
 	 * page's own lookup): a save that set it then says nothing, as the Weather row says Not
 	 * Accepted. */
 	weatherKeyRefused?: (general: GeneralSettings) => Promise<boolean>;
+	/** Whether a save of these settings still arrives if the page is closed while it's out (by
+	 * default: small enough for a keepalive request, see updateSettings). */
+	outlivesPage?: (settings: ServerSettings) => boolean;
 }
 
 interface UndoEntry {
@@ -67,6 +74,9 @@ interface UndoEntry {
 // A failed save's bar already says "Not saved": its message doesn't say it again.
 const COULD_NOT_SAVE = UNREACHABLE;
 const SETTINGS_BACK = 'Settings back to how they were';
+// "Changed somewhere else" with nothing changed on both sides is saved without asking, at most
+// this many times in a row (the other device may keep saving).
+const MERGES_WITHOUT_ASKING = 3;
 
 // The text fields typed in since they were last committed ('change': left, or Return). Only
 // these hold a save: a field that merely has the focus (Tab landed in it) doesn't.
@@ -163,6 +173,8 @@ export class SaveEngine {
 	error = $state('');
 	/** The failure may go through if tried again (not one the server refused as it is). */
 	errorRetry = $state(false);
+	/** The failure was the server not answering: the save is sent again once it does. */
+	errorUnreachable = $state(false);
 	/** The connection warnings the last save came back with. */
 	warnings: string[] = $state([]);
 	/** When the last save went through (0 before any). */
@@ -186,8 +198,16 @@ export class SaveEngine {
 	private waitingField: EventTarget | null = null;
 	/** Said instead of the change for the next save ("Settings restored from the file"). */
 	private note: string | null = null;
-	/** What the server held when it answered "changed somewhere else" (normalized). */
+	/** What the server held when it answered "changed somewhere else" (normalized), and its
+	 * version. */
 	private theirs: string | null = null;
+	private theirsVersion: string | null = null;
+	private merges = 0;
+	/** The settings in the save that's out (normalized). */
+	private sending: string | null = null;
+	/** The page is going away and its last edits were sent: nothing more is sent (a second
+	 * leave event, a field's commit as it blurs) until it's back or edited again. */
+	private closingSent: string | null = null;
 	/** The edits as they were when saving paused (Cancel): saving resumes once they change. */
 	private pausedAt: string | null = null;
 	private toastId = 0;
@@ -205,6 +225,7 @@ export class SaveEngine {
 			modalOpen: modalInPage,
 			names: (accounts) => accounts.map((a, i) => accountLabel(a, i, peekLibrary(a))),
 			weatherKeyRefused,
+			outlivesPage: fitsKeepalive,
 			...env
 		};
 	}
@@ -212,6 +233,11 @@ export class SaveEngine {
 	/** Undo has something to do now, or will once the save in flight is back. */
 	get canUndo() {
 		return this.undoDepth > 0 || this.saving || this.editor.dirty;
+	}
+
+	/** The last save failed because the server didn't answer, and is waiting for it. */
+	get waitingForServer() {
+		return !!this.error && this.errorUnreachable && this.editor.dirty;
 	}
 
 	/** Redo has something to do now, or will once the undo waiting is done. A new change, even
@@ -222,6 +248,7 @@ export class SaveEngine {
 
 	/** An edit was made: save a moment after the last one. */
 	edited() {
+		this.closingSent = null;
 		if (!this.editor.dirty) {
 			// Set back by hand: a failed save's message no longer applies.
 			this.clearError();
@@ -234,7 +261,7 @@ export class SaveEngine {
 
 	schedule(ms = 450, force = false) {
 		clearTimeout(this.timer);
-		if (this.signedOut) return;
+		if (this.signedOut || this.closingSent !== null) return;
 		this.timer = setTimeout(() => this.autosave(force), ms);
 	}
 
@@ -243,6 +270,7 @@ export class SaveEngine {
 	async autosave(force = false): Promise<SaveOutcome | undefined> {
 		const editor = this.editor;
 		if (!editor.dirty || this.conflict !== 'none' || this.env.blocked()) return;
+		if (this.closingSent !== null) return;
 		if (this.env.modalOpen()) {
 			this.schedule(400);
 			return;
@@ -272,14 +300,16 @@ export class SaveEngine {
 	async flush(): Promise<boolean> {
 		clearTimeout(this.timer);
 		this.refused = null;
+		this.closingSent = null;
 		await this.save();
 		return !this.editor.dirty;
 	}
 
 	/** The server may be back (it answered, the browser went online, the page got the focus):
-	 * a save that failed because it didn't answer is sent again. Nothing happens otherwise. */
+	 * a save that failed because it didn't answer is sent again. Nothing happens otherwise (a
+	 * server that answered with an error is tried again by hand: Try Again, ⌘S). */
 	retry(): Promise<SaveOutcome> | undefined {
-		if (!this.error || !this.errorRetry || !this.editor.dirty || this.conflict !== 'none') return;
+		if (!this.waitingForServer || this.conflict !== 'none') return;
 		if (this.saving || this.queuedSave) return;
 		clearTimeout(this.timer);
 		return this.save();
@@ -290,35 +320,49 @@ export class SaveEngine {
 	 * typing included (the request outlives the page: see updateSettings). Only hidden (another
 	 * tab, another app; it may not come back), the same, but a field still being typed in waits
 	 * to be left, as ever. False when an edit would be lost: it can't be sent (a problem, the
-	 * conflict, a refusal, a sheet open) or the last try didn't reach the server.
+	 * conflict, a refusal, a sheet open), the last try didn't reach the server, or the request
+	 * can't outlive the page (too big for keepalive, or waiting behind a save that's out).
 	 */
 	leaving(closing = true): boolean {
 		const editor = this.editor;
 		if (!editor.dirty) return true;
+		const now = normalize(editor.settings);
+		// Already sent as the page closes (beforeunload, then pagehide): once is enough.
+		if (closing && this.closingSent === now) return true;
 		if (!closing && this.env.typingIn()) return true;
 		if (
 			this.signedOut ||
 			this.conflict !== 'none' ||
 			this.env.blocked() ||
 			this.env.modalOpen() ||
-			normalize(editor.settings) === this.refused
+			now === this.refused
 		)
 			return false;
 		clearTimeout(this.timer);
-		// A save already waiting sends these edits too; otherwise one starts now. Called twice
-		// (visibilitychange, then pagehide), the second finds nothing left to send.
+		// Edits behind a save that's out wait for its answer, which a closing page won't get.
+		const queued = this.saving && this.sending !== now;
+		const outlives = this.env.outlivesPage(editor.snapshot());
+		// A save already waiting sends these edits too; otherwise one starts now.
 		void this.save();
-		return !this.error;
+		if (closing) this.closingSent = now;
+		return !this.error && !queued && outlives;
+	}
+
+	/** The page is shown again (back from the back-forward cache, a leave that didn't happen):
+	 * saving goes on as before. */
+	shown() {
+		this.closingSent = null;
+		if (this.editor.dirty) this.schedule();
 	}
 
 	/** Queues a save; one waiting save serves every caller until it starts. */
-	save(overwrite = false): Promise<SaveOutcome> {
-		if (this.queuedSave && !overwrite) return this.queuedSave;
+	save(basedOn?: string | true): Promise<SaveOutcome> {
+		if (this.queuedSave && basedOn === undefined) return this.queuedSave;
 		const run = this.enqueue(() => {
 			if (this.queuedSave === run) this.queuedSave = null;
-			return this.send({ overwrite });
+			return this.send({ basedOn });
 		});
-		if (!overwrite) this.queuedSave = run;
+		if (basedOn === undefined) this.queuedSave = run;
 		return run;
 	}
 
@@ -335,8 +379,9 @@ export class SaveEngine {
 				// The latest change isn't saved yet: dropping it is the undo (Redo saves it).
 				const from = editor.snapshot();
 				editor.discard();
-				this.redoStack.push({ saved: normalize(from) });
-				this.redoDepth = this.redoStack.length;
+				// A change made after an undo ends the older redos: this one is all Redo can do.
+				this.redoStack = [{ saved: normalize(from) }];
+				this.redoDepth = 1;
 				this.show({ text: undoWords(from, JSON.parse(editor.saved), names) });
 				return;
 			}
@@ -393,10 +438,14 @@ export class SaveEngine {
 		this.redoDepth = 0;
 		this.conflict = 'none';
 		this.theirs = null;
+		this.theirsVersion = null;
+		this.merges = 0;
+		this.closingSent = null;
 		this.pausedAt = null;
 		this.note = null;
 		this.error = '';
 		this.errorRetry = false;
+		this.errorUnreachable = false;
 		if (this.toast?.undo) this.toast = null;
 		// A toast still waiting on an answer (a weather key's) belonged to the old document.
 		this.toastId++;
@@ -406,6 +455,7 @@ export class SaveEngine {
 	private clearError() {
 		this.error = '';
 		this.errorRetry = false;
+		this.errorUnreachable = false;
 	}
 
 	/** After restoring an older version from History (already loaded): Undo puts back `before`. */
@@ -429,12 +479,20 @@ export class SaveEngine {
 	keepMine() {
 		this.conflict = 'none';
 		this.pausedAt = null;
+		this.merges = 0;
+		return this.save(this.useMerge());
+	}
+	/** Puts this page's edits merged into the server's version on the page, and says what the
+	 * save is based on: that version (checked again, so a newer change is caught), or, when the
+	 * server's version couldn't be read, whatever it has now. */
+	private useMerge(): string | true {
 		const merge = this.merge();
-		if (merge) {
-			this.editor.settings = merge.settings;
-			this.editor.version++;
-		}
-		return this.save(true);
+		if (!merge || !this.theirs) return true;
+		this.editor.settings = merge.settings;
+		// What the server holds now is theirs: a newer conflict merges against it.
+		this.editor.saved = this.theirs;
+		this.editor.version++;
+		return this.theirsVersion ?? true;
 	}
 	/** This page's edits merged into the server's version, when that could be read. */
 	private merge() {
@@ -468,11 +526,14 @@ export class SaveEngine {
 	}
 
 	private async send({
-		overwrite = false,
+		basedOn,
+		merged = false,
 		undoText,
 		redoText
 	}: {
-		overwrite?: boolean;
+		basedOn?: string | true;
+		/** Merged with the other device's changes without asking (nothing both changed). */
+		merged?: boolean;
 		undoText?: string;
 		/** Said for a redo, which (like an undo) has no Undo button: ⌘Z takes it back. */
 		redoText?: string;
@@ -483,9 +544,12 @@ export class SaveEngine {
 		// Refused as it is: sent again once it changes (Try Again is for failures, not refusals).
 		if (normalize(editor.settings) === this.refused) return 'failed';
 		if (this.env.blocked()) return 'invalid';
+		const overwrite = basedOn !== undefined;
 		if (this.conflict !== 'none' && !overwrite) return 'conflict';
-		// Keep Mine replaces their version: undoing it brings theirs back, not this page's old one.
+		// Saved over their version: undoing it brings theirs back, not this page's old one.
 		const before = overwrite && this.theirs ? this.theirs : editor.saved;
+		// It went through after failing: said plainly (the bar that said it wasn't saved goes).
+		const recovering = !!this.error;
 		const sent = editor.snapshot();
 		const from = JSON.parse(before) as ServerSettings;
 		const note = this.note;
@@ -494,9 +558,13 @@ export class SaveEngine {
 			? { text: note, weighty: true }
 			: redoText
 				? { text: redoText, weighty: true }
-				: overwrite
-					? { text: 'Kept your changes', weighty: true }
-					: saveWords(from, sent, this.env.names);
+				: merged
+					? { text: 'Saved, with changes from another device', weighty: true }
+					: recovering
+						? { text: 'Changes saved', weighty: true }
+						: overwrite
+							? { text: 'Kept your changes', weighty: true }
+							: saveWords(from, sent, this.env.names);
 		const dropsKey = letsGoOfKey(from, sent);
 		// The accounts whose connection this save changed: only their warnings belong in its toast
 		// (the status card already says when another account can't connect). Accounts are matched
@@ -516,20 +584,30 @@ export class SaveEngine {
 		});
 
 		this.saving = true;
+		this.sending = normalize(sent);
 		let result: PutResult;
 		try {
-			result = await this.env.put(sent, overwrite);
+			result = await this.env.put(sent, basedOn ?? false);
 		} catch {
 			result = { kind: 'failed', message: COULD_NOT_SAVE };
 		} finally {
 			this.saving = false;
+			this.sending = null;
 		}
 
 		if (result.kind === 'conflict') {
-			this.conflict = 'asking';
 			this.theirs = result.theirs ? normalize(result.theirs) : null;
-			this.keepMineText = keepMineWords(this.merge());
+			this.theirsVersion = result.version ?? null;
 			if (note) this.note = note;
+			const merge = this.merge();
+			// Nothing changed on both sides: saved along with theirs, without asking (and checked
+			// against their version, so a newer change still comes back here).
+			if (merge && !merge.both.length && this.merges < MERGES_WITHOUT_ASKING) {
+				this.merges++;
+				return this.send({ basedOn: this.useMerge(), merged: true, undoText, redoText });
+			}
+			this.conflict = 'asking';
+			this.keepMineText = keepMineWords(merge);
 			return 'conflict';
 		}
 		if (result.kind === 'signed-out') {
@@ -542,6 +620,7 @@ export class SaveEngine {
 			if (result.final) this.refused = normalize(sent);
 			this.error = result.message || COULD_NOT_SAVE;
 			this.errorRetry = !result.final;
+			this.errorUnreachable = this.error === UNREACHABLE;
 			if (note) this.note = note;
 			// No toast: the edits are still unsaved, so the bar says it (see Toast.tone).
 			this.toast = null;
@@ -550,6 +629,7 @@ export class SaveEngine {
 
 		editor.markSaved(sent);
 		this.refused = null;
+		this.merges = 0;
 		this.clearError();
 		this.savedAt = Date.now();
 		this.warnings = result.warnings ?? [];

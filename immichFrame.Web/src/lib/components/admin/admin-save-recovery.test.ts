@@ -16,10 +16,14 @@ import { redoWords } from './admin-save-words';
 // again once the server answers, a save sent as the page goes away, and Redo.
 
 function fakeServer() {
-	const calls: { sent: ServerSettings; overwrite: boolean; answer: (r: PutResult) => void }[] = [];
+	const calls: {
+		sent: ServerSettings;
+		overwrite: boolean | string;
+		answer: (r: PutResult) => void;
+	}[] = [];
 	return {
 		calls,
-		put(sent: ServerSettings, overwrite: boolean) {
+		put(sent: ServerSettings, overwrite: boolean | string) {
 			return new Promise<PutResult>((resolve) => calls.push({ sent, overwrite, answer: resolve }));
 		}
 	};
@@ -56,10 +60,11 @@ async function edit(editor: AdminEditor, engine: SaveEngine, change: () => void)
 	await vi.advanceTimersByTimeAsync(450);
 }
 
-describe('Keep Mine', () => {
+describe('changed somewhere else', () => {
 	// REGRESSION: Keep Mine force-saved this page's whole document: the other device had turned
-	// Progress bar off, and after Keep Mine (for an unrelated change) it was back on.
-	it('saves this page’s changes over theirs, keeping their changes to other settings', async () => {
+	// Progress bar off, and after Keep Mine (for an unrelated change) it was back on. Nothing was
+	// changed on both sides, so there's nothing to ask either.
+	it('nothing changed on both sides: saved with theirs, without asking, and Undo goes to theirs', async () => {
 		const { editor, server, engine } = setup({
 			General: { showProgressBar: true, imageFill: false },
 			Accounts: []
@@ -67,20 +72,25 @@ describe('Keep Mine', () => {
 		await edit(editor, engine, () => (editor.settings.General!.imageFill = true));
 		server.calls[0].answer({
 			kind: 'conflict',
-			theirs: { General: { showProgressBar: false, imageFill: false }, Accounts: [] }
+			theirs: { General: { showProgressBar: false, imageFill: false }, Accounts: [] },
+			version: '"8"'
 		});
 		await settle();
-		expect(engine.keepMineText).toBe('Keep Mine saves your changes and keeps theirs.');
-		const kept = engine.keepMine();
-		await settle();
-		expect(server.calls[1].sent.General).toEqual({ showProgressBar: false, imageFill: true });
+		expect(engine.conflict).toBe('none');
+		// Based on their version, so a newer change still comes back as a conflict.
+		expect(server.calls[1]).toMatchObject({
+			overwrite: '"8"',
+			sent: { General: { showProgressBar: false, imageFill: true } }
+		});
 		// The page shows what is being saved, theirs included.
 		expect(editor.settings.General?.showProgressBar).toBe(false);
 		server.calls[1].answer(saved);
-		await kept;
+		await settle();
 		expect(editor.dirty).toBe(false);
-		expect(engine.toast).toMatchObject({ text: 'Kept your changes', undo: true });
-		// Undo goes back to their version, not to this page's old one.
+		expect(engine.toast).toMatchObject({
+			text: 'Saved, with changes from another device',
+			undo: true
+		});
 		const undone = engine.undo();
 		await settle();
 		expect(server.calls[2].sent.General).toEqual({ showProgressBar: false, imageFill: false });
@@ -88,29 +98,82 @@ describe('Keep Mine', () => {
 		await undone;
 	});
 
-	it('says, before Keep Mine, when both changed the same setting', async () => {
+	it('both changed the same setting: asks, saying what Keep Mine does', async () => {
 		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
 		await edit(editor, engine, () => (editor.settings.General!.interval = 20));
 		server.calls[0].answer({
 			kind: 'conflict',
-			theirs: { General: { interval: 30, layout: 'splitview' }, Accounts: [] }
+			theirs: { General: { interval: 30, layout: 'splitview' }, Accounts: [] },
+			version: '"8"'
 		});
 		await settle();
+		expect(engine.conflict).toBe('asking');
 		expect(engine.keepMineText).toBe(
-			'Keep Mine saves your changes and keeps theirs. Where you both changed Time on each photo, yours is kept.'
+			'Keep Mine saves your changes along with the other device’s. Your Time on each photo replaces theirs.'
 		);
-		await vi.waitFor(() => expect(engine.conflict).toBe('asking'));
+		const kept = engine.keepMine();
+		await settle();
+		expect(server.calls[1]).toMatchObject({
+			overwrite: '"8"',
+			sent: { General: { interval: 20, layout: 'splitview' } }
+		});
+		server.calls[1].answer(saved);
+		await kept;
+		expect(engine.toast).toMatchObject({ text: 'Kept your changes', undo: true });
 	});
 
-	it('says Keep Mine replaces theirs when their version couldn’t be read, and does that', async () => {
+	// REGRESSION: Keep Mine saved without If-Match, over a change made after the alert opened.
+	it('Keep Mine checks their version: a newer change merges again and asks again', async () => {
+		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		await edit(editor, engine, () => (editor.settings.General!.interval = 20));
+		server.calls[0].answer({
+			kind: 'conflict',
+			theirs: { General: { interval: 30 }, Accounts: [] },
+			version: '"8"'
+		});
+		await settle();
+		engine.keepMine();
+		await settle();
+		server.calls[1].answer({
+			kind: 'conflict',
+			theirs: { General: { interval: 40, showClock: false }, Accounts: [] },
+			version: '"9"'
+		});
+		await settle();
+		expect(engine.conflict).toBe('asking');
+		engine.keepMine();
+		await settle();
+		expect(server.calls[2]).toMatchObject({
+			overwrite: '"9"',
+			sent: { General: { interval: 20, showClock: false } }
+		});
+	});
+
+	it('their version unreadable: asks, and Keep Mine replaces theirs', async () => {
 		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
 		await edit(editor, engine, () => (editor.settings.General!.interval = 20));
 		server.calls[0].answer({ kind: 'conflict', theirs: null });
 		await settle();
-		expect(engine.keepMineText).toBe('Keep Mine replaces the changes made on the other device.');
+		expect(engine.conflict).toBe('asking');
+		expect(engine.keepMineText).toBe('Keep Mine replaces the other device’s changes with yours.');
 		engine.keepMine();
 		await settle();
 		expect(server.calls[1]).toMatchObject({ overwrite: true, sent: { General: { interval: 20 } } });
+	});
+
+	it('saving without asking stops after a few conflicts in a row', async () => {
+		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		await edit(editor, engine, () => (editor.settings.General!.interval = 20));
+		for (let i = 0; i < 4; i++) {
+			server.calls[i].answer({
+				kind: 'conflict',
+				theirs: { General: { interval: 10, showClock: i % 2 === 0 }, Accounts: [] },
+				version: `"${i}"`
+			});
+			await settle();
+		}
+		expect(server.calls).toHaveLength(4);
+		expect(engine.conflict).toBe('asking');
 	});
 });
 
@@ -133,6 +196,23 @@ describe('a save that couldn’t reach the server', () => {
 		await settle();
 		expect(engine.error).toBe('');
 		expect(editor.dirty).toBe(false);
+		// Said plainly, as the bar that said it wasn't saved goes.
+		expect(engine.toast).toMatchObject({ text: 'Changes saved' });
+	});
+
+	it('a server that answered with an error isn’t retried by itself', async () => {
+		const { editor, server, engine } = setup({ General: { showClock: true }, Accounts: [] });
+		await edit(editor, engine, () => (editor.settings.General!.showClock = false));
+		server.calls[0].answer({
+			kind: 'failed',
+			message: 'The ImmichFrame server couldn’t save this change.'
+		});
+		await settle();
+		expect(engine.errorRetry).toBe(true);
+		expect(engine.waitingForServer).toBe(false);
+		engine.retry();
+		await settle();
+		expect(server.calls).toHaveLength(1);
 	});
 
 	it('retry does nothing without a failure that may go through', async () => {
@@ -200,6 +280,48 @@ describe('leaving the page', () => {
 		engine.edited();
 		engine.leaving(false);
 		await settle();
+		expect(server.calls).toHaveLength(1);
+	});
+
+	// REGRESSION: beforeunload and pagehide both sent the edits.
+	it('closing sends once, whatever comes after (a second leave event, a field’s commit)', async () => {
+		const { editor, server, engine } = setup({ General: { showClock: true }, Accounts: [] });
+		editor.settings.General!.showClock = false;
+		engine.edited();
+		engine.leaving();
+		await settle();
+		engine.leaving();
+		engine.schedule(120, true); // what a field's commit does as it blurs
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(server.calls).toHaveLength(1);
+	});
+
+	it('back from the back-forward cache, saving goes on', async () => {
+		const { editor, server, engine } = setup({ General: { showClock: true }, Accounts: [] });
+		editor.settings.General!.showClock = false;
+		engine.leaving();
+		await settle();
+		server.calls[0].answer(down);
+		await settle();
+		engine.shown();
+		await vi.advanceTimersByTimeAsync(450);
+		expect(server.calls).toHaveLength(2);
+	});
+
+	// REGRESSION: leaving said nothing would be lost when the save couldn't outlive the page.
+	it('says a change may be lost when its request can’t outlive the page', async () => {
+		const tooBig = setup(
+			{ General: { showClock: true }, Accounts: [] },
+			{ outlivesPage: () => false }
+		);
+		tooBig.editor.settings.General!.showClock = false;
+		expect(tooBig.engine.leaving()).toBe(false);
+
+		const { editor, server, engine } = setup({ General: { a: 1, b: 1 } as never, Accounts: [] });
+		const g = () => editor.settings.General as Record<string, number>;
+		await edit(editor, engine, () => (g().a = 2)); // out, not answered
+		g().b = 2;
+		expect(engine.leaving()).toBe(false);
 		expect(server.calls).toHaveLength(1);
 	});
 
@@ -323,6 +445,39 @@ describe('Redo', () => {
 		server.calls[0].answer(saved);
 		await redone;
 		expect(editor.dirty).toBe(false);
+	});
+
+	// REGRESSION: save A, save B, ⌘Z, edit C, ⌘Z before C saved, ⇧⌘Z, ⇧⌘Z: the second redo
+	// put back B's whole document from before C, so C was lost.
+	it('a change made after an undo ends the older redos', async () => {
+		const { editor, server, engine } = setup({
+			General: { a: 1, b: 1, c: 1 } as never,
+			Accounts: []
+		});
+		const g = () => editor.settings.General as Record<string, number>;
+		await edit(editor, engine, () => (g().a = 2));
+		server.calls.at(-1)!.answer(saved);
+		await settle();
+		await edit(editor, engine, () => (g().b = 2));
+		server.calls.at(-1)!.answer(saved);
+		await settle();
+		let step = engine.undo();
+		await settle();
+		server.calls.at(-1)!.answer(saved);
+		await step;
+		g().c = 2;
+		engine.edited();
+		await engine.undo(); // drops C, never saved
+		step = engine.redo();
+		await settle();
+		server.calls.at(-1)!.answer(saved);
+		await step;
+		expect(g().c).toBe(2);
+		expect(engine.canRedo).toBe(false);
+		const sent = server.calls.length;
+		await engine.redo();
+		expect(server.calls).toHaveLength(sent);
+		expect(g()).toEqual({ a: 2, b: 1, c: 2 });
 	});
 
 	it('a redo that fails can be tried again', async () => {

@@ -37,29 +37,39 @@ export async function getSettings() {
 	return res;
 }
 
-/** What the server holds now, without taking its version: after "changed somewhere else", the
- * edits must still be checked against the version they were made from. */
-export async function peekSettings(): Promise<ServerSettings | null> {
+/** What the server holds now and its version, without taking that version as the page's: after
+ * "changed somewhere else", only a save of edits merged into it is based on it. */
+export async function peekSettings(): Promise<{
+	settings: ServerSettings;
+	version: string | null;
+} | null> {
 	const res = await api.getAdminSettings(authOpts());
-	return res.status === 200 ? res.data : null;
+	return res.status === 200 ? { settings: res.data, version: res.headers.get('ETag') } : null;
 }
 
 // The most a request may carry and still outlive the page (fetch's keepalive limit is 64 KiB for
 // everything in flight; a little is left for the rest).
 const KEEPALIVE_BYTES = 60_000;
 
+/** Whether a save of these settings can be sent as a request that outlives the page. */
+export function fitsKeepalive(settings: ServerSettings): boolean {
+	return new TextEncoder().encode(JSON.stringify(clean(settings))).length < KEEPALIVE_BYTES;
+}
+
 /**
- * `overwrite` saves even if the settings changed elsewhere (after the person chose to). The
- * request is kept alive, so a save sent as the page is reloaded or closed still arrives (a
- * document too big for that is sent as usual).
+ * `basedOn`: false checks the version this page loaded or last saved; a version (the server's,
+ * which the edits were merged into) checks that one instead; true saves over whatever the server
+ * has (after the person chose to, when its version couldn't be read). The request is kept alive,
+ * so a save sent as the page is reloaded or closed still arrives (a document too big for that is
+ * sent as usual).
  */
-export async function updateSettings(settings: ServerSettings, overwrite = false) {
+export async function updateSettings(settings: ServerSettings, basedOn: boolean | string = false) {
 	const opts = authOpts();
 	const headers: Record<string, string> = { ...opts.headers };
-	if (settingsVersion && !overwrite) headers['If-Match'] = settingsVersion;
+	const version = typeof basedOn === 'string' ? basedOn : basedOn ? null : settingsVersion;
+	if (version) headers['If-Match'] = version;
 	const body = clean(settings);
-	const keepalive = new TextEncoder().encode(JSON.stringify(body)).length < KEEPALIVE_BYTES;
-	const res = await api.updateAdminSettings(body, { headers, keepalive });
+	const res = await api.updateAdminSettings(body, { headers, keepalive: fitsKeepalive(settings) });
 	if (res.status === 200) settingsVersion = res.headers.get('ETag') ?? settingsVersion;
 	return res;
 }

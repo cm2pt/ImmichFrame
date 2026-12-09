@@ -16,7 +16,11 @@ vi.mock('$lib/services/admin', async (original) => ({
 
 // A fake server: each PUT waits until the test answers it, so the order of events is exact.
 function fakeServer() {
-	const calls: { sent: ServerSettings; overwrite: boolean; answer: (r: PutResult) => void }[] = [];
+	const calls: {
+		sent: ServerSettings;
+		overwrite: boolean | string;
+		answer: (r: PutResult) => void;
+	}[] = [];
 	let inFlight = 0;
 	let most = 0;
 	return {
@@ -24,7 +28,7 @@ function fakeServer() {
 		get mostAtOnce() {
 			return most;
 		},
-		put(sent: ServerSettings, overwrite: boolean) {
+		put(sent: ServerSettings, overwrite: boolean | string) {
 			inFlight++;
 			most = Math.max(most, inFlight);
 			return new Promise<PutResult>((resolve) =>
