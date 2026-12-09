@@ -63,7 +63,8 @@
 	const modalOpen = () => !!document.querySelector('[data-if-modal], [aria-modal="true"]');
 	const typingIn = (): HTMLElement | null => {
 		const el = document.activeElement as HTMLElement | null;
-		if (!el?.closest('.if-shell')) return null;
+		// A field whose value Return just committed (FieldRow marks it) isn't being typed in.
+		if (!el?.closest('.if-shell') || el.hasAttribute('data-committed')) return null;
 		const text =
 			el.matches(
 				'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button])'

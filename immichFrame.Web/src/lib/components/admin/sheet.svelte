@@ -47,7 +47,9 @@
 	$effect(() => {
 		const timer = setTimeout(() => panel?.focus(), 30);
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') {
+			// A popover inside the sheet (the item picker) answers Escape first and marks it handled:
+			// only that popover closes, as on a Mac.
+			if (e.key === 'Escape' && !e.defaultPrevented) {
 				e.preventDefault();
 				onclose();
 			}
@@ -104,20 +106,20 @@
 			tabindex="-1"
 			onclick={onclose}
 		></button>
-		<header
+		<div
 			class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5 md:hidden"
 		>
 			{#if confirm}
 				<button
 					type="button"
-					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] text-primary focus-visible:outline-2 focus-visible:outline-primary"
+					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary"
 					onclick={onclose}>Cancel</button
 				>
 			{:else}
 				<span></span>
 			{/if}
 			<h2
-				class="truncate text-[1.0625rem] font-semibold md:text-[0.9375rem] {hideTitle
+				class="truncate text-[1.0625rem] mac:text-[13px] font-semibold md:text-[0.9375rem] {hideTitle
 					? 'invisible'
 					: ''}"
 			>
@@ -125,15 +127,17 @@
 			</h2>
 			<button
 				type="button"
-				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
+				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
 				disabled={confirm ? confirm.disabled : doneDisabled}
 				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
 			>
-		</header>
+		</div>
 		<div class="flex-1 overflow-y-auto px-4 py-5 md:px-5 md:pt-6">
 			{#if !hideTitle}
 				<!-- macOS sheets have no title bar: the sheet says what it is, centred, in bold. -->
-				<h2 class="mb-4 hidden text-center text-[0.9375rem] font-semibold md:block">{title}</h2>
+				<h2 class="mb-4 hidden text-center text-[0.9375rem] mac:text-[13px] font-semibold md:block">
+					{title}
+				</h2>
 			{/if}
 			<div class="flex flex-col gap-6">
 				{@render children()}
@@ -145,19 +149,19 @@
 			{:else if confirm}
 				<button
 					type="button"
-					class="bg-fill h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					class="bg-fill h-7 rounded-[6px] px-4 text-[0.8125rem] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 					onclick={onclose}>Cancel</button
 				>
 				<button
 					type="button"
-					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
 					disabled={confirm.disabled}
 					onclick={confirm.onconfirm}>{confirm.label}</button
 				>
 			{:else}
 				<button
 					type="button"
-					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
 					disabled={doneDisabled}
 					onclick={onclose}>Done</button
 				>

@@ -10,15 +10,18 @@
 </script>
 
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { untrack } from 'svelte';
 	import { holdFocus, type FocusReturn } from './modal-focus';
+	import { alertOrder } from './alert-order';
+	import { measureButton, mustStack, resizeGuard } from './alert-fit';
 
 	interface Props {
 		title: string;
 		message?: string;
-		/** In reading order. Two buttons sit side by side; three or more stack, as in iOS. */
+		/** In reading order; each platform arranges them its own way (see alert-order.ts). Two
+		 * buttons sit side by side; three or more, or labels too long for half the width, stack. */
 		buttons: AlertButton[];
 		/**
 		 * What to focus again when the alert closes: an element's id, or a function asked then
@@ -31,8 +34,69 @@
 
 	const uid = $props.id();
 	let panel: HTMLElement | undefined = $state();
-	let stacked = $derived(buttons.length > 2);
+	// Two buttons sit side by side, in equal halves, unless a label doesn't fit its half: then
+	// they stack full width, as both iOS and macOS do. Measured, since labels and text size vary.
+	let tooLong = $state(false);
+	let stacked = $derived(buttons.length > 2 || tooLong);
 	let cancel = $derived(buttons.find((b) => b.role === 'cancel'));
+	// The order each platform puts them in, which is also the Tab order:
+	// iPhone side by side, Cancel on the left; stacked, Cancel at the bottom.
+	let phoneOrder = $derived(
+		stacked ? alertOrder(buttons, 'phone-stacked') : alertOrder(buttons, 'phone-row')
+	);
+	// Mac side by side, the preferred button on the right; stacked, it goes on top.
+	let macOrder = $derived(
+		stacked ? alertOrder(buttons, 'mac-stacked') : alertOrder(buttons, 'mac-row')
+	);
+
+	// The label of the button that last had focus: crossing the Mac/iPhone breakpoint hides the
+	// row it was in (focus drops to the page before any resize handler runs), so it is put back
+	// on the same button in the row now shown.
+	let lastFocused: string | null = null;
+	const visibleRow = () =>
+		[...(panel?.querySelectorAll<HTMLElement>('[data-alert-row]') ?? [])].find(
+			(el) => el.getClientRects().length > 0
+		);
+
+	/** Whether a button's label is cut off in the row shown on this device. */
+	async function measure() {
+		if (buttons.length !== 2) return;
+		tooLong = false;
+		await tick();
+		tooLong = mustStack(
+			[...(visibleRow()?.querySelectorAll<HTMLElement>('button') ?? [])].map((b) =>
+				measureButton(b)
+			)
+		);
+		await tick();
+		// Focus may still sit on a button the breakpoint just hid (browsers move it to the page
+		// a moment later), so a hidden one counts as lost too.
+		const at = document.activeElement as HTMLElement | null;
+		if (lastFocused && (!at || !panel?.contains(at) || !at.getClientRects().length)) {
+			[...(visibleRow()?.querySelectorAll<HTMLElement>('button') ?? [])]
+				.find((b) => b.textContent === lastFocused)
+				?.focus();
+		}
+	}
+	$effect(() => {
+		void buttons.map((b) => b.label).join();
+		// Held for two frames after each measure (stacking resizes the row), never dropped.
+		const guard = resizeGuard(
+			() => void measure(),
+			(callback) => requestAnimationFrame(callback)
+		);
+		untrack(guard.run);
+		const onFocus = (e: FocusEvent) => (lastFocused = (e.target as HTMLElement).textContent);
+		panel?.addEventListener('focusin', onFocus);
+		// A ResizeObserver also catches what fires no resize event: a larger text size, the font
+		// loading, the breakpoint flipping which row is shown.
+		const observer = new ResizeObserver(() => guard.resized());
+		for (const row of panel?.querySelectorAll('[data-alert-row]') ?? []) observer.observe(row);
+		return () => {
+			observer.disconnect();
+			panel?.removeEventListener('focusin', onFocus);
+		};
+	});
 
 	function portal(node: HTMLElement) {
 		document.body.appendChild(node);
@@ -70,7 +134,7 @@
 </script>
 
 <!-- Apple's alert: a small centred card over a dimmed page, title and message centred, the
-     buttons in a row under a hairline (stacked when there are three). -->
+     buttons in a row under a hairline (stacked when there are three, or a label doesn't fit). -->
 <!-- Transparent: .if-admin carries the page's opaque background, which would hide the page. -->
 <div
 	use:portal
@@ -95,13 +159,16 @@
 		<div class="px-4 pt-5 pb-4">
 			<!-- A Mac alert carries the app's icon. -->
 			<img src="/logo.svg" alt="" class="mx-auto mb-2.5 hidden h-12 w-12 md:block" />
-			<h2 id="{uid}-title" class="text-[1.0625rem] leading-snug font-semibold md:text-[0.875rem]">
+			<h2
+				id="{uid}-title"
+				class="text-[17px] leading-snug font-semibold md:text-[13px] md:font-bold"
+			>
 				{title}
 			</h2>
 			{#if message}
 				<!-- A line break in the message starts a note of its own ("Unsaved changes will be
 				     lost."), a little apart from the rest. -->
-				<div id="{uid}-message" class="mt-1 text-[0.8125rem] leading-snug md:text-[0.75rem]">
+				<div id="{uid}-message" class="mt-1 text-[13px] leading-snug md:text-[11px]">
 					{#each message.split('\n') as part, i (i)}
 						<p class={i ? 'mt-1' : ''}>{part}</p>
 					{/each}
@@ -110,39 +177,49 @@
 		</div>
 		<!-- iPhone: text buttons under a hairline. -->
 		<div
+			data-alert-row
 			class="border-sep border-t md:hidden {stacked
 				? 'flex flex-col'
 				: buttons.length === 1
 					? 'grid grid-cols-1'
 					: 'grid grid-cols-2'}"
 		>
-			{#each buttons as button (button.label)}
+			{#each phoneOrder as button (button.label)}
 				<button
 					type="button"
 					data-preferred={button.preferred ? '' : undefined}
-					class="min-h-11 px-3 text-[1.0625rem] focus-visible:bg-black/10 focus-visible:!outline-none md:text-[0.875rem] dark:focus-visible:bg-white/15 border-sep {stacked
-						? 'border-t first:border-t-0'
-						: 'border-l first:border-l-0'} {button.preferred
+					class="min-h-11 px-3 text-[17px] focus-visible:bg-black/10 focus-visible:!outline-none dark:focus-visible:bg-white/15 border-sep {stacked
+						? 'border-t py-2 leading-snug first:border-t-0'
+						: 'overflow-hidden border-l whitespace-nowrap first:border-l-0'} {button.preferred
 						? 'font-semibold'
 						: ''} {button.role === 'destructive'
 						? 'text-[#d70015] dark:text-[#ff6961]'
 						: 'text-primary'} hover:bg-black/5 active:bg-black/10 dark:hover:bg-white/10"
-					onclick={button.onclick}>{button.label}</button
+					onclick={button.onclick}><span data-label>{button.label}</span></button
 				>
 			{/each}
 		</div>
 		<!-- Mac: push buttons, the default filled with the accent, as macOS alerts have them. -->
-		<div class="hidden gap-2 px-4 pb-4 md:flex {stacked ? 'flex-col' : ''}">
-			{#each buttons as button (button.label)}
+		<div
+			data-alert-row
+			class="hidden gap-2 px-4 pb-4 {stacked
+				? 'md:flex md:flex-col'
+				: buttons.length === 1
+					? 'md:grid md:grid-cols-1'
+					: 'md:grid md:grid-cols-2'}"
+		>
+			{#each macOrder as button (button.label)}
 				<button
 					type="button"
 					data-preferred={button.preferred ? '' : undefined}
-					class="h-7 flex-1 rounded-[6px] px-3 text-[13px] font-medium shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--if-accent-fill)] {button.preferred
-						? `bg-[var(--if-accent-fill)] text-white ${stacked ? 'order-first' : 'order-last'}`
+					class="min-h-[28px] rounded-[6px] px-2 text-[13px] font-medium shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--if-accent-fill)] {stacked
+						? 'w-full py-1 leading-snug'
+						: 'overflow-hidden whitespace-nowrap'} {button.preferred
+						? 'bg-accent'
 						: button.role === 'destructive'
 							? 'bg-black/[0.06] text-[#d70015] dark:bg-white/[0.12] dark:text-[#ff6961]'
 							: 'bg-black/[0.06] dark:bg-white/[0.12]'}"
-					onclick={button.onclick}>{button.label}</button
+					onclick={button.onclick}><span data-label>{button.label}</span></button
 				>
 			{/each}
 		</div>

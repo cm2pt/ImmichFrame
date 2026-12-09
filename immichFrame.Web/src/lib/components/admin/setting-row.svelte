@@ -44,12 +44,16 @@
 			{#if icon}{@render icon()}{/if}
 			<div class="min-w-0">
 				<p
-					class="text-[0.9375rem] leading-snug md:text-[0.875rem] {disabled ? 'text-label-3' : ''}"
+					class="text-[0.9375rem] mac:text-[13px] leading-snug md:text-[0.875rem] {disabled
+						? 'text-label-3'
+						: ''}"
 				>
 					{title}
 				</p>
 				{#if description}
-					<p class="text-label-2 mt-0.5 text-[0.8125rem] leading-snug md:text-[0.75rem]">
+					<p
+						class="text-label-2 mt-0.5 text-[0.8125rem] mac:text-[11px] leading-snug md:text-[0.75rem]"
+					>
 						{description}
 					</p>
 				{/if}
@@ -66,6 +70,8 @@
 		{/if}
 	</div>
 	{#if children}
-		<div class="mt-2.5 pb-0.5">{@render children()}</div>
+		<!-- Hidden when the snippet renders nothing (Keep images on disk off), so the row keeps its
+		     single-line height. -->
+		<div class="mt-2.5 pb-0.5 empty:hidden">{@render children()}</div>
 	{/if}
 </div>

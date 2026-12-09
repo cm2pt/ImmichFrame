@@ -85,7 +85,8 @@
 				onclick={() => (device = d.value)}
 			>
 				<Glyph name={d.glyph} size={26} stroke={1.6} />
-				<span class={selected ? 'font-semibold' : ''}>{d.label}</span>
+				<!-- In dark, the label on the blue-tinted tile takes a lighter blue (5.7:1). -->
+				<span class={selected ? 'font-semibold dark:text-[#64b5ff]' : ''}>{d.label}</span>
 			</button>
 		{/each}
 	</div>
