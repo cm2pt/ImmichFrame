@@ -51,6 +51,12 @@ public class ScreenRegistry
     /// <summary>Rejections older than this are dropped: the screen has given up or been fixed.</summary>
     public static readonly TimeSpan RejectedRetention = TimeSpan.FromDays(7);
 
+    /// <summary>A cap on names waiting for their screen (see <see cref="ExpectNamedAsync"/>).</summary>
+    public const int MaxExpected = 50;
+
+    /// <summary>A name handed out in a link waits this long for its screen to open the link.</summary>
+    public static readonly TimeSpan ExpectedRetention = TimeSpan.FromDays(7);
+
     public const int MaxIdentifierLength = 100;
     private const int MaxUserAgentLength = 300;
     // The same as the admin page's field (maxlength 40).
@@ -61,6 +67,8 @@ public class ScreenRegistry
     private readonly ILogger<ScreenRegistry> _logger;
     private readonly ConcurrentDictionary<string, Entry> _screens = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RejectedScreenDto> _rejected = new(StringComparer.Ordinal);
+    // Identifiers the admin page put in a link as the screen's name (?client=Kitchen), with when.
+    private readonly ConcurrentDictionary<string, DateTime> _expected = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private volatile bool _loaded;
@@ -105,9 +113,13 @@ public class ScreenRegistry
                 await ForgetAsync(oldest);
             }
 
+            // A link from Add a Screen names the screen by its identifier: that's its name.
+            var named = _expected.TryRemove(id, out var expectedAt) && now - expectedAt <= ExpectedRetention
+                ? FreeName(id, id)
+                : null;
             entry = _screens.GetOrAdd(id, _ => new Entry
             {
-                Record = new ScreenRecord { ClientIdentifier = id, FirstSeenUtc = now, LastSeenUtc = now }
+                Record = new ScreenRecord { ClientIdentifier = id, Name = named, FirstSeenUtc = now, LastSeenUtc = now }
             });
         }
 
@@ -128,6 +140,80 @@ public class ScreenRegistry
         {
             await WriteAsync(id, entry);
         }
+    }
+
+    /// <summary>
+    /// Remembers that the admin page gave out a link that calls a screen by this identifier
+    /// (Add a Screen's Name field becomes <c>?client=Kitchen</c>), so the screen takes it as its
+    /// name when it first shows up, instead of being listed as "Unnamed". A screen already known
+    /// without a name takes it now. Kept in memory for <see cref="ExpectedRetention"/>, at most
+    /// <see cref="MaxExpected"/>: a hint, like the rejections.
+    /// </summary>
+    public async Task ExpectNamedAsync(string clientIdentifier)
+    {
+        var id = Normalize(clientIdentifier);
+        if (id == null)
+        {
+            return;
+        }
+
+        await EnsureLoadedAsync();
+        if (_screens.TryGetValue(id, out var known))
+        {
+            bool unnamed;
+            lock (known)
+            {
+                unnamed = string.IsNullOrEmpty(known.Record.Name);
+            }
+
+            if (unnamed && FreeName(id, id) is { } name)
+            {
+                await RenameAsync(id, name);
+            }
+
+            return;
+        }
+
+        var now = Now;
+        foreach (var (key, at) in _expected)
+        {
+            if (now - at > ExpectedRetention) _expected.TryRemove(key, out _);
+        }
+
+        // Full: the name given out longest ago makes room.
+        while (!_expected.ContainsKey(id) && _expected.Count >= MaxExpected
+               && _expected.OrderBy(e => e.Value).Select(e => e.Key).FirstOrDefault() is { } oldest)
+        {
+            _expected.TryRemove(oldest, out _);
+        }
+
+        _expected[id] = now;
+    }
+
+    /// <summary>
+    /// <paramref name="name"/> as a screen's name (cleaned, at most 40 characters), or null when
+    /// it can't be one: blank, "Unnamed …" (how screens without a name are listed), or another
+    /// screen's name.
+    /// </summary>
+    private string? FreeName(string clientIdentifier, string name)
+    {
+        var clean = Truncate(SettingsService.CleanName(name), MaxNameLength) ?? "";
+        var key = SettingsService.NameKey(clean);
+        if (key.Length == 0 || key == "unnamed" || key.StartsWith("unnamed "))
+        {
+            return null;
+        }
+
+        foreach (var (id, entry) in _screens)
+        {
+            if (id == clientIdentifier) continue;
+            lock (entry)
+            {
+                if (SettingsService.NameKey(entry.Record.Name) == key) return null;
+            }
+        }
+
+        return clean;
     }
 
     /// <summary>

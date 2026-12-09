@@ -115,6 +115,77 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
+        // Add a Screen builds ?client=Kitchen from the name typed there; the screen was listed as
+        // "Unnamed Mac 2" because nothing kept the name.
+        [Test]
+        public async Task ExpectNamed_TheScreenTakesTheNameItWasGivenWhenItFirstShowsUp()
+        {
+            var registry = CreateRegistry();
+            await registry.ExpectNamedAsync("Kitchen");
+
+            await registry.RecordAsync("Kitchen", "Safari", null);
+
+            await using var db = _db.CreateDbContext();
+            Assert.Multiple(async () =>
+            {
+                Assert.That((await registry.GetScreensAsync()).Single().Name, Is.EqualTo("Kitchen"));
+                Assert.That((await db.Screens.AsNoTracking().SingleAsync()).Name, Is.EqualTo("Kitchen"));
+            });
+        }
+
+        [Test]
+        public async Task ExpectNamed_OnlyNamesThatScreen_AndNotWithATakenName()
+        {
+            var registry = CreateRegistry();
+            await registry.RecordAsync("ipad-1", null, null);
+            await registry.RenameAsync("ipad-1", "Kitchen");
+            await registry.ExpectNamedAsync("Kitchen");
+            await registry.ExpectNamedAsync("Unnamed Mac 3");
+
+            await registry.RecordAsync("guid-1234", null, null);
+            await registry.RecordAsync("Kitchen", null, null);
+            await registry.RecordAsync("Unnamed Mac 3", null, null);
+
+            var names = (await registry.GetScreensAsync()).ToDictionary(s => s.ClientIdentifier, s => s.Name);
+            Assert.Multiple(() =>
+            {
+                Assert.That(names["guid-1234"], Is.Null);
+                Assert.That(names["Kitchen"], Is.Null, "another screen is already called Kitchen");
+                Assert.That(names["Unnamed Mac 3"], Is.Null);
+            });
+        }
+
+        [Test]
+        public async Task ExpectNamed_NamesAKnownUnnamedScreenNow_ButNeverRenamesOne()
+        {
+            var registry = CreateRegistry();
+            await registry.RecordAsync("Hallway", null, null);
+            await registry.RecordAsync("Den", null, null);
+            await registry.RenameAsync("Den", "Study");
+
+            await registry.ExpectNamedAsync("Hallway");
+            await registry.ExpectNamedAsync("Den");
+
+            var names = (await registry.GetScreensAsync()).ToDictionary(s => s.ClientIdentifier, s => s.Name);
+            Assert.Multiple(() =>
+            {
+                Assert.That(names["Hallway"], Is.EqualTo("Hallway"));
+                Assert.That(names["Den"], Is.EqualTo("Study"));
+            });
+        }
+
+        [Test]
+        public async Task ExpectNamed_ExpiresAfterAWeek()
+        {
+            var registry = CreateRegistry();
+            await registry.ExpectNamedAsync("Kitchen");
+
+            _clock.Advance(ScreenRegistry.ExpectedRetention + TimeSpan.FromMinutes(1));
+            await registry.RecordAsync("Kitchen", null, null);
+
+            Assert.That((await registry.GetScreensAsync()).Single().Name, Is.Null);
+        }
+
         [Test]
         public async Task Forget_RemovesFromMemoryAndDatabase()
         {

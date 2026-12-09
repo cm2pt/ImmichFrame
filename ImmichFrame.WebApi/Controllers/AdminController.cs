@@ -327,6 +327,17 @@ namespace ImmichFrame.WebApi.Controllers
                 : null;
         }
 
+        /// <summary>
+        /// Loads a calendar link as the frame would: whether it's a calendar, its name, and its events
+        /// for the days asked (unsaved links work, so a calendar is checked before it's added).
+        /// </summary>
+        [HttpPost("Calendars/Check", Name = "CheckCalendar")]
+        [ProducesResponseType(typeof(CalendarCheckDto), StatusCodes.Status200OK)]
+        public async Task<ActionResult<CalendarCheckDto>> CheckCalendar([FromBody] CalendarCheckRequestDto request)
+        {
+            return await CalendarCheck.Check(_httpClientFactory.CreateClient(CalendarCheck.HttpClientName), request);
+        }
+
         [HttpGet("Screens", Name = "GetScreens")]
         public async Task<IReadOnlyList<ScreenDto>> GetScreens()
         {
@@ -357,6 +368,18 @@ namespace ImmichFrame.WebApi.Controllers
                 return Problem(detail: $"Another screen is already called {SettingsService.CleanName(taken.Name)}.", statusCode: StatusCodes.Status409Conflict);
             }
             return await _screenRegistry.RenameAsync(clientIdentifier, name) ? NoContent() : NotFound();
+        }
+
+        /// <summary>
+        /// Add a Screen gave out a link that calls a screen by this identifier (?client=Kitchen): the
+        /// screen is named that when it first shows up (or now, if it's already listed without a name).
+        /// </summary>
+        [HttpPut("Screens/Expected", Name = "ExpectScreen")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<IActionResult> ExpectScreen([FromQuery] string clientIdentifier)
+        {
+            await _screenRegistry.ExpectNamedAsync(clientIdentifier);
+            return NoContent();
         }
 
         [HttpDelete("Screens", Name = "ForgetScreen")]

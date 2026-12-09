@@ -53,3 +53,16 @@ public class IcalCalendarServiceTests
     public async Task ZeroOrLess_StillShowsToday() =>
         Assert.That(await Summaries(0), Is.EqualTo(new[] { "today" }));
 }
+
+[TestFixture]
+public class CalendarLinkTests
+{
+    // The admin page accepts webcals:// and any capitals; the frame fetched only "webcal://" and
+    // failed on the rest.
+    [TestCase("webcal://cal.example.test/a.ics", "https://cal.example.test/a.ics")]
+    [TestCase("webcals://cal.example.test/a.ics", "https://cal.example.test/a.ics")]
+    [TestCase("WebCal://cal.example.test/a.ics", "https://cal.example.test/a.ics")]
+    [TestCase("https://cal.example.test/a.ics", "https://cal.example.test/a.ics")]
+    public void ToHttp_FetchesEveryCalendarSchemeAsHttps(string link, string expected) =>
+        Assert.That(IcalCalendarService.ToHttp(link), Is.EqualTo(expected));
+}
