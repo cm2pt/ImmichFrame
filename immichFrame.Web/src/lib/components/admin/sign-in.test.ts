@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	changePasswordState,
 	newPasswordProblem,
+	PASSWORD_NOTE,
 	serverErrorFor,
 	serverMessage,
 	setupReturn,
@@ -107,5 +109,52 @@ describe('serverErrorFor', () => {
 		expect(serverErrorFor('Use at least 8 characters.', 'abcdefghi', 'abcdefgh')).toBe('');
 		expect(serverErrorFor('', 'abcdefgh', 'abcdefgh')).toBe('');
 		expect(serverErrorFor('Refused.', 'abcdefgh', null)).toBe('');
+	});
+});
+
+describe('changePasswordState', () => {
+	it('REGRESSION: Change stays off for a password that could never sign in (C1 F2)', () => {
+		// The sheet checked only the length and the match, so " pässwordé " turned Change on, and
+		// the saved password then locked the admin out (sign-in trims it; accents can't travel
+		// in the header).
+		expect(changePasswordState(' pässwordé ', ' pässwordé ', true).ready).toBe(false);
+		expect(changePasswordState(' abcdefgh', ' abcdefgh', true)).toEqual({
+			note: 'A password can’t start or end with a space.',
+			wrong: 'password',
+			ready: false
+		});
+		expect(changePasswordState('pässworde', 'pässworde', true).note).toBe(
+			'A password can only use unaccented letters, numbers, spaces and symbols.'
+		);
+		expect(changePasswordState('short', 'short', true).note).toBe('Use at least 8 characters.');
+	});
+
+	it('says what is asked, in setup’s words, until the password is checked', () => {
+		expect(PASSWORD_NOTE).toBe('At least 8 characters. Screens never need it.');
+		expect(changePasswordState(' abc', '', false)).toEqual({
+			note: PASSWORD_NOTE,
+			wrong: null,
+			ready: false
+		});
+	});
+
+	it('says the two fields don’t match, at Repeat, once the password itself is fine', () => {
+		expect(changePasswordState('correct horse', 'correct hors', true)).toEqual({
+			note: 'The passwords don’t match.',
+			wrong: 'repeat',
+			ready: false
+		});
+		// A problem with the password comes first: fixing it is the next step.
+		expect(changePasswordState(' abcdefgh', 'x', true).wrong).toBe('password');
+	});
+
+	it('turns Change on for a password setup would accept, typed twice', () => {
+		expect(changePasswordState('correct horse', 'correct horse', true)).toEqual({
+			note: PASSWORD_NOTE,
+			wrong: null,
+			ready: true
+		});
+		// Ready before it's checked too: Change works straight from Repeat.
+		expect(changePasswordState('correct horse', 'correct horse', false).ready).toBe(true);
 	});
 });

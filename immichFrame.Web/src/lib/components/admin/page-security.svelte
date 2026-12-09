@@ -1,11 +1,11 @@
 <script lang="ts">
-	import Btn from './btn.svelte';
 	import type { ServerSettings } from '$lib/immichFrameApi';
 	import Sheet from './sheet.svelte';
 	import ValueRow from './value-row.svelte';
 	import FieldRow from './field-row.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import PageCard from './page-card.svelte';
+	import { changePasswordState, setupReturn } from './sign-in';
 
 	interface Props {
 		settings: ServerSettings;
@@ -27,16 +27,33 @@
 		secretAction = null;
 	}
 
+	// Setup's rules and words (sign-in.ts): Change stays off until the password could sign in.
 	let newPassword = $state('');
 	let confirmPassword = $state('');
+	let passwordChecked = $state(false);
 	let passwordReady = $state(false);
-	let mismatch = $derived(confirmPassword.length > 0 && newPassword !== confirmPassword);
-	let canChange = $derived(newPassword.length >= 8 && newPassword === confirmPassword);
+	let passwordState = $derived(changePasswordState(newPassword, confirmPassword, passwordChecked));
 	function setPassword() {
-		if (!canChange) return;
+		passwordChecked = true;
+		if (!passwordState.ready) return;
 		general.adminPassword = newPassword;
 		newPassword = confirmPassword = '';
+		passwordChecked = false;
 		passwordReady = true;
+		passwordSheet = false;
+	}
+	// Return in Password with Repeat still empty goes on to Repeat, as on the setup screen.
+	function passwordKey(e: KeyboardEvent) {
+		if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+		e.preventDefault();
+		if (setupReturn(newPassword, confirmPassword) === 'repeat') {
+			passwordChecked = true;
+			document.querySelector<HTMLInputElement>('#password-repeat input')?.focus();
+		} else setPassword();
+	}
+	function closePasswordSheet() {
+		newPassword = confirmPassword = '';
+		passwordChecked = false;
 		passwordSheet = false;
 	}
 	let passwordSheet = $state(false);
@@ -145,56 +162,43 @@
 	</PageCard>
 
 	{#if passwordSheet}
+		<!-- A sheet that makes a change: Cancel and Change, in the iPhone's nav bar and at the
+		     bottom right on a Mac, as the Add Immich Account sheet has them. -->
 		<Sheet
 			title="Change Password"
 			returnFocusTo="change-password"
-			onclose={() => (passwordSheet = false)}
+			onclose={closePasswordSheet}
+			confirm={{ label: 'Change', disabled: !passwordState.ready, onconfirm: setPassword }}
 		>
-			{#snippet actions()}
-				<Btn
-					size="small"
-					variant="outline"
-					color="secondary"
-					onclick={() => (passwordSheet = false)}>Cancel</Btn
-				>
-				<Btn size="small" type="submit" form="password-form" disabled={!canChange}
-					>Change Password</Btn
-				>
-			{/snippet}
-			<form
-				id="password-form"
-				onsubmit={(e) => {
-					e.preventDefault();
-					setPassword();
-				}}
-			>
-				<PageCard
-					footer={mismatch
-						? 'The passwords don’t match.'
-						: 'At least 8 characters. Screens never need it.'}
-				>
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div onkeydown={passwordKey}>
+				<PageCard footer={passwordState.note}>
 					<FieldRow
-						title="New password"
+						title="Password"
+						id="password-new"
 						type="password"
 						autocomplete="new-password"
-						placeholder="Required"
+						placeholder="At least 8 characters"
 						value={newPassword}
 						oninput={(v) => (newPassword = v)}
+						onchange={() => (passwordChecked = true)}
+						invalid={passwordState.wrong === 'password'}
 					/>
 					<FieldRow
-						title="Confirm"
+						title="Repeat"
+						id="password-repeat"
 						type="password"
 						autocomplete="new-password"
-						placeholder="Required"
+						placeholder="Same password"
 						value={confirmPassword}
-						oninput={(v) => (confirmPassword = v)}
+						oninput={(v) => {
+							confirmPassword = v;
+							passwordChecked = true;
+						}}
+						invalid={passwordState.wrong === 'repeat'}
 					/>
 				</PageCard>
-				<!-- Phone: the sheet has no bottom bar, so the button sits under the fields. -->
-				<div class="mt-5 flex justify-end md:hidden">
-					<Btn type="submit" disabled={!canChange}>Change Password</Btn>
-				</div>
-			</form>
+			</div>
 		</Sheet>
 	{/if}
 </div>

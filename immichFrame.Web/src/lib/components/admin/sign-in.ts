@@ -51,6 +51,29 @@ export function setupReturn(password: string, confirmation: string): 'repeat' | 
 	return password && !newPasswordProblem(password) && !confirmation ? 'repeat' : 'check';
 }
 
+/** The note under the Change Password fields while nothing is wrong (setup's rule, in its words). */
+export const PASSWORD_NOTE = 'At least 8 characters. Screens never need it.';
+
+/**
+ * The Change Password sheet, with setup's rules and words: the note under its fields, and
+ * whether Change can be pressed. Until the password is checked (its field left, or Repeat
+ * typed in) the note says what's asked; then what's wrong with it, or that the two don't match.
+ */
+export function changePasswordState(
+	password: string,
+	repeat: string,
+	checked: boolean
+): { note: string; wrong: 'password' | 'repeat' | null; ready: boolean } {
+	const problem = newPasswordProblem(password);
+	const mismatch = !!repeat && repeat !== password;
+	const wrong = !checked ? null : problem ? 'password' : mismatch ? 'repeat' : null;
+	return {
+		note: wrong === 'password' ? problem! : wrong ? 'The passwords don’t match.' : PASSWORD_NOTE,
+		wrong,
+		ready: !!password && !problem && repeat === password
+	};
+}
+
 /**
  * The server's refusal, while it still applies: it is about the password that was sent, so it
  * goes as soon as that password is edited.
