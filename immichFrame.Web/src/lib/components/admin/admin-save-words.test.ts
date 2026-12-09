@@ -281,3 +281,18 @@ describe('toasts put the subject first (C1 F3, F7)', () => {
 		});
 	});
 });
+
+describe('a save counts changes as the bar does (C1 F10)', () => {
+	it('an address with its key and one more setting is two changes, not three', () => {
+		const a = (url: string, key: string | null) => [
+			{ name: 'Family', immichServerUrl: url, apiKey: key }
+		];
+		expect(
+			saveWords(
+				doc({}, a('http://a', 'saved-key:1')),
+				doc({ showClock: false }, a('http://new', 'typed')),
+				names
+			).text
+		).toBe('2 changes');
+	});
+});

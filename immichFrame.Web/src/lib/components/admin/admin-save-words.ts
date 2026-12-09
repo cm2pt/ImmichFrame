@@ -1,6 +1,6 @@
 import type { GeneralSettings, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import { accountDefaults, generalDefaults } from './admin-defaults';
-import { flatten, normalize, settingOf } from './admin-editor.svelte';
+import { changeOf, flatten, normalize, settingOf } from './admin-editor.svelte';
 import { describeUnsavedChanges, settingLabel, valueLabel } from './admin-history';
 import { cleanName, serverKey } from './admin-rules';
 
@@ -52,7 +52,8 @@ export function saveWords(
 	names: Names
 ): { text: string; weighty: boolean } {
 	const keys = changedKeys(from, to);
-	const settings = new Set(keys.map(settingOf));
+	// Counted as the bar counts them: an address with its key is one change.
+	const settings = new Set(keys.map(changeOf));
 	const toNames = names(to.Accounts ?? []);
 	const fromNames = names(from.Accounts ?? []);
 	// A key replaced is said as such (and it has no Undo: see letsGoOfKey).

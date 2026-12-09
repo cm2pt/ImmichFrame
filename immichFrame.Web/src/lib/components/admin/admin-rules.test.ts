@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	AdminEditor,
+	changeOf,
 	countChanges,
 	datesBackwards,
 	generalProblems,
@@ -422,5 +423,29 @@ describe('countChanges', () => {
 		editor.settings.Accounts = [editor.settings.Accounts![1]];
 		editor.settings.General!.showClock = false;
 		expect(editor.changeCount).toBe(2);
+	});
+	// REGRESSION: one address edit read "2 changes not saved" (and Lock "These changes can’t
+	// be saved"): a new address also clears the saved key, and both were counted (C1 F10).
+	it('a new server address and the key it clears are one change, as the toast says', () => {
+		const before = { General: {}, Accounts: [family] };
+		const after = {
+			General: {},
+			Accounts: [{ ...family, immichServerUrl: 'not an address', apiKey: null }]
+		};
+		expect(countChanges(before, after)).toBe(1);
+		const editor = new AdminEditor();
+		editor.load(before);
+		editor.settings.Accounts![0].immichServerUrl = 'http://b';
+		editor.settings.Accounts![0].apiKey = null;
+		expect(editor.changeCount).toBe(1);
+		// Anything else changed besides still counts.
+		editor.settings.General!.showClock = false;
+		expect(editor.changeCount).toBe(2);
+	});
+	it('groups an address with its own account’s key only', () => {
+		expect(changeOf('Accounts.1.immichServerUrl')).toBe('Accounts.1.key');
+		expect(changeOf('Accounts.1.apiKeyFile')).toBe('Accounts.1.key');
+		expect(changeOf('General.imagePan')).toBe('General.movement');
+		expect(changeOf('General.showClock')).toBe('General.showClock');
 	});
 });

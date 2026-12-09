@@ -187,7 +187,7 @@ export function countChanges(before: ServerSettings, after: ServerSettings): num
 	const settings = (a: Record<string, string>, b: Record<string, string>) =>
 		Object.keys({ ...a, ...b })
 			.filter((key) => key !== 'Accounts.length' && a[key] !== b[key])
-			.map(settingOf)
+			.map(changeOf)
 			.filter((k, i, all) => all.indexOf(k) === i).length;
 	let n = settings(flatten({ General: before.General }), flatten({ General: after.General }));
 	const from = before.Accounts ?? [];
@@ -217,6 +217,18 @@ export function settingOf(key: string): string {
 	const dot = key.lastIndexOf('.');
 	const field = key.slice(dot + 1);
 	return sameSetting[field] ? key.slice(0, dot + 1) + sameSetting[field] : key;
+}
+
+/**
+ * The change a stored key counts as, for "2 changes not saved" and a save's toast: its setting
+ * (settingOf), with an account's server address and its key as one, since a new address clears
+ * the saved key (it only works for its own server) and the toast says them together ("Server
+ * address and API key changed").
+ */
+export function changeOf(key: string): string {
+	return key.endsWith('.immichServerUrl')
+		? `${key.slice(0, -'immichServerUrl'.length)}${sameSetting.apiKey}`
+		: settingOf(key);
 }
 
 /** A whole number of days the frame can use (1 day to about 100 years). */
