@@ -629,7 +629,7 @@ public class AccountHealthTests
         var unobserved = 0;
         EventHandler<UnobservedTaskExceptionEventArgs> count = (_, e) =>
         {
-            if (e.Exception.Flatten().InnerExceptions.Any(x => x.Message == reset)) Interlocked.Increment(ref unobserved);
+            if (e.Exception.Flatten().InnerExceptions.Any(x => Causes(x).Any(c => c.Message == reset))) Interlocked.Increment(ref unobserved);
         };
         TaskScheduler.UnobservedTaskException += count;
         try
@@ -649,5 +649,11 @@ public class AccountHealthTests
         }
 
         Assert.That(unobserved, Is.Zero);
+    }
+
+    /// <summary>An exception and the ones inside it (a timeout can wrap the failure it gave up on).</summary>
+    private static IEnumerable<Exception> Causes(Exception? e)
+    {
+        for (; e != null; e = e.InnerException) yield return e;
     }
 }

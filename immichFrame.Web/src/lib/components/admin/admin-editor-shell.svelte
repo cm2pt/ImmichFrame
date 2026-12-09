@@ -651,19 +651,10 @@
 	// bottom padding, and scrolling to a control, leave room for whichever is up.
 	let barHeight = $state(0);
 	let toastHeight = $state(0);
-	let leavingHeight = $state(0);
-	let inset = $derived(
-		bottomInset({
-			bar: barVisible,
-			barHeight,
-			toast: !!toast,
-			toastHeight,
-			leaving: leavingHeight
-		})
-	);
-	// When the room goes (the bar or toast has slid away), the page eases down into it rather
-	// than jumping, at an even pace (a taller bar takes a little longer); it grows at once, so a
-	// toast arriving never covers the last row.
+	let inset = $derived(bottomInset({ bar: barVisible, barHeight, toast: !!toast, toastHeight }));
+	// When the room goes, the page eases down into it while the bar or toast slides away, rather
+	// than jumping (a taller bar takes a little longer); it grows at once, so a toast arriving
+	// never covers the last row.
 	let shrinkMs = $state(0);
 	let lastInset = 0;
 	$effect.pre(() => {
@@ -901,7 +892,9 @@
 			class="relative min-w-0 flex-1 pb-[max(calc(2.5rem_+_env(safe-area-inset-bottom)),var(--if-savebar-h))] md:px-10 md:pt-10 {hashPage ===
 			null
 				? ''
-				: 'px-4 pt-4'} {shrinkMs ? 'transition-[padding-bottom] ease-in-out' : ''}"
+				: 'px-4 pt-4'} {shrinkMs
+				? 'transition-[padding-bottom] ease-[cubic-bezier(0.37,0,0.63,1)]'
+				: ''}"
 			style:--if-savebar-h="{inset}px"
 			style:transition-duration={shrinkMs ? `${shrinkMs}ms` : null}
 		>
@@ -1154,8 +1147,6 @@
 			class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
 			transition:fly={{ y: 16, duration: 200 }}
 			bind:offsetHeight={barHeight}
-			onoutrostart={() => (leavingHeight = Math.max(leavingHeight, barHeight))}
-			onoutroend={() => (leavingHeight = 0)}
 		>
 			<div class="if-savebar-fade p-4 md:ml-[15rem]">
 				<div
@@ -1261,8 +1252,6 @@
 				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
 				transition:fly|global={{ y: 12, duration: 200 }}
 				bind:offsetHeight={toastHeight}
-				onoutrostart={() => (leavingHeight = Math.max(leavingHeight, toastHeight))}
-				onoutroend={() => (leavingHeight = 0)}
 			>
 				<div
 					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {banner

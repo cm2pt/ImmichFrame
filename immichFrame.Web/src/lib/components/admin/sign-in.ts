@@ -13,6 +13,28 @@ export function signInError(status: number, retryAfter?: string | null): string 
 	return seconds === null ? lockoutWords(60) : lockoutWords(seconds);
 }
 
+/** What the page does with the answer to signing in (asking for the settings with the password). */
+export type SignInAnswer =
+	| { page: 'editor' }
+	/** Turned down: what the sign-in screen says, and the 429's headers to count a lockout down. */
+	| { page: 'login'; error: string; lockout?: Pick<Headers, 'get'> }
+	/** Not about the password: the server is in trouble, and the session stays. */
+	| { page: 'error' };
+
+/**
+ * The answer, sorted: a 200 opens the editor; a 401 is a wrong password; a 429 is too many
+ * tries, counted down from its Retry-After; anything else is the server having trouble (Try
+ * Again, or the retry every few seconds, picks up where it left off).
+ */
+export function signInAnswer(res: { status: number; headers: Pick<Headers, 'get'> }): SignInAnswer {
+	if (res.status === 200) return { page: 'editor' };
+	const error = signInError(res.status, res.headers.get('Retry-After'));
+	if (error === null) return { page: 'error' };
+	return res.status === 429
+		? { page: 'login', error, lockout: res.headers }
+		: { page: 'login', error };
+}
+
 /** Retry-After as whole seconds, when it is one (the server never sends an HTTP date). */
 export function retryAfterSeconds(retryAfter?: string | null): number | null {
 	return /^\s*\d+\s*$/.test(retryAfter ?? '') ? Number(retryAfter) : null;
@@ -80,15 +102,6 @@ export function setupAnswer(res: { status: number; data: unknown } | null): Setu
 		error: '',
 		failure: unreachable ? `${UNREACHABLE} Try again.` : (serverMessage(res.data) ?? SETUP_FAILED)
 	};
-}
-
-/**
- * What VoiceOver is told when the sign-in message changes: a lockout's countdown is said once,
- * when it starts, not again every second (the screen still shows each second).
- */
-export function spokenSignInError(spoken: string, shown: string): string {
-	const lockout = (text: string) => text.startsWith('Too many tries.');
-	return lockout(spoken) && lockout(shown) ? spoken : shown;
 }
 
 /**

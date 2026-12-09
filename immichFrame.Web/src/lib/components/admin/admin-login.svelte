@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Glyph from './glyph.svelte';
-	import { spokenSignInError } from './sign-in';
 
 	interface Props {
 		error?: string;
@@ -19,13 +18,14 @@
 		// One attempt at a time: Return again while it's being checked doesn't send it twice.
 		if (signingIn) return;
 		empty = !password;
-		if (empty) return;
+		if (empty) return say('Enter the admin password.');
 		signingIn = true;
 		try {
 			await onlogin(password);
 		} finally {
 			signingIn = false;
 		}
+		await say(error);
 		// A wrong password comes back selected, ready to retype, as on a Mac. (Once per try: a
 		// lockout's countdown changes the message every second while the field is being typed in.)
 		if (error) field?.select();
@@ -35,14 +35,17 @@
 	function focusOnMount(node: HTMLInputElement) {
 		node.focus();
 	}
-	// What VoiceOver hears: the message as it changes, but a lockout only once, when it starts.
-	let spoken = $state('');
-	$effect.pre(() => {
-		const shown = error || (empty ? 'Enter the admin password.' : '');
-		spoken = spokenSignInError(
-			untrack(() => spoken),
-			shown
-		);
+	// What VoiceOver hears: each answer once, as it comes (emptied first, so the same words
+	// again are said again), not a lockout's countdown every second; the screen shows that.
+	let spoken = $state(untrack(() => error));
+	async function say(words: string) {
+		spoken = '';
+		await tick();
+		spoken = words;
+	}
+	// The wait is over: nothing is wrong any more.
+	$effect(() => {
+		if (!error && !empty) spoken = '';
 	});
 </script>
 

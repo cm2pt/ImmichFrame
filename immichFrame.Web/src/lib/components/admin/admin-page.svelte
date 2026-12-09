@@ -9,7 +9,7 @@
 	import AdminEditorShell from './admin-editor-shell.svelte';
 	import AdminLogin from './admin-login.svelte';
 	import AdminSetup from './admin-setup.svelte';
-	import { countDownLockout, setupAnswer, signInError } from './sign-in';
+	import { countDownLockout, setupAnswer, signInAnswer } from './sign-in';
 	import { SaveEngine, type PutResult } from './admin-save.svelte';
 	import { failedPut } from './admin-save-words';
 	import { UNREACHABLE } from './admin-library.svelte';
@@ -121,9 +121,10 @@
 	// changes saved elsewhere meanwhile bring up "Settings changed somewhere else", not a silent revert.
 	let draftVersion: string | null = null;
 	async function loadSettings() {
+		// A new try: a running lockout countdown stops, whatever the answer (or none).
+		stopLockout();
 		try {
 			const res = await adminApi.getSettings();
-			stopLockout();
 			if (res.status == 200) {
 				editor.load(res.data);
 				// A new document from the server: what could be undone was made on the old one.
@@ -137,22 +138,17 @@
 				adminApi.setSavedAccounts(res.data.Accounts ?? []);
 				pageState = 'editor';
 				loginError = '';
-			} else if ((res.status as number) === 429) {
-				// Signed in too often with a wrong password: not a wrong password itself, and the
-				// sign-in screen says when to try again.
-				adminPasswordStore.set(null);
-				stopLockout = countDownLockout(res.headers, (words) => (loginError = words));
-				pageState = 'login';
-			} else if (res.status == 401) {
-				// Only the server refusing the password means it's wrong.
-				adminPasswordStore.set(null);
-				loginError = signInError(401) ?? '';
-				pageState = 'login';
-			} else {
-				// Anything else is the server having trouble: the session stays, and Try Again (or
-				// the retry every few seconds) picks up where it left off.
-				pageState = 'error';
+				return;
 			}
+			// Turned down (a wrong password, or too many), or the server in trouble.
+			const answer = signInAnswer(res);
+			if (answer.page === 'login') {
+				adminPasswordStore.set(null);
+				loginError = answer.error;
+				if (answer.lockout)
+					stopLockout = countDownLockout(answer.lockout, (words) => (loginError = words));
+			}
+			pageState = answer.page;
 		} catch {
 			pageState = 'error';
 		}

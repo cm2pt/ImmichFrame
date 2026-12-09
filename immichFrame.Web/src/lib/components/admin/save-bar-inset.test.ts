@@ -6,7 +6,7 @@ import AdminEditorShell from './admin-editor-shell.svelte';
 import { bottomInset, easeDownMs } from './save-bar-inset';
 import shellSource from './admin-editor-shell.svelte?raw';
 
-const none = { bar: false, barHeight: 0, toast: false, toastHeight: 0, leaving: 0 };
+const none = { bar: false, barHeight: 0, toast: false, toastHeight: 0 };
 
 describe('the room the page keeps clear at the bottom', () => {
 	// REGRESSION: <main> had a fixed pb-36 (144 px) while the bar grows with its message (155 px
@@ -25,12 +25,6 @@ describe('the room the page keeps clear at the bottom', () => {
 	it('is nothing with neither (the page’s own padding then applies)', () => {
 		expect(bottomInset(none)).toBe(0);
 		expect(bottomInset({ ...none, barHeight: 176, toastHeight: 72 })).toBe(0);
-	});
-
-	// The page didn't shrink under a toast as it slid away (the content jumped).
-	it('holds a leaving bar or toast’s height until it has gone', () => {
-		expect(bottomInset({ ...none, leaving: 72 })).toBe(72);
-		expect(bottomInset({ ...none, toast: true, toastHeight: 50, leaving: 72 })).toBe(72);
 	});
 
 	it('pads <main> from --if-savebar-h, with a little room when nothing is up', () => {
@@ -63,18 +57,20 @@ describe('the room the page keeps clear at the bottom', () => {
 
 describe('when the bar or toast goes', () => {
 	// REGRESSION: the toast vanished without sliding and the page jumped up to 61 px in one
-	// frame. Its transition was local to a {#key} inside an {#if}, so it never played (nor its
-	// outro events, which hold the room while it leaves).
+	// frame. Its transition was local to a {#key} inside an {#if}, so it never played. (A
+	// source check: with no DOM here, a transition can't be watched.)
 	it('lets the toast slide out: its transition is global', () => {
 		const toast = shellSource.slice(shellSource.indexOf('{#key toast.id}'));
 		expect(toast).toMatch(/^[\s\S]{0,400}transition:fly\|global=/);
 	});
 
 	it('eases the page down at an even pace, and makes room at once', () => {
-		expect(easeDownMs(104, 0)).toBe(320); // a toast: 64 px over 2.5rem
-		expect(easeDownMs(168, 0)).toBe(640); // the save bar
-		expect(easeDownMs(300, 0)).toBe(650); // never slower than this
-		expect(easeDownMs(50, 0)).toBe(300); // nor quicker
+		// REGRESSION: after Revert the content took ~850 ms to come to rest (the bar's slide,
+		// then a 640 ms ease). The ease now starts with the slide and lasts at most 0.45 s.
+		expect(easeDownMs(104, 0)).toBe(250); // a toast: 64 px over 2.5rem
+		expect(easeDownMs(168, 0)).toBe(448); // the save bar
+		expect(easeDownMs(300, 0)).toBe(450); // never slower than this
+		expect(easeDownMs(50, 0)).toBe(250); // nor quicker
 		expect(easeDownMs(0, 104)).toBe(0); // a toast arriving: room at once
 		expect(easeDownMs(40, 0)).toBe(0); // under 2.5rem nothing moves
 		expect(shellSource).toContain('shrinkMs = easeDownMs(lastInset, inset);');

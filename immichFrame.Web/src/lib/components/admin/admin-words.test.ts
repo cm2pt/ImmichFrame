@@ -87,21 +87,26 @@ describe('the words each moment uses', () => {
 		expect(filesWith(/Turned off weather|Weather removed/)).toEqual([]);
 	});
 
+	// The page's answers to setting up, signing in and saving are sorted by tested functions
+	// (setupAnswer, signInAnswer, failedPut: sign-in.test.ts, admin-save-words.test.ts). These
+	// tests have no DOM to set up, sign in or save through, so for each of those moments one
+	// check reads that the page goes by its function.
 	it('REGRESSION: a setup that couldn’t reach the server says the one sentence for it', () => {
-		// It said "Setup failed. Is the server reachable?". The sentence itself is setupAnswer's
-		// (sign-in.test.ts); the page says what it gives.
-		expect(source('admin-page.svelte')).toMatch(/= setupAnswer\(res\)/);
+		// It said "Setup failed. Is the server reachable?", and blamed the password.
+		expect(source('admin-page.svelte')).toContain('const answer = setupAnswer(res);');
+		expect(filesWith(/Is the server reachable/)).toEqual([]);
 	});
 
-	// REGRESSION: the page built its own messages for these and the tested helpers went unused
-	// (no DOM in these tests to sign in or save through, so the page's calls are read instead).
-	it('says save failures and sign-in lockouts through their tested helpers', () => {
-		const page = source('admin-page.svelte');
-		expect(page).toContain('return failedPut(res.status, res.data);');
-		expect(page).toMatch(
-			/stopLockout = countDownLockout\(res\.headers, \(words\) => \(loginError = words\)\)/
+	it('REGRESSION: signing in goes by signInAnswer, and counts a lockout down', () => {
+		// The page dropped the 429's Retry-After, and the lockout never counted down.
+		expect(source('admin-page.svelte')).toMatch(
+			/const answer = signInAnswer\(res\);[\s\S]{0,300}countDownLockout\(answer\.lockout,/
 		);
-		expect(filesWith(/Is the server reachable/)).toEqual([]);
+	});
+
+	it('REGRESSION: a failed save is said by failedPut', () => {
+		// The page built its own message ("Couldn’t reach…" for every failure).
+		expect(source('admin-page.svelte')).toContain('return failedPut(res.status, res.data);');
 	});
 
 	it('REGRESSION: the location field stores a typed minus sign as the server reads it', () => {

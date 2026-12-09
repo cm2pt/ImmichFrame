@@ -9,8 +9,8 @@ import {
 	serverMessage,
 	setupAnswer,
 	setupReturn,
-	signInError,
-	spokenSignInError
+	signInAnswer,
+	signInError
 } from './sign-in';
 
 describe('signInError', () => {
@@ -93,16 +93,6 @@ describe('countDownLockout', () => {
 		countDownLockout(new Headers(), (words) => said.push(words));
 		vi.advanceTimersByTime(120_000);
 		expect(said).toEqual(['Too many tries. Try again in a minute.']);
-	});
-});
-
-describe('spokenSignInError', () => {
-	it('says a lockout once, not every second of its countdown', () => {
-		const first = 'Too many tries. Try again in 5 seconds.';
-		expect(spokenSignInError('', first)).toBe(first);
-		expect(spokenSignInError(first, 'Too many tries. Try again in 4 seconds.')).toBe(first);
-		expect(spokenSignInError(first, '')).toBe('');
-		expect(spokenSignInError(first, 'Incorrect password.')).toBe('Incorrect password.');
 	});
 });
 
@@ -269,5 +259,32 @@ describe('setupAnswer', () => {
 
 	it('is nothing to say when the server took it', () => {
 		expect(setupAnswer({ status: 200, data: null })).toBeNull();
+	});
+});
+
+describe('signInAnswer', () => {
+	const answer = (status: number, headers: Record<string, string> = {}) =>
+		signInAnswer({ status, headers: new Headers(headers) });
+
+	it('opens the editor on a 200', () => {
+		expect(answer(200)).toEqual({ page: 'editor' });
+	});
+
+	it('says a 401 is a wrong password, with no countdown', () => {
+		expect(answer(401)).toEqual({ page: 'login', error: 'Incorrect password.' });
+	});
+
+	// REGRESSION: the page dropped the 429's Retry-After and said "in a minute" for a 5 s wait.
+	it('counts a 429 down from its Retry-After', () => {
+		const locked = answer(429, { 'Retry-After': '5' });
+		expect(locked).toMatchObject({
+			page: 'login',
+			error: 'Too many tries. Try again in 5 seconds.'
+		});
+		expect(locked.page === 'login' && locked.lockout?.get('Retry-After')).toBe('5');
+	});
+
+	it('leaves the password alone when the server is in trouble', () => {
+		for (const status of [500, 502, 503]) expect(answer(status)).toEqual({ page: 'error' });
 	});
 });
