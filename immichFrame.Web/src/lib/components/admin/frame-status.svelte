@@ -2,6 +2,7 @@
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import { slide, type SlideParams, type TransitionConfig } from 'svelte/transition';
 	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
+	import { troubleOf, type AccountTrouble } from './account-messages';
 
 	// On the phone the same card also sits in the pane that isn't showing (the list behind a
 	// page, or the page behind the list): there it has no box, and slide would measure NaN.
@@ -25,6 +26,12 @@
 				!library.tags;
 			return failed ? [i] : [];
 		});
+	}
+
+	/** What keeps a broken account from showing photos, from its library's words. */
+	export function accountTrouble(account: ServerAccountSettings): AccountTrouble {
+		if (!hasConnection(account)) return 'setup';
+		return troubleOf(peekLibrary(account)?.message, account.apiKeyFile);
 	}
 </script>
 
@@ -71,6 +78,7 @@
 		frameStatus({
 			accounts: accounts.length,
 			broken: broken.length,
+			troubles: broken.map((i) => accountTrouble(accounts[i])),
 			liveScreens,
 			screensUnknown,
 			pending: librariesPending(accounts),

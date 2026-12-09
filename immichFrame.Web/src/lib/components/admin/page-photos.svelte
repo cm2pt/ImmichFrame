@@ -20,6 +20,7 @@
 		withScheme
 	} from './admin-library.svelte';
 	import { pairAccounts } from './admin-save-words';
+	import { troubleOf, troubleWords } from './account-messages';
 	import RemoveAccountAlert from './remove-account-alert.svelte';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
@@ -236,6 +237,12 @@
 			!library.tags
 		);
 	};
+	// Why an account can't be read, as its page says it: the latest check's answer when it
+	// failed, else what its library lookup said.
+	const failure = (i: number) => {
+		const status = stillCurrent(statuses[i], accounts[i]);
+		return status && !status.testing && !status.success ? status.message : libraries[i]?.message;
+	};
 	// Several accounts: a list that drills into one, like a list in System Settings. A single
 	// account has nothing to choose from, so its settings are the page itself, with no extra level.
 	let single = $derived(accounts.length === 1);
@@ -309,7 +316,7 @@
 		const library = libraries[i];
 		if (!account.immichServerUrl) return 'No server yet';
 		if (!hasConnection(account)) return 'No API key yet';
-		if (unreachable(i)) return 'Not connected';
+		if (unreachable(i)) return troubleWords[troubleOf(failure(i), account.apiKeyFile)];
 		if (library?.state === 'error' && !library.albums)
 			return library.message ?? 'Can’t reach Immich';
 		const get = <K extends keyof ServerAccountSettings>(k: K) =>

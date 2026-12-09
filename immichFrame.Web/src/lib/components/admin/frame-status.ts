@@ -1,3 +1,5 @@
+import type { AccountTrouble } from './account-messages';
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -17,12 +19,38 @@ export interface FrameStatusWords {
 }
 
 /**
+ * What's wrong with the accounts that can't show photos, in a sentence: what the trouble is when
+ * they share it (a refused key isn't a connection problem), else how many need attention.
+ * `only`: the frame has just this one account.
+ */
+export function troubleSentence(troubles: AccountTrouble[], only: boolean): string {
+	const n = troubles.length;
+	const kinds = new Set(troubles);
+	if (kinds.size > 1) return `${plural(n, 'account')} need attention.`;
+	const of = (one: string, many: string) =>
+		only ? one : n === 1 ? `${many} for 1 account` : `${many}s for ${n} accounts`;
+	switch (troubles[0]) {
+		case 'key':
+			return `Immich didn’t accept ${of('the account’s API key', 'the API key')}.`;
+		case 'keyFile':
+			return `ImmichFrame can’t read ${of('the account’s key file', 'the key file')}.`;
+		case 'setup': {
+			const who = only ? 'The account needs' : n === 1 ? '1 account needs' : `${n} accounts need`;
+			return `${who} a server address and an API key.`;
+		}
+		default:
+			return `${only ? 'The account' : plural(n, 'account')} can’t connect to Immich.`;
+	}
+}
+
+/**
  * One line that answers "is the frame working?", and the one thing to do about it. Nothing is
  * said before it's known: "Checking…" while the accounts or the screens haven't answered yet.
  */
 export function frameStatus({
 	accounts,
 	broken,
+	troubles,
 	liveScreens,
 	screensUnknown = false,
 	pending = false,
@@ -30,8 +58,10 @@ export function frameStatus({
 }: {
 	/** How many accounts there are. */
 	accounts: number;
-	/** How many of them can't connect. */
+	/** How many of them can't show photos. */
 	broken: number;
+	/** What's wrong with each of those (by default, none can connect). */
+	troubles?: AccountTrouble[];
 	/** Screens that asked for photos in the last few minutes; null while unknown. */
 	liveScreens: number | null;
 	/** The screens couldn't be asked. */
@@ -51,21 +81,24 @@ export function frameStatus({
 		};
 	if ((liveScreens === null && !screensUnknown) || pending)
 		return { tone: 'idle', title: 'Checking…', text: '' };
+	const what =
+		troubles?.length === broken ? troubles : Array<AccountTrouble>(broken).fill('connect');
 	if (broken === accounts)
 		return {
 			tone: 'bad',
 			title: 'Not Showing Photos',
-			text:
-				accounts === 1
-					? 'The account can’t connect to Immich.'
-					: `${plural(broken, 'account')} can’t connect to Immich.`,
+			text: troubleSentence(what, accounts === 1),
 			action: check
 		};
 	if (broken)
 		return {
 			tone: 'warn',
 			title: 'Showing Some Photos',
-			text: `${plural(broken, 'account')} can’t connect. The others still show photos.`,
+			text: `${troubleSentence(what, false)} ${
+				accounts - broken === 1
+					? 'The other account still shows photos.'
+					: 'The others still show photos.'
+			}`,
 			action: check
 		};
 	if (liveScreens === null)
