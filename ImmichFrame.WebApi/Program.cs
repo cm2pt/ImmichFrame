@@ -158,6 +158,8 @@ builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>
 
 var app = builder.Build();
 
+// The connection's own address, for the sign-in throttle, before the forwarded headers replace it.
+app.UseSocketPeer();
 // Behind a reverse proxy: the screen's own address, not the proxy's (Screens list).
 app.UseForwardedHeaders();
 

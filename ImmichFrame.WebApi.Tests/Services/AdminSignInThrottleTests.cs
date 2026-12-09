@@ -1,3 +1,5 @@
+using System.Net;
+using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Tests.Helpers;
 using NUnit.Framework;
@@ -7,6 +9,7 @@ namespace ImmichFrame.WebApi.Tests.Services
     [TestFixture]
     public class AdminSignInThrottleTests
     {
+        private const string Address = "192.168.1.20";
         private ManualTimeProvider _clock;
         private AdminSignInThrottle _throttle;
 
@@ -17,33 +20,42 @@ namespace ImmichFrame.WebApi.Tests.Services
             _throttle = new AdminSignInThrottle(_clock);
         }
 
-        private void Fail(int times, string address = "192.168.1.20")
+        private AdminSignInThrottle.Outcome Try(bool right, string address = Address) => _throttle.Attempt(address, () => right, out _);
+
+        /// <summary>The wait a try from this address would be refused with now; null when it would be checked.</summary>
+        private TimeSpan? WaitFor(string address = Address)
+        {
+            var outcome = _throttle.Attempt(address, () => throw new AssertionException("checked the password"), out var wait);
+            return outcome == AdminSignInThrottle.Outcome.Throttled ? wait : null;
+        }
+
+        private void Fail(int times, string address = Address)
         {
             for (var i = 0; i < times; i++)
             {
-                _throttle.Failed(address);
+                Assert.That(Try(false, address), Is.EqualTo(AdminSignInThrottle.Outcome.Wrong), $"failure {i + 1} was refused");
             }
         }
 
         [Test]
         public void TheFirstFailures_AreFree()
         {
-            Fail(AdminSignInThrottle.FreeFailures - 1);
-            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null);
+            Fail(AdminSignInThrottle.FreeFailures);
+            Assert.That(WaitFor(), Is.EqualTo(AdminSignInThrottle.FirstWait));
         }
 
         // REGRESSION: a wrong admin password could be tried as fast as requests could be sent.
         [Test]
         public void AfterFiveFailures_TheWaitGrows_UpToAMinute()
         {
+            Fail(AdminSignInThrottle.FreeFailures);
             var waits = new List<double>();
             for (var i = 0; i < 6; i++)
             {
-                Fail(i == 0 ? AdminSignInThrottle.FreeFailures : 1);
-                var wait = _throttle.RetryAfter("192.168.1.20")!.Value;
+                var wait = WaitFor()!.Value;
                 waits.Add(wait.TotalSeconds);
                 _clock.Advance(wait);
-                Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null, "may try again once the wait is over");
+                Fail(1); // may try again once the wait is over
             }
 
             Assert.That(waits, Is.EqualTo(new double[] { 5, 10, 20, 40, 60, 60 }));
@@ -54,25 +66,24 @@ namespace ImmichFrame.WebApi.Tests.Services
         {
             Fail(AdminSignInThrottle.FreeFailures);
             _clock.Advance(TimeSpan.FromSeconds(2));
-            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.EqualTo(TimeSpan.FromSeconds(3)));
+            Assert.That(WaitFor(), Is.EqualTo(TimeSpan.FromSeconds(3)));
         }
 
         [Test]
-        public void TheRightPassword_StartsAfresh()
+        public void TheRightPassword_AfterTheWait_StartsAfresh()
         {
-            Fail(AdminSignInThrottle.FreeFailures + 2);
-            _throttle.Succeeded("192.168.1.20");
-            Fail(AdminSignInThrottle.FreeFailures - 1);
-            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null);
+            Fail(AdminSignInThrottle.FreeFailures);
+            _clock.Advance(AdminSignInThrottle.FirstWait);
+            Assert.That(Try(true), Is.EqualTo(AdminSignInThrottle.Outcome.Right));
+            Fail(AdminSignInThrottle.FreeFailures);
         }
 
         [Test]
         public void OldFailures_AreForgotten()
         {
-            Fail(AdminSignInThrottle.FreeFailures + 3);
+            Fail(AdminSignInThrottle.FreeFailures);
             _clock.Advance(AdminSignInThrottle.ForgetAfter);
-            Fail(1);
-            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null, "one mistake a quarter of an hour later is a first mistake");
+            Fail(AdminSignInThrottle.FreeFailures); // a mistake a quarter of an hour later is a first mistake
         }
 
         [Test]
@@ -81,12 +92,12 @@ namespace ImmichFrame.WebApi.Tests.Services
             Fail(AdminSignInThrottle.FreeFailures, "10.0.0.1");
             Assert.Multiple(() =>
             {
-                Assert.That(_throttle.RetryAfter("10.0.0.1"), Is.Not.Null);
-                Assert.That(_throttle.RetryAfter("10.0.0.2"), Is.Null);
+                Assert.That(WaitFor("10.0.0.1"), Is.Not.Null);
+                Assert.That(Try(false, "10.0.0.2"), Is.EqualTo(AdminSignInThrottle.Outcome.Wrong));
             });
         }
 
-        private int[] AttemptAtOnce(int threads, bool right, string address = "192.168.1.20")
+        private int[] AttemptAtOnce(int threads, bool right, string address = Address)
         {
             var outcomes = new AdminSignInThrottle.Outcome[threads];
             using var start = new Barrier(threads);
@@ -100,9 +111,8 @@ namespace ImmichFrame.WebApi.Tests.Services
             return Enum.GetValues<AdminSignInThrottle.Outcome>().Select(o => outcomes.Count(x => x == o)).ToArray();
         }
 
-        // REGRESSION (review F4): the check and the count were separate steps, so wrong passwords sent
-        // at the same moment all passed the check before any was counted: far more than the free
-        // tries got through.
+        // REGRESSION: the check and the count were separate steps, so wrong passwords sent at the
+        // same moment all passed the check before any was counted: far more than the free tries got through.
         [Test]
         public void WrongTriesSentTogether_OnlyTheFreeOnesGetThrough()
         {
@@ -112,12 +122,12 @@ namespace ImmichFrame.WebApi.Tests.Services
             {
                 Assert.That(counts[(int)AdminSignInThrottle.Outcome.Wrong], Is.EqualTo(AdminSignInThrottle.FreeFailures));
                 Assert.That(counts[(int)AdminSignInThrottle.Outcome.Throttled], Is.EqualTo(64 - AdminSignInThrottle.FreeFailures));
-                Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.EqualTo(AdminSignInThrottle.FirstWait));
+                Assert.That(WaitFor(), Is.EqualTo(AdminSignInThrottle.FirstWait));
             });
         }
 
-        // REGRESSION (re-review, R2): right passwords sent together (the admin page loads several
-        // things at once) were counted as tries in progress, and some were answered "Too many tries".
+        // REGRESSION: right passwords sent together (the admin page loads several things at once)
+        // were counted as tries in progress, and some were answered "Too many tries".
         [Test]
         public void RightTriesSentTogether_AreNeverThrottled()
         {
@@ -134,7 +144,7 @@ namespace ImmichFrame.WebApi.Tests.Services
             Fail(AdminSignInThrottle.FreeFailures);
             var checkedIt = false;
 
-            var outcome = _throttle.Attempt("192.168.1.20", () => checkedIt = true, out var wait);
+            var outcome = _throttle.Attempt(Address, () => checkedIt = true, out var wait);
 
             Assert.Multiple(() =>
             {
@@ -148,9 +158,8 @@ namespace ImmichFrame.WebApi.Tests.Services
         public void ARightPassword_StartsTheCountAfresh()
         {
             Fail(AdminSignInThrottle.FreeFailures - 1);
-            Assert.That(_throttle.Attempt("192.168.1.20", () => true, out _), Is.EqualTo(AdminSignInThrottle.Outcome.Right));
-            Fail(AdminSignInThrottle.FreeFailures - 1);
-            Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null);
+            Assert.That(Try(true), Is.EqualTo(AdminSignInThrottle.Outcome.Right));
+            Fail(AdminSignInThrottle.FreeFailures);
         }
 
         // The admin page says the same (sign-in.test.ts, lockoutWords): keep the two lists alike.
@@ -173,12 +182,41 @@ namespace ImmichFrame.WebApi.Tests.Services
         {
             for (var i = 0; i < AdminSignInThrottle.MaxTracked + 50; i++)
             {
-                _throttle.Failed($"10.0.{i / 256}.{i % 256}");
+                Try(false, $"10.0.{i / 256}.{i % 256}");
                 _clock.Advance(TimeSpan.FromMilliseconds(1));
             }
 
             Fail(AdminSignInThrottle.FreeFailures, "192.168.1.99");
-            Assert.That(_throttle.RetryAfter("192.168.1.99"), Is.Not.Null, "the newest address is still counted");
+            Assert.That(WaitFor("192.168.1.99"), Is.Not.Null, "the newest address is still counted");
+        }
+
+        // REGRESSION: an IPv6 client could pick a new address in its /64 for every try (a home gets a
+        // whole /64), so each try was a first failure. Its /64 is counted as one client.
+        [Test]
+        public void IPv6Addresses_InOneSlash64_AreCountedTogether()
+        {
+            for (var i = 1; i <= AdminSignInThrottle.FreeFailures; i++)
+            {
+                var key = ClientAddress.ThrottleKey(IPAddress.Parse($"2001:db8:1:2::{i:x}"));
+                Assert.That(Try(false, key), Is.EqualTo(AdminSignInThrottle.Outcome.Wrong));
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(WaitFor(ClientAddress.ThrottleKey(IPAddress.Parse("2001:db8:1:2:aaaa:bbbb:cccc:dddd"))), Is.Not.Null,
+                    "a sixth address in the same /64");
+                Assert.That(Try(false, ClientAddress.ThrottleKey(IPAddress.Parse("2001:db8:1:3::1"))), Is.EqualTo(AdminSignInThrottle.Outcome.Wrong),
+                    "the next /64 is another client");
+            });
+        }
+
+        [TestCase("192.168.1.20", "192.168.1.20")]
+        [TestCase("::ffff:192.168.1.20", "192.168.1.20")]
+        [TestCase("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64")]
+        [TestCase("::1", "::/64")]
+        public void TheThrottleKey_IsTheIPv4Address_OrTheIPv6Slash64(string address, string key)
+        {
+            Assert.That(ClientAddress.ThrottleKey(IPAddress.Parse(address)), Is.EqualTo(key));
         }
     }
 }

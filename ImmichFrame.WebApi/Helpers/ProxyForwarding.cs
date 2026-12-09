@@ -8,7 +8,9 @@ namespace ImmichFrame.WebApi.Helpers
     /// network, so every request seems to come from the proxy. When the request arrives from a
     /// private address, the client's own address is taken from <c>X-Forwarded-For</c>, so the
     /// admin page's Screens list shows each screen's address instead of the proxy's for all of them.
-    /// Only the client address is taken: the scheme and host are left alone.
+    /// Only the client address is taken: the scheme and host are left alone. Any client can send
+    /// that header, so it's used for display only: the sign-in throttle keys on the connection's
+    /// own address (<see cref="ClientAddress"/>).
     /// </summary>
     public static class ProxyForwarding
     {

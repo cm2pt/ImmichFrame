@@ -8,8 +8,9 @@ namespace ImmichFrame.WebApi.Services;
 /// <see cref="FreeFailures"/> are free; after that the address must wait before trying again:
 /// <see cref="FirstWait"/>, doubling with each further failure up to <see cref="MaxWait"/>.
 /// A right password resets the count, and so does <see cref="ForgetAfter"/> without failures.
-/// The count is per address as the server sees it: behind a reverse proxy that is the proxy's,
-/// so everyone coming through it shares one count.
+/// The count is per connection address (an IPv6 address by its /64), never one taken from
+/// <c>X-Forwarded-For</c>, which any client can send (see <c>ClientAddress.ThrottleKey</c>). Behind
+/// a reverse proxy that is the proxy's address, so everyone coming through it shares one count.
 /// </summary>
 public class AdminSignInThrottle(TimeProvider time)
 {
@@ -36,21 +37,6 @@ public class AdminSignInThrottle(TimeProvider time)
     }
 
     private readonly ConcurrentDictionary<string, Failures> _failures = new(StringComparer.Ordinal);
-
-    /// <summary>How long this address must still wait before its next try; null when it may try now.</summary>
-    public TimeSpan? RetryAfter(string address)
-    {
-        if (!_failures.TryGetValue(address, out var failures))
-        {
-            return null;
-        }
-
-        var now = time.GetUtcNow();
-        lock (failures)
-        {
-            return WaitLeft(failures, now);
-        }
-    }
 
     /// <summary>
     /// One sign-in from this address: refused while it must wait, otherwise the password is
@@ -110,26 +96,6 @@ public class AdminSignInThrottle(TimeProvider time)
 
         return _failures.GetOrAdd(address, _ => new Failures());
     }
-
-    /// <summary>Counts a wrong password from this address.</summary>
-    internal void Failed(string address)
-    {
-        var now = time.GetUtcNow();
-        var failures = EntryFor(address, now);
-        lock (failures)
-        {
-            if (now - failures.Last >= ForgetAfter)
-            {
-                failures.Count = 0;
-            }
-
-            failures.Count++;
-            failures.Last = now;
-        }
-    }
-
-    /// <summary>A right password: this address starts afresh.</summary>
-    internal void Succeeded(string address) => _failures.TryRemove(address, out _);
 
     /// <summary>The wait after this many failures in a row.</summary>
     internal static TimeSpan Wait(int failures)

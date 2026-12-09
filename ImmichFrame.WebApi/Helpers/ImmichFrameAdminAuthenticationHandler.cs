@@ -58,7 +58,7 @@ public class ImmichFrameAdminAuthenticationHandler : AuthenticationHandler<Authe
         // Too many wrong passwords from this address: refused without looking at this one, so
         // guessing goes no faster than the waits allow. The check, the comparison and the count
         // happen in one step per address, so requests sent together can't slip through.
-        var address = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var address = ClientAddress.ThrottleKey(Context);
         var token = authHeader.Substring("Bearer ".Length).Trim();
         switch (_throttle.Attempt(address, () => _adminAuthService.ValidatePassword(token), out var wait))
         {

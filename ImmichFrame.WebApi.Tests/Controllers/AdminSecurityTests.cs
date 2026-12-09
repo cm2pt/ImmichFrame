@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Tests.Mocks;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -299,6 +300,57 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             _clock.Advance(TimeSpan.FromSeconds(10));
             Assert.That((await CreateAdminClient().GetAsync("/api/Admin/Info")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await wrong.GetAsync("/api/Admin/Info")).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
+
+        /// <summary>Makes every request come from <paramref name="peer"/>, as a socket on the LAN would.</summary>
+        private sealed class FromPeer(IPAddress peer) : Microsoft.AspNetCore.Hosting.IStartupFilter
+        {
+            public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+            {
+                app.Use((context, nextMiddleware) =>
+                {
+                    context.Connection.RemoteIpAddress = peer;
+                    return nextMiddleware(context);
+                });
+                next(app);
+            };
+        }
+
+        // REGRESSION: the throttle counted failures under the address taken from X-Forwarded-For,
+        // which any client on the network can send: a new value per try made every wrong password a
+        // first failure, and a spoofed value let the right password in during a lockout.
+        [Test]
+        public async Task ForwardedFor_DoesntEscapeTheThrottle()
+        {
+            using var lan = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+                services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(new FromPeer(IPAddress.Parse("192.168.1.50")))));
+            HttpRequestMessage Admin(string password, string? forwardedFor)
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, "/api/Admin/Info");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", password);
+                if (forwardedFor != null) request.Headers.Add("X-Forwarded-For", forwardedFor);
+                return request;
+            }
+
+            var client = lan.CreateClient();
+            for (var i = 0; i < AdminSignInThrottle.FreeFailures; i++)
+            {
+                Assert.That((await client.SendAsync(Admin("guess", null))).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), $"try {i + 1}");
+            }
+
+            var rotating = new List<HttpStatusCode>();
+            for (var i = 1; i <= 30; i++)
+            {
+                rotating.Add((await client.SendAsync(Admin($"guess{i}", $"203.0.113.{i}"))).StatusCode);
+            }
+
+            var spoofed = await client.SendAsync(Admin(AdminPassword, "198.51.100.7"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(rotating, Is.All.EqualTo(HttpStatusCode.TooManyRequests), "a new X-Forwarded-For per try");
+                Assert.That(spoofed.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), "the right password with a spoofed X-Forwarded-For");
+            });
         }
 
         [Test]
