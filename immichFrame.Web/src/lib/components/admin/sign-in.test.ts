@@ -87,6 +87,35 @@ describe('countDownLockout', () => {
 		expect(said).toHaveLength(2);
 	});
 
+	// REGRESSION: the sign-in arrow stayed filled with the accent, looking ready, during the wait.
+	it('says when the sign-in button is off: from the start until the wait is over', () => {
+		vi.useFakeTimers();
+		const locked: boolean[] = [];
+		countDownLockout(
+			new Headers({ 'Retry-After': '2' }),
+			() => {},
+			(on) => locked.push(on)
+		);
+		expect(locked).toEqual([true]);
+		vi.advanceTimersByTime(2000);
+		expect(locked).toEqual([true, false]);
+	});
+
+	it('turns the button back on after a minute when the server gave no Retry-After', () => {
+		vi.useFakeTimers();
+		const locked: boolean[] = [];
+		const stop = countDownLockout(
+			new Headers(),
+			() => {},
+			(on) => locked.push(on)
+		);
+		vi.advanceTimersByTime(59_000);
+		expect(locked).toEqual([true]);
+		vi.advanceTimersByTime(1000);
+		expect(locked).toEqual([true, false]);
+		stop();
+	});
+
 	it('says a minute, and leaves it, when the server gave no Retry-After', () => {
 		vi.useFakeTimers();
 		const said: string[] = [];

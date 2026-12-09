@@ -24,6 +24,7 @@
 	adminApi.trackEditedAccounts(() => editor.settings.Accounts ?? []);
 	const engine = new SaveEngine(editor, { put });
 	let loginError = $state('');
+	let loginLocked = $state(false);
 	let setupError = $state('');
 	let setupFailure = $state('');
 	let setupRefused = $state<string | null>(null);
@@ -123,6 +124,7 @@
 	async function loadSettings() {
 		// A new try: a running lockout countdown stops, whatever the answer (or none).
 		stopLockout();
+		loginLocked = false;
 		try {
 			const res = await adminApi.getSettings();
 			if (res.status == 200) {
@@ -146,7 +148,11 @@
 				adminPasswordStore.set(null);
 				loginError = answer.error;
 				if (answer.lockout)
-					stopLockout = countDownLockout(answer.lockout, (words) => (loginError = words));
+					stopLockout = countDownLockout(
+						answer.lockout,
+						(words) => (loginError = words),
+						(on) => (loginLocked = on)
+					);
 			}
 			pageState = answer.page;
 		} catch {
@@ -262,7 +268,7 @@
 						{/if}
 					</div>
 				{:else if pageState === 'login'}
-					<AdminLogin error={loginError} onlogin={login} />
+					<AdminLogin error={loginError} locked={loginLocked} onlogin={login} />
 				{/if}
 			</div>
 		</AppShell>

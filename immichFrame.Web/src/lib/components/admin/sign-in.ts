@@ -56,16 +56,21 @@ export function lockoutWords(seconds: number): string {
  * Counts a sign-in lockout down once a second, from the 429's Retry-After header: `say` gets the
  * sentence for the time left each second, then '' once the wait is over (the field is no
  * longer wrong, and the next try gets an ordinary answer). Without a Retry-After the end isn't
- * known, so it says "in a minute" and leaves it. Returns a function that stops the count.
+ * known, so it says "in a minute" and leaves it. `locked` hears true at once and false when
+ * trying again can work (after a minute, without a Retry-After), so the sign-in button can be
+ * off meanwhile. Returns a function that stops the count.
  */
 export function countDownLockout(
 	headers: Pick<Headers, 'get'>,
-	say: (words: string) => void
+	say: (words: string) => void,
+	locked: (on: boolean) => void = () => {}
 ): () => void {
 	const seconds = retryAfterSeconds(headers.get('Retry-After'));
+	locked(true);
 	if (seconds === null) {
 		say(lockoutWords(60));
-		return () => {};
+		const unlock = setTimeout(() => locked(false), 60_000);
+		return () => clearTimeout(unlock);
 	}
 	const ends = Date.now() + seconds * 1000;
 	const tick = () => {
@@ -73,6 +78,7 @@ export function countDownLockout(
 		if (left > 0) return say(lockoutWords(left));
 		clearInterval(timer);
 		say('');
+		locked(false);
 	};
 	const timer = setInterval(tick, 1000);
 	tick();

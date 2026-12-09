@@ -4,11 +4,13 @@
 
 	interface Props {
 		error?: string;
+		/** Too many tries: the server won't take another until the wait is over. */
+		locked?: boolean;
 		/** Signs in; the button shows progress and ignores Return until the promise settles. */
 		onlogin: (password: string) => void | Promise<unknown>;
 	}
 
-	let { error = '', onlogin }: Props = $props();
+	let { error = '', locked = false, onlogin }: Props = $props();
 	let password = $state('');
 	let empty = $state(false);
 	let signingIn = $state(false);
@@ -16,7 +18,7 @@
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		// One attempt at a time: Return again while it's being checked doesn't send it twice.
-		if (signingIn) return;
+		if (signingIn || locked) return;
 		empty = !password;
 		if (empty) return say('Enter the admin password.');
 		signingIn = true;
@@ -77,9 +79,10 @@
 			<button
 				type="submit"
 				aria-label="Sign in"
-				disabled={signingIn}
+				disabled={signingIn || locked}
 				aria-busy={signingIn || undefined}
-				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition {password
+				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition {password &&
+				!locked
 					? 'bg-accent'
 					: 'bg-fill text-label-2'}"
 			>
