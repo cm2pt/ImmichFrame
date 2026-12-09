@@ -242,6 +242,36 @@ public class BloomFilterAssetAccountTrackerTests
         Assert.That(asked, Is.EqualTo(new[] { grandma.Object, friends.Object }));
     }
 
+    // REGRESSION (review round 7, X1): every load got the short deadline once another account could
+    // stand in, so a healthy but slow Immich (disks waking, a busy NAS: 10 s to the first byte)
+    // failed every photo and was rested. A photo its record places is waited for, as upstream does.
+    [Test]
+    public async Task AClaimedPhotoFromASlowHealthyAccount_IsWaitedFor_AndTheAccountDoesntRest()
+    {
+        var tracker = Tracker();
+        var health = new AccountHealth(NullLogger.Instance) { Deadline = TimeSpan.FromMilliseconds(100) };
+        var id = Guid.NewGuid();
+        var family = Account("http://family.example", "made-up-1");
+        var slow = Account("http://slow.example", "made-up-2");
+        tracker.KeepOnly([family.Object, slow.Object]);
+        await tracker.RecordAssetLocation(slow.Object, id);
+        var asked = new List<IAccountImmichFrameLogic>();
+
+        var from = await tracker.ForAssetAsync(id, [family.Object, slow.Object], (a, claimed) =>
+        {
+            asked.Add(a);
+            return health.Load(a, async () => { await Task.Delay(400); return a == slow.Object ? "slow" : throw Api(400); },
+                standIn: true, unclaimed: !claimed);
+        }, last: a => health.IsResting(a, out _));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(from, Is.EqualTo("slow"));
+            Assert.That(asked, Is.EqualTo(new[] { slow.Object }));
+            Assert.That(health.IsResting(slow.Object, out _), Is.False, "a slow but healthy account was rested");
+        });
+    }
+
     // REGRESSION (round 7): a photo is looked for account after account, and a load from an
     // account that hangs but doesn't rest yet waited for the HTTP client's 100 s before the walk
     // moved on. With another account to stand in, the load gets the deadline.
@@ -256,7 +286,7 @@ public class BloomFilterAssetAccountTrackerTests
         var never = new TaskCompletionSource<string>();
 
         var load = tracker.ForAssetAsync(Guid.NewGuid(), [hung.Object, grandma.Object],
-            a => health.Load(a, () => a == hung.Object ? never.Task : Task.FromResult("grandma"), standIn: true),
+            (a, claimed) => health.Load(a, () => a == hung.Object ? never.Task : Task.FromResult("grandma"), standIn: true, unclaimed: !claimed),
             last: a => health.IsResting(a, out _));
         var finished = await Task.WhenAny(load, Task.Delay(TimeSpan.FromSeconds(5)));
 

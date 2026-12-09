@@ -141,6 +141,33 @@ namespace ImmichFrame.Core.Tests.Logic
             });
         }
 
+        // REGRESSION (review round 7, X1): with two accounts, every photo load got the 8 s deadline,
+        // so a slow but healthy Immich failed every photo and rested. A claimed photo is waited for.
+        [Test]
+        public async Task GetAsset_AClaimedPhotoFromASlowHealthyAccount_IsWaitedFor()
+        {
+            var id = Guid.NewGuid();
+            var other = Account(10);
+            other.Setup(a => a.GetAssets()).ReturnsAsync(Enumerable.Empty<AssetResponseDto>());
+            var slow = Account(10);
+            slow.Setup(a => a.GetAssets()).ReturnsAsync(Enumerable.Empty<AssetResponseDto>());
+            slow.Setup(a => a.GetAsset(id, It.IsAny<AssetTypeEnum?>(), It.IsAny<string?>()))
+                .Returns(async () => { await Task.Delay(400); return Photo("slow.jpg"); }); // deadline is 100 ms
+            var (logic, tracker) = Real(other, slow);
+            await logic.GetAssets();
+            await tracker.RecordAssetLocation(slow.Object, id);
+
+            var photo = await logic.GetAsset(id, AssetTypeEnum.IMAGE);
+            var again = await logic.GetAsset(id, AssetTypeEnum.IMAGE);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(photo.FileName, Is.EqualTo("slow.jpg"));
+                Assert.That(again.FileName, Is.EqualTo("slow.jpg"), "the first slow answer rested the account");
+                other.Verify(a => a.GetAsset(It.IsAny<Guid>(), It.IsAny<AssetTypeEnum?>(), It.IsAny<string?>()), Times.Never);
+            });
+        }
+
         // REGRESSION (re-review round 2, S3): a photo only a hanging account holds waited for the
         // HTTP client's timeout; a resting account's photo now fails after the short deadline. (Since
         // round 7 the other account is then asked too; its refusal doesn't hide the timeout.)

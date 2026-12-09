@@ -185,5 +185,9 @@ public class TotalAccountImagesSelectionStrategy(
     /// <inheritdoc cref="ForAsset{T}"/>
     /// <remarks>An account that answers that it doesn't have the photo hands it on to the next.</remarks>
     public Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, Task<T>> f)
+        => ForAssetAsync(assetId, (account, _) => f(account));
+
+    /// <inheritdoc cref="ForAsset{T}"/>
+    public Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, bool, Task<T>> f)
         => _tracker.ForAssetAsync(assetId, _accounts.AsReadOnly(), f, account => _health.IsResting(account, out _));
 }

@@ -40,5 +40,11 @@ namespace ImmichFrame.Core.Interfaces
 
         /// <summary>For a load: when the account tried doesn't have the photo, the next one that may is tried.</summary>
         Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, Task<T>> f) => ForAsset(assetId, f);
+
+        /// <summary>
+        /// Like <see cref="ForAssetAsync{T}(Guid, Func{IAccountImmichFrameLogic, Task{T}})"/>; <paramref name="f"/> also
+        /// gets whether the record of which account dealt the asset claims it for that account.
+        /// </summary>
+        Task<T> ForAssetAsync<T>(Guid assetId, Func<IAccountImmichFrameLogic, bool, Task<T>> f) => ForAsset(assetId, a => f(a, true));
     }
 }

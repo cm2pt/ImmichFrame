@@ -54,6 +54,9 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
     /// the others; healthy before resting (<paramref name="last"/>), otherwise in account order.
     /// </summary>
     private List<IAccountImmichFrameLogic> Candidates(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts,
+        Func<IAccountImmichFrameLogic, bool>? last) => Walk(assetId, accounts, last).Select(c => c.Account).ToList();
+
+    private List<(IAccountImmichFrameLogic Account, bool Claimed)> Walk(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts,
         Func<IAccountImmichFrameLogic, bool>? last)
     {
         var ordered = (last == null ? accounts.AsEnumerable() : accounts.OrderBy(last)).Distinct().ToList();
@@ -65,7 +68,7 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
             _logger.LogDebug("No record of asset {assetId}; trying the accounts in order: {accounts}", assetId, string.Join(", ", ordered));
         }
 
-        return claim.Concat(ordered.Except(claim)).ToList();
+        return claim.Select(a => (a, true)).Concat(ordered.Except(claim).Select(a => (a, false))).ToList();
     }
 
     public T ForAsset<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, T> f,
@@ -88,16 +91,20 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
         throw new AssetNotFoundException();
     }
 
-    public async Task<T> ForAssetAsync<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, Task<T>> f,
+    public Task<T> ForAssetAsync<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, Task<T>> f,
+        Func<IAccountImmichFrameLogic, bool>? last = null, CancellationToken ct = default)
+        => ForAssetAsync(assetId, accounts, (account, _) => f(account), last, ct);
+
+    public async Task<T> ForAssetAsync<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, bool, Task<T>> f,
         Func<IAccountImmichFrameLogic, bool>? last = null, CancellationToken ct = default)
     {
-        var candidates = Candidates(assetId, accounts, last);
+        var candidates = Walk(assetId, accounts, last);
         ExceptionDispatchInfo? unreachable = null;
         for (var i = 0; i < candidates.Count; i++)
         {
             try
             {
-                return await f(candidates[i]);
+                return await f(candidates[i].Account, candidates[i].Claimed);
             }
             catch (Exception e) when (!ct.IsCancellationRequested && (NotThere(e) || AccountHealth.IsTheAccounts(e)))
             {
@@ -105,14 +112,16 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
                 if (i == candidates.Count - 1)
                 {
                     // Nobody gave it. If an account that may hold it couldn't be reached, that is
-                    // the answer (Immich unreachable), not the others' "not here".
+                    // the answer (Immich unreachable: 504), not the others' "not here" (404). An
+                    // accepted trade-off: while an account is down, a photo nobody has also reads
+                    // as unreachable, since we can't tell; the frame treats both alike (skips it).
                     if (unreachable != null && NotThere(e)) unreachable.Throw();
                     throw;
                 }
 
                 // This account doesn't have it, or can't be reached and rests anyway (a hung one
                 // costs at most the deadline: see AccountHealth.Load): the next one is tried.
-                _logger.LogDebug(e, "{account} couldn't give asset {assetId}; trying the next account", candidates[i], assetId);
+                _logger.LogDebug(e, "{account} couldn't give asset {assetId}; trying the next account", candidates[i].Account, assetId);
             }
         }
 

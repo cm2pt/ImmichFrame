@@ -52,6 +52,10 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     private readonly Dictionary<object, HashSet<Task>> _hanging = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, HashSet<Pending>> _running = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<object> _proven = new(ReferenceEqualityComparer.Instance);
+
+    // The one photo load in flight to each resting account (its probe): while it runs, further
+    // loads to that account fail at once instead of opening another connection to a hung server.
+    private readonly Dictionary<object, Task> _probes = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<CallKey, Pending> _shared = new();
     private readonly Dictionary<CallKey, Leftover> _leftovers = new();
     private int _generation;
@@ -333,24 +337,53 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
     /// <summary>
     /// Loads something from an account that isn't dealt by the slideshow (a photo's image). A
     /// load that fails because the account can't be reached counts like any failed call (the
-    /// account rests). When another account can stand in, or while it rests or a call to it is
-    /// overdue, a load gets the short deadline, so a request fails fast instead of waiting for the
-    /// HTTP client's timeout; a late answer is handed to <paramref name="discardLate"/>. A photo is
-    /// looked for account after account, so a hung account that isn't resting yet costs a wrong
-    /// try at most the deadline, not 100 s.
+    /// account rests). While it rests, or a call to it is overdue, a load gets the short deadline,
+    /// so a request fails fast instead of waiting for the HTTP client's timeout; a late answer is
+    /// handed to <paramref name="discardLate"/>. Otherwise a load waits as long as Immich takes (a
+    /// slow but healthy server, disks waking, is still shown), except a likely wrong try
+    /// (<paramref name="unclaimed"/>, with another account to stand in), which gets the deadline so
+    /// a hung account that doesn't hold the photo costs a walk at most that.
+    /// <para>A resting account gets one load at a time (a probe): while one is in flight, even past
+    /// its deadline, further loads to it fail at once rather than open more connections.</para>
     /// </summary>
-    /// <param name="standIn">Whether another account can stand in: the deadline applies.</param>
-    public async Task<T> Load<T>(object account, Func<Task<T>> call, Action<T>? discardLate = null, bool standIn = false)
+    /// <param name="standIn">Whether another account can stand in (and for the log's words).</param>
+    /// <param name="unclaimed">Whether no record says this account holds what's loaded.</param>
+    public async Task<T> Load<T>(object account, Func<Task<T>> call, Action<T>? discardLate = null, bool standIn = false,
+        bool unclaimed = false)
     {
+        bool resting;
+        TaskCompletionSource? probe = null;
+        lock (_lock)
+        {
+            resting = IsResting(account, out _);
+            if (resting)
+            {
+                if (_probes.TryGetValue(account, out var running) && !running.IsCompleted)
+                {
+                    throw new TimeoutException($"{account} doesn't answer: an earlier load to it is still waiting.");
+                }
+
+                probe = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _probes[account] = probe.Task;
+            }
+        }
+
         var task = Start(call);
+        if (probe != null)
+        {
+            _ = task.ContinueWith(_ => EndProbe(account, probe.Task, probe), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
         try
         {
-            var result = standIn || IsResting(account, out _) ? await task.WaitAsync(Deadline, _time) : await task;
+            var result = resting || (standIn && unclaimed) ? await task.WaitAsync(Deadline, _time) : await task;
             Answered(account);
             return result;
         }
         catch (TimeoutException) when (!task.IsCompleted)
         {
+            HoldProbe(account, task);
             _ = task.ContinueWith(t =>
             {
                 if (t.IsCompletedSuccessfully)
@@ -370,6 +403,36 @@ public sealed class AccountHealth(ILogger logger, TimeProvider? time = null)
             Failed(account, ex, standIn);
             throw;
         }
+    }
+
+    /// <summary>A load past its deadline is the account's probe until it ends (unless one runs already).</summary>
+    private void HoldProbe(object account, Task late)
+    {
+        lock (_lock)
+        {
+            if (_probes.TryGetValue(account, out var running) && !running.IsCompleted)
+            {
+                return;
+            }
+
+            _probes[account] = late;
+        }
+
+        _ = late.ContinueWith(_ => EndProbe(account, late, null), CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void EndProbe(object account, Task probe, TaskCompletionSource? done)
+    {
+        lock (_lock)
+        {
+            if (_probes.TryGetValue(account, out var running) && ReferenceEquals(running, probe))
+            {
+                _probes.Remove(account);
+            }
+        }
+
+        done?.TrySetResult();
     }
 
     /// <summary>

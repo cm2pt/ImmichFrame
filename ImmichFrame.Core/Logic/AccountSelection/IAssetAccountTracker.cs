@@ -26,6 +26,12 @@ public interface IAssetAccountTracker
     /// <paramref name="ct"/>, stop the walk. When nobody gives it, the caller gets the failure of an
     /// account that couldn't be reached if there was one (it may hold the photo), else the last "not here".
     /// </summary>
+    /// <remarks><paramref name="f"/> also gets whether this build's record claims the asset for that
+    /// account; a try no record claims is a likely wrong one (it may take a short deadline).</remarks>
+    Task<T> ForAssetAsync<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, bool, Task<T>> f,
+        Func<IAccountImmichFrameLogic, bool>? last = null, CancellationToken ct = default);
+
+    /// <inheritdoc cref="ForAssetAsync{T}(Guid, IReadOnlyCollection{IAccountImmichFrameLogic}, Func{IAccountImmichFrameLogic, bool, Task{T}}, Func{IAccountImmichFrameLogic, bool}?, CancellationToken)"/>
     Task<T> ForAssetAsync<T>(Guid assetId, IReadOnlyCollection<IAccountImmichFrameLogic> accounts, Func<IAccountImmichFrameLogic, Task<T>> f,
         Func<IAccountImmichFrameLogic, bool>? last = null, CancellationToken ct = default);
 

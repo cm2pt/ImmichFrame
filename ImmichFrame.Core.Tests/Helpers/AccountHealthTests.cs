@@ -552,6 +552,58 @@ public class AccountHealthTests
         });
     }
 
+    // REGRESSION (review round 7, X3): every photo load to a hung, resting account opened its own
+    // connection and waited out the deadline. One load at a time probes it; the rest fail at once.
+    [Test]
+    public async Task ABurstOfLoads_ToAHungRestingAccount_OpensAtMostOneCall()
+    {
+        var health = Health(TimeSpan.FromMilliseconds(200));
+        var hung = new object();
+        Assert.ThrowsAsync<HttpRequestException>(() => health.Load<int>(hung, () => Task.FromException<int>(new HttpRequestException("reset")), standIn: true));
+        Assert.That(health.IsResting(hung, out _), Is.True);
+        var calls = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var loads = Enumerable.Range(0, 30)
+            .Select(_ => health.Load(hung, () => { Interlocked.Increment(ref calls); return new TaskCompletionSource<int>().Task; }, standIn: true))
+            .ToList();
+        var failedAtOnce = loads.Count(l => l.IsFaulted && l.Exception!.InnerException is TimeoutException);
+        var took = clock.Elapsed;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(calls, Is.EqualTo(1), "connections opened to the hung account");
+            Assert.That(failedAtOnce, Is.EqualTo(29));
+            Assert.That(took, Is.LessThan(TimeSpan.FromMilliseconds(100)));
+        });
+    }
+
+    // X3: a load past its deadline is the probe while it still runs; when it answers, the account is
+    // back and loads go through again.
+    [Test]
+    public async Task ALateLoad_IsTheProbe_UntilItEnds()
+    {
+        var health = Health(TimeSpan.FromMilliseconds(100));
+        var account = new object();
+        var late = new TaskCompletionSource<int>();
+        var calls = 0;
+        Func<Task<int>> call = () => { Interlocked.Increment(ref calls); return calls == 1 ? late.Task : Task.FromResult(2); };
+
+        var wrongTry = health.Load(account, call, standIn: true, unclaimed: true); // a wrong try on a hung account
+        Assert.That(await Task.WhenAny(wrongTry, Task.Delay(TimeSpan.FromSeconds(5))), Is.SameAs(wrongTry), "the wrong try had no deadline");
+        Assert.That(wrongTry.Exception?.InnerException, Is.TypeOf<TimeoutException>());
+        var whileLate = health.Load(account, call, standIn: true);
+        late.SetResult(1);
+        var after = await health.Load(account, call, standIn: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileLate.IsFaulted && whileLate.Exception!.InnerException is TimeoutException, Is.True, "failed at once");
+            Assert.That(after, Is.EqualTo(2));
+            Assert.That(calls, Is.EqualTo(2));
+        });
+    }
+
     [Test]
     public async Task Load_FromAHealthyAccount_HasNoDeadline()
     {
