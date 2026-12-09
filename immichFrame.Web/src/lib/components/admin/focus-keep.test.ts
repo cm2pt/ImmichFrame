@@ -3,6 +3,7 @@ import { asDocument, asElement, FakeDocument, FakeElement } from './fake-dom';
 import {
 	findMarked,
 	firstShown,
+	focusMarked,
 	focusLost,
 	initialFocusIn,
 	markFocus,
@@ -79,6 +80,58 @@ describe('keeping focus when the page re-renders', () => {
 		expect(findMarked({ ...mark, id: 'secret-new' }, doc2)).toBe(doc.getElementById('secret-new'));
 	});
 
+	it('tells two controls in one row apart by role and name', () => {
+		// The Secret row has Show and Copy: focus on Copy comes back to Copy, not to Show.
+		const secretRow = () =>
+			el('div', { 'data-setting': 'Secret' }, [
+				el('button', { text: 'Show' }),
+				el('button', { text: 'Copy' })
+			]);
+		const doc = new FakeDocument(secretRow());
+		const mark = { id: null, row: 'Secret', name: 'Copy', role: null };
+		expect(findMarked(mark, asDocument<FocusDocument>(doc))?.textContent).toBe('Copy');
+		expect(findMarked({ ...mark, name: 'Gone' }, asDocument<FocusDocument>(doc))?.textContent).toBe(
+			'Show'
+		);
+	});
+
+	it('passes over controls inside something on its way out (inert)', () => {
+		const leaving = progressRow();
+		leaving.setAttribute('inert', '');
+		const staying = progressRow();
+		const doc = new FakeDocument(
+			leaving,
+			staying,
+			el('div', { inert: '' }, [el('button', { id: 'x' })])
+		);
+		const doc2 = asDocument<FocusDocument>(doc);
+		const mark = { id: null, row: 'Progress bar', name: 'Progress bar', role: 'switch' };
+		expect(findMarked(mark, doc2)).toBe(staying.querySelector('[role=switch]'));
+		expect(findMarked({ ...mark, id: 'x', row: null }, doc2)).toBeNull();
+		expect(firstShown(doc2, 'x')).toBeNull();
+	});
+
+	it('reports nothing focused when the browser ignored the call', () => {
+		// A title without tabindex can't take focus: the helper says so rather than claim it.
+		const doc = new FakeDocument(el('h1', { 'data-page-title': '', text: 'Advanced' }));
+		expect(restoreFocus(null, asDocument<FocusDocument>(doc))).toBeNull();
+		expect(doc.activeElement).toBe(doc.body);
+	});
+
+	// REGRESSION: Undo of Turn Off Secret (in the toast, or ⌘Z) left focus on the page title, or
+	// on Create New Secret…, rather than on Turn Off Secret…, where the change came from.
+	it('moves focus to where the change came from, even off a control still on the page', () => {
+		const off = el('button', { id: 'secret-off', text: 'Turn Off Secret…' });
+		const create = el('button', { id: 'secret-new', text: 'Create New Secret…' });
+		const doc = new FakeDocument(title(), create, off);
+		create.focus();
+		const mark = { id: 'secret-off', row: null, name: 'Turn Off Secret…', role: null };
+		expect(focusMarked(mark, asDocument<FocusDocument>(doc))).toBe(off);
+		expect(doc.activeElement).toBe(off);
+		doc.remove(off);
+		expect(focusMarked(mark, asDocument<FocusDocument>(doc))).toBe(doc.querySelectorAll('h1')[0]);
+	});
+
 	it('marks nothing for <body>', () => {
 		const doc = new FakeDocument();
 		expect(markFocus(asElement(doc.body), asElement(doc.body))).toBeNull();
@@ -120,5 +173,25 @@ describe('initialFocusIn', () => {
 		const doc = new FakeDocument(el('input', { id: 'q' }));
 		expect(initialFocusIn(asDocument<FocusDocument>(doc), 'q')).toBe(doc.getElementById('q'));
 		expect(initialFocusIn(asDocument<FocusDocument>(doc), 'none')).toBeNull();
+	});
+});
+
+describe('the stand-in DOM', () => {
+	it('refuses selectors it would only half understand', () => {
+		const doc = new FakeDocument(el('button'));
+		expect(() => doc.querySelectorAll('button:not([disabled])')).toThrow();
+		expect(() => doc.querySelectorAll('[aria-label="a, b"]')).toThrow();
+		expect(() => doc.querySelectorAll('div button')).toThrow();
+	});
+
+	it('focuses only what a browser would', () => {
+		const text = el('p', { text: 'Note' });
+		const inert = el('div', { inert: '' }, [el('button')]);
+		const off = el('button', { disabled: '' });
+		const doc = new FakeDocument(text, inert, off);
+		for (const target of [text, inert.querySelector('button')!, off]) {
+			target.focus();
+			expect(doc.activeElement).toBe(doc.body);
+		}
 	});
 });

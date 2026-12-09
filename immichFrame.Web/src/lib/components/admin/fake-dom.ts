@@ -1,6 +1,8 @@
 /**
  * A very small stand-in for the DOM, for testing helpers that look elements up and move focus
- * without a browser. Selectors: comma lists of a tag name or attribute tests ([a], [a=b], [a="b"]).
+ * without a browser. Selectors: comma lists of a tag name or attribute tests ([a], [a=b], [a="b"]);
+ * anything else (pseudo-classes, combinators, a comma inside quotes) throws, so a test can't pass
+ * on a selector it only half understood.
  */
 export class FakeElement {
 	tagName: string;
@@ -54,6 +56,8 @@ export class FakeElement {
 		return this.visible ? [{}] : [];
 	}
 	matches(selector: string) {
+		if (/["'][^"']*,[^"']*["']/.test(selector))
+			throw new Error(`FakeElement can't match a comma inside quotes: ${selector}`);
 		return selector.split(',').some((part) => matchOne(this, part.trim()));
 	}
 	closest(selector: string): FakeElement | null {
@@ -71,14 +75,22 @@ export class FakeElement {
 	querySelector(selector: string) {
 		return this.querySelectorAll(selector)[0] ?? null;
 	}
+	/** As a browser does: only a control (or an element with a tabindex) that is on screen, not
+	 * disabled and not inside something inert takes focus; anything else ignores the call. */
 	focus() {
+		const control =
+			['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(this.tagName) ||
+			(this.tagName === 'A' && this.hasAttribute('href')) ||
+			this.hasAttribute('tabindex');
+		if (!control || this.hasAttribute('disabled') || this.closest('[inert]')) return;
+		if (!this.getClientRects().length || !this.isConnected) return;
 		if (this.doc) this.doc.activeElement = this;
 	}
 }
 
 function matchOne(el: FakeElement, part: string) {
-	const m = /^([a-z]*)((?:\[[^\]]+\])*)$/i.exec(part.replace(/:not\([^)]*\)/g, ''));
-	if (!m) return false;
+	const m = /^([a-z][a-z0-9]*)?((?:\[[^\]]+\])*)$/i.exec(part);
+	if (!m || (!m[1] && !m[2])) throw new Error(`FakeElement can't match the selector: ${part}`);
 	if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
 	for (const test of m[2].match(/\[[^\]]+\]/g) ?? []) {
 		const [, name, value] = /^\[([\w-]+)(?:=["']?(.*?)["']?)?\]$/.exec(test) ?? [];

@@ -25,9 +25,16 @@ export interface FocusMark {
 }
 
 const nameOf = (el: Element) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
-const shown = (el: Element) => el.getClientRects().length > 0;
+// On screen, and not inside something on its way out (inert can't take focus).
+const shown = (el: Element) => el.getClientRects().length > 0 && !el.closest('[inert]');
 const usable = (el: Element) =>
 	shown(el) && !el.hasAttribute('disabled') && el.getAttribute('tabindex') !== '-1';
+/** Focuses `el` and says whether focus actually went there (a browser ignores the call for
+ * something it can't focus). */
+function moveFocus(el: HTMLElement | null, doc: FocusDocument): HTMLElement | null {
+	el?.focus({ preventScroll: true });
+	return el && doc.activeElement === el ? el : null;
+}
 // For an attribute selector's quoted value (CSS.escape isn't there outside a browser).
 const quoted = (value: string) => `"${value.replace(/["\\]/g, '\\$&')}"`;
 
@@ -78,9 +85,14 @@ export function pageTitle(doc: FocusDocument): HTMLElement | null {
  */
 export function restoreFocus(mark: FocusMark | null, doc: FocusDocument): HTMLElement | null {
 	if (!focusLost(doc.activeElement, doc.body)) return null;
-	const el = (mark && findMarked(mark, doc)) ?? pageTitle(doc);
-	el?.focus({ preventScroll: true });
-	return el;
+	return focusMarked(mark, doc);
+}
+
+/** Puts focus on the control the mark describes, else (it's gone) on the page title, wherever
+ * focus is now: after an undo, focus goes back to the control the change came from. */
+export function focusMarked(mark: FocusMark | null, doc: FocusDocument): HTMLElement | null {
+	const marked = mark && findMarked(mark, doc);
+	return (marked && moveFocus(marked, doc)) || moveFocus(pageTitle(doc), doc);
 }
 
 /** The first of these elements (by id) that is on screen: for a modal whose action replaced the
