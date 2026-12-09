@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
-	import { slide, type SlideParams, type TransitionConfig } from 'svelte/transition';
+	import type { SlideParams, TransitionConfig } from 'svelte/transition';
+	import { slide } from './motion';
 	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
 
 	// On the phone the same card also sits in the pane that isn't showing (the list behind a

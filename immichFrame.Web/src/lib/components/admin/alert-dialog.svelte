@@ -11,9 +11,10 @@
 
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { fade, scale } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { holdFocus, type FocusReturn } from './modal-focus';
+	import { scale } from './motion';
 	import { alertOrder } from './alert-order';
 	import { measureButton, mustStack, resizeGuard } from './alert-fit';
 

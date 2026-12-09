@@ -177,8 +177,10 @@ img.icon-weather {
 	font-weight: 700;
 	letter-spacing: -0.022em;
 }
-/* Reduce Motion: nothing slides or fades. The activity indicator keeps turning, slowly (its own
-   rule), as iOS's does: frozen, it would look like nothing is happening. */
+/* Reduce Motion: CSS transitions and animations stop. Svelte's transitions run as Web Animations,
+   which this can't reach: they go through motion.ts, which turns their movement into a short
+   cross-fade. The activity indicator keeps turning, slowly (its own rule), as iOS's does: frozen,
+   it would look like nothing is happening. */
 @media (prefers-reduced-motion: reduce) {
 	.if-admin * {
 		transition-duration: 0s !important;

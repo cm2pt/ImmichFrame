@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { slide } from 'svelte/transition';
+	import { slide } from './motion';
 	import { onMount, tick } from 'svelte';
 	import type { RejectedScreenDto, ScreenDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';

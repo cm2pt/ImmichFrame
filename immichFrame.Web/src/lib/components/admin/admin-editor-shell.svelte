@@ -3,7 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { pushState, replaceState } from '$app/navigation';
 	import { page as route } from '$app/state';
-	import { fade, fly, slide } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
+	import { fly, slide } from './motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';

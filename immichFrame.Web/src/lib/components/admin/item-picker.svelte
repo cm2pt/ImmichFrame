@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { fade, fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
+	import { fly } from './motion';
 	import { cubicOut } from 'svelte/easing';
 	import Btn from './btn.svelte';
 	import { holdFocus } from './modal-focus';
