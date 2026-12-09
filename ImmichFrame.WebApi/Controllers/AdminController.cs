@@ -557,15 +557,19 @@ namespace ImmichFrame.WebApi.Controllers
         private async Task<IActionResult> ProxyThumbnail(int index, Func<ImmichApi, Task<FileResponse>> fetch,
             Func<IActionResult>? unavailable = null)
         {
-            var account = _settingsService.Current.Accounts.ElementAtOrDefault(index);
-            if (account == null)
+            // The page numbers accounts as they are saved. An account whose key file couldn't be
+            // read at startup is left out of the running settings, so the saved account is matched
+            // to its running copy by who it is, never by place (that would be another account).
+            var saved = _settingsService.GetRawSettings().AccountsImpl?.ElementAtOrDefault(index);
+            if (saved == null)
             {
                 return NotFound();
             }
 
-            if (string.IsNullOrWhiteSpace(account.ApiKey))
+            var account = RunningAccount(saved);
+            if (account == null || string.IsNullOrWhiteSpace(account.ApiKey))
             {
-                // No key to ask with (a key file that can't be read).
+                // No key to ask with (its key file can't be read).
                 return unavailable?.Invoke() ?? NotFound();
             }
 
@@ -592,6 +596,14 @@ namespace ImmichFrame.WebApi.Controllers
                 return unavailable?.Invoke() ?? StatusCode(StatusCodes.Status502BadGateway);
             }
         }
+
+        /// <summary>The running copy of a saved account: the same server, and the same key or key file.</summary>
+        private IAccountSettings? RunningAccount(ServerAccountSettings saved) =>
+            _settingsService.Current.Accounts.FirstOrDefault(a =>
+                a.ImmichServerUrl == saved.ImmichServerUrl
+                && (string.IsNullOrWhiteSpace(saved.ApiKeyFile)
+                    ? a.ApiKey == saved.ApiKey
+                    : a.ApiKeyFile == saved.ApiKeyFile));
 
         /// <summary>
         /// The image of a preview asset. Fetched with the admin password, so the UI loads it as a
