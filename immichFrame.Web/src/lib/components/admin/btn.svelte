@@ -49,10 +49,10 @@
 
 	// Phone heights first, then the denser desktop ones (macOS push buttons are 28 px).
 	const sizes = {
-		tiny: 'h-7 gap-1 px-2.5 text-[0.75rem] md:h-6 mac:text-[11px]!',
+		tiny: 'h-7 gap-1 px-2.5 text-[0.75rem] md:h-6 mac:text-[11px]',
 		// In a settings row a Mac's small button is 24 px, so the row stays 40 px.
-		small: 'h-8 gap-1.5 px-3.5 text-[0.8125rem] md:h-7 mac:text-[13px]! mac:in-[.bg-group]:h-6',
-		medium: 'h-10 gap-1.5 px-4 text-[0.9375rem] md:h-8 md:text-[0.875rem] mac:text-[13px]!'
+		small: 'h-8 gap-1.5 px-3.5 text-[0.8125rem] md:h-7 mac:text-[13px] mac:in-[.bg-group]:h-[24px]',
+		medium: 'h-10 gap-1.5 px-4 text-[0.9375rem] md:h-8 md:text-[0.875rem] mac:text-[13px]'
 	};
 	const iconSize = { tiny: '14', small: '16', medium: '17' };
 

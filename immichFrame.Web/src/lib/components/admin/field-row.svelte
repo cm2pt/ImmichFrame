@@ -71,7 +71,7 @@
 	data-setting={title}
 	{id}
 >
-	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] mac:text-[13px]! md:text-[0.875rem]"
+	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
 		>{title}</label
 	>
 	<!-- The value column. On a Mac the field (and its hover fill) is as wide as its text, with a
@@ -84,7 +84,7 @@
 			<!-- Sizes the field to its text on a Mac (invisible; the field draws the text). -->
 			<span
 				aria-hidden="true"
-				class="invisible col-start-1 row-start-1 hidden overflow-hidden px-2 text-[0.875rem] mac:text-[13px]! whitespace-pre md:block"
+				class="invisible col-start-1 row-start-1 hidden overflow-hidden px-2 text-[0.875rem] mac:text-[13px] whitespace-pre md:block"
 				>{sizer}</span
 			>
 			<input
@@ -112,7 +112,7 @@
 				aria-invalid={invalid || undefined}
 				aria-describedby={describedby}
 				{maxlength}
-				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] mac:text-[13px]! outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {shown
+				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {shown
 					? 'text-transparent'
 					: ''}"
 			/>
@@ -123,7 +123,7 @@
 			<span
 				aria-hidden="true"
 				use:measureRoom
-				class="pointer-events-none absolute inset-0 overflow-hidden text-right text-[1rem] mac:text-[13px]! leading-[inherit] whitespace-pre md:text-[0.875rem] {shown
+				class="pointer-events-none absolute inset-0 overflow-hidden text-right text-[1rem] mac:text-[13px] leading-[inherit] whitespace-pre md:text-[0.875rem] {shown
 					? 'flex items-center justify-end'
 					: 'invisible'}">{shown ?? ''}</span
 			>

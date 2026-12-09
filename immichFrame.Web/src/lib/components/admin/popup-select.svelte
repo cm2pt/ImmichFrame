@@ -29,11 +29,12 @@
      The wrapper is a flex box, so the button never sits on a surrounding line of text (it sat a
      pixel below the row label's baseline). On a Mac it is 24 px with the label's line height and
      shows a soft rounded fill under the pointer, as fields do; it is drawn shifted right by its
-     own padding (a translate, which leaves the layout alone), so the chevron ends on the row's
-     trailing edge. -->
-<span class="flex max-w-full min-w-0 mac:translate-x-2">
+     own padding (a translate, which leaves the layout alone; leftwards in right-to-left text), so
+     the chevron ends on the row's trailing edge. Sizes in px: the page's root size is the frame's
+     17 px, so h-6 would be 25.5 px. -->
+<span class="flex max-w-full min-w-0 mac:translate-x-[8px] mac:rtl:-translate-x-[8px]">
 	<label
-		class="if-popup relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:pl-2 text-[0.875rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary md:text-[0.8125rem] mac:h-6 mac:pr-2 mac:text-[13px]! mac:leading-[1.375] transition-colors pointer-fine:hover:bg-black/5 dark:pointer-fine:hover:bg-white/8 {disabled
+		class="if-popup relative inline-flex h-11 -my-1.5 max-w-full md:my-0 md:h-7 min-w-0 cursor-pointer overflow-hidden items-center gap-1.5 rounded-[7px] max-md:text-primary md:ps-2 text-[0.875rem] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary md:text-[0.8125rem] mac:h-[24px] mac:pe-[8px] mac:text-[13px] mac:leading-[1.375] transition-[background-color] pointer-fine:hover:bg-black/5 dark:pointer-fine:hover:bg-white/8 {disabled
 			? 'pointer-events-none opacity-40'
 			: ''}"
 	>

@@ -93,6 +93,7 @@ describe('resizeGuard', () => {
 
 describe('measureButton', () => {
 	const style = {
+		width: '135px',
 		paddingLeft: '12.75px',
 		paddingRight: '12.75px',
 		borderLeftWidth: '0px',
@@ -100,7 +101,6 @@ describe('measureButton', () => {
 	};
 	// A button laid out 135 px wide holding a 110.8 px label, drawn at `scale`.
 	const button = (scale: number) => ({
-		offsetWidth: 135,
 		getBoundingClientRect: () => ({ width: 135 * scale }) as DOMRect,
 		querySelector: () => ({ getBoundingClientRect: () => ({ width: 110.8 * scale }) })
 	});
@@ -113,5 +113,19 @@ describe('measureButton', () => {
 		expect(scaled.label).toBeCloseTo(still.label);
 		expect(scaled.room).toBeCloseTo(still.room);
 		expect(mustStack([scaled])).toBe(true);
+	});
+
+	it('REGRESSION: room is the fractional layout width, not offsetWidth rounded up', () => {
+		// A 117.25 px button (offsetWidth 118, 91.75 px of room) holding a 92.3 px label: cut by
+		// half a pixel. Read from
+		// offsetWidth the room was 92, and with mustStack's 0.5 px allowance the label "fit".
+		const half = {
+			offsetWidth: 92 + 25.5,
+			getBoundingClientRect: () => ({ width: 117.25 }) as DOMRect,
+			querySelector: () => ({ getBoundingClientRect: () => ({ width: 92.3 }) })
+		};
+		const m = measureButton(half as never, { ...style, width: '117.25px' } as never);
+		expect(m.room).toBeCloseTo(91.75);
+		expect(mustStack([m])).toBe(true);
 	});
 });

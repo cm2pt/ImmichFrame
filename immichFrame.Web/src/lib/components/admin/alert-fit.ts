@@ -16,23 +16,26 @@ export function mustStack(buttons: MeasuredButton[]): boolean {
 }
 
 /** The parts of a button (and its computed style) the fit check reads. */
-type ButtonLike = Pick<HTMLElement, 'getBoundingClientRect' | 'offsetWidth' | 'querySelector'>;
+type ButtonLike = Pick<HTMLElement, 'getBoundingClientRect' | 'querySelector'>;
 type PaddingStyle = Pick<
 	CSSStyleDeclaration,
-	'paddingLeft' | 'paddingRight' | 'borderLeftWidth' | 'borderRightWidth'
+	'width' | 'paddingLeft' | 'paddingRight' | 'borderLeftWidth' | 'borderRightWidth'
 >;
 
 /**
  * Reads a button in the page: its label is the [data-label] span inside it. Measured in layout
  * pixels: the alert opens with a scale transition, and a reading taken mid-scale (rects scaled,
- * padding not) made a label that doesn't fit look as if it did.
+ * padding not) made a label that doesn't fit look as if it did. The layout width is the computed
+ * `width` (border box, fractional), not offsetWidth, which is rounded to a whole pixel and could
+ * add half a pixel of room on top of mustStack's own half-pixel allowance.
  */
 export function measureButton(
 	button: ButtonLike,
 	style: PaddingStyle = getComputedStyle(button as HTMLElement)
 ): MeasuredButton {
 	const rect = button.getBoundingClientRect().width;
-	const scale = button.offsetWidth ? rect / button.offsetWidth : 1;
+	const layout = parseFloat(style.width);
+	const scale = layout > 0 && rect > 0 ? rect / layout : 1;
 	const label = button.querySelector<HTMLElement>('[data-label]');
 	return {
 		label: (label?.getBoundingClientRect().width ?? 0) / scale,

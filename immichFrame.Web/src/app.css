@@ -597,7 +597,7 @@ html.dark.if-admin-root {
 			.md\:text-\[0\.9375rem\],
 			.md\:text-\[0\.875rem\],
 			.md\:text-\[0\.8125rem\]
-		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header) {
+		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header, [class*='mac:text-']) {
 		font-size: 13px;
 	}
 	.if-admin
@@ -609,7 +609,7 @@ html.dark.if-admin-root {
 			.text-label-2.text-\[0\.8125rem\],
 			.text-label-3.text-\[0\.8125rem\],
 			.text-label-2.md\:text-\[0\.8125rem\]
-		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header) {
+		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header, [class*='mac:text-']) {
 		font-size: 11px;
 	}
 	/* moves into recent-activity.svelte (P4) at integration */
