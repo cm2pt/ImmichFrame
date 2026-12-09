@@ -578,8 +578,13 @@ namespace ImmichFrame.WebApi.Controllers
             }
         }
 
-        /// <summary>The image of a preview asset. Fetched with the admin password, so the UI loads it as a blob.</summary>
+        /// <summary>
+        /// The image of a preview asset. Fetched with the admin password, so the UI loads it as a
+        /// blob. A photo no account can read is a 404, an Immich that can't be reached a 502, as on
+        /// the frame's own /api/Asset (ImmichProblems), not a 500.
+        /// </summary>
         [HttpGet("Preview/{id}/Image", Name = "GetAdminPreviewImage")]
+        [ImmichProblems]
         [Produces("image/jpeg", "image/webp")]
         [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAdminPreviewImage(Guid id)

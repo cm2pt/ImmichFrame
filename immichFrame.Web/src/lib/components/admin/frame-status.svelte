@@ -1,6 +1,14 @@
 <script lang="ts" module>
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
+	import { slide, type SlideParams, type TransitionConfig } from 'svelte/transition';
 	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
+
+	// On the phone the same card also sits in the pane that isn't showing (the list behind a
+	// page, or the page behind the list): there it has no box, and slide would measure NaN.
+	// It appears or goes at once there; nobody sees it.
+	export function slideIfShown(node: HTMLElement, params: SlideParams): TransitionConfig {
+		return node.getClientRects().length ? slide(node, params) : { duration: 0 };
+	}
 
 	/** The accounts the frame can't read photos from right now: no server or key, or Immich
 	 * didn't answer. Reads each account's shared library without starting a request: whoever
@@ -21,8 +29,8 @@
 </script>
 
 <script lang="ts">
-	import { slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { MediaQuery } from 'svelte/reactivity';
 	import Glyph from './glyph.svelte';
 	import ActivitySpinner from './activity-spinner.svelte';
 	import { frameStatus } from './frame-status';
@@ -56,6 +64,8 @@
 		onaddscreen,
 		accountsBelow = false
 	}: Props = $props();
+	// The Mac layout (md and up), where the action sits at the end of the row instead.
+	const wide = new MediaQuery('(min-width: 48rem)');
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
 	let status = $derived(
 		frameStatus({
@@ -138,12 +148,10 @@
 			{@render action('hidden md:inline-flex')}
 		{/if}
 	</div>
-	{#if status.action}
-		<!-- Slides in once the status is known, rather than pushing the page down at once. -->
-		<div
-			class="border-sep border-t md:hidden"
-			transition:slide={{ duration: 200, easing: cubicOut }}
-		>
+	{#if status.action && !wide.current}
+		<!-- Slides in once the status is known, rather than pushing the page down at once. Only in
+		     the phone layout: hidden from md up, the slide would measure nothing (NaN keyframes). -->
+		<div class="border-sep border-t" transition:slideIfShown={{ duration: 200, easing: cubicOut }}>
 			{@render action('flex w-full justify-between')}
 		</div>
 	{/if}

@@ -519,6 +519,45 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("can’t be reached"));
         }
 
+        // REGRESSION (production smoke round 2): a preview photo no account can read (Immich's
+        // 400 "Not found or no asset.read access") answered 500 and logged an unhandled exception,
+        // where the frame's own /api/Asset answers 404.
+        [Test]
+        public async Task PreviewImage_NoAccountCanReadIt_Is404WithAProblem()
+        {
+            _immich.Protected()
+                .Setup<Task<HttpResponseMessage>>(
+                    "SendAsync",
+                    ItExpr.Is<HttpRequestMessage>(r => r.RequestUri!.AbsolutePath.Contains("/assets/")),
+                    ItExpr.IsAny<CancellationToken>())
+                .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent(
+                        "{\"message\":\"Not found or no asset.read access\",\"error\":\"Bad Request\",\"statusCode\":400}",
+                        System.Text.Encoding.UTF8, "application/json")
+                });
+            var admin = CreateAdminClient();
+            var body = SettingsBody("single");
+            body["Accounts"] = JsonNode.Parse("""
+                [
+                    { "Name": "Family", "ImmichServerUrl": "http://family.example", "ApiKey": "made-up-family" },
+                    { "Name": "Grandma", "ImmichServerUrl": "http://grandma.example", "ApiKey": "made-up-grandma" }
+                ]
+                """);
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", body)).EnsureSuccessStatusCode();
+
+            var response = await admin.GetAsync($"/api/Admin/Preview/{Guid.NewGuid()}/Image");
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+            var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+            Assert.Multiple(() =>
+            {
+                Assert.That((string?)problem["detail"], Is.EqualTo(ImmichProblemsAttribute.NotFoundMessage));
+                Assert.That((int?)problem["status"], Is.EqualTo(404));
+            });
+        }
+
         [TestCase(0, 1)]
         [TestCase(4, 4)]
         [TestCase(500, AdminController.MaxPreviewCount)]

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { pushState, replaceState } from '$app/navigation';
+	import { page as route } from '$app/state';
 	import { fade, fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
@@ -107,11 +109,11 @@
 		// An address the page can't show as written (#photos/account-1x, #nowhere) is corrected
 		// in place to what it shows, not left in the address bar (and the history) as it was.
 		if (window.location.hash && window.location.hash !== hashOf(place))
-			history.replaceState(
-				history.state,
-				'',
-				hashOf(place) || window.location.pathname + window.location.search
-			);
+			// Every place is this same page with another hash (or none), so there's no route for
+			// resolve() to build. SvelteKit's own pushState/replaceState keep its router in step;
+			// calling history's directly works too, but SvelteKit warns about it.
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page, another hash
+			replaceState(hashOf(place) || window.location.pathname + window.location.search, route.state);
 		return place;
 	};
 	const start = readPlace();
@@ -200,9 +202,11 @@
 		const url = want || window.location.pathname;
 		if (replaceNext) {
 			replaceNext = false;
-			history.replaceState(history.state, '', url);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page, another hash
+			replaceState(url, route.state);
 		} else {
-			history.pushState({ immichFrameAdmin: true }, '', url);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page, another hash
+			pushState(url, { immichFrameAdmin: true });
 			histDepth++;
 			forwardSteps = 0;
 		}
@@ -285,7 +289,7 @@
 	function back() {
 		// Opened straight at a deep link there's nothing of ours to go back to: go up instead.
 		// history.back() lands in applyPlace, which restores the parent's scroll position.
-		if (history.state?.immichFrameAdmin) history.back();
+		if (route.state.immichFrameAdmin) history.back();
 		else {
 			replaceNext = true;
 			if (drill) {
@@ -995,7 +999,7 @@
 						aria-label={drill ? `Back to ${drill.back}` : 'Back'}
 						disabled={!drill && histDepth <= 0}
 						onclick={() => {
-							if (history.state?.immichFrameAdmin) {
+							if (route.state.immichFrameAdmin) {
 								forwardSteps++;
 								histDepth--;
 								history.back();
@@ -1149,8 +1153,10 @@
 			bind:offsetHeight={barHeight}
 		>
 			<div class="if-savebar-fade p-4 md:ml-[15rem]">
+				<!-- Opaque, unlike the toast: it always says what's wrong in red, and the page's own
+				     text showing faintly through would blur those words. -->
 				<div
-					class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white/97 px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(30_30_30/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
+					class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] dark:bg-[rgb(30_30_30)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 					role="region"
 					aria-label="Change not saved"
 				>
