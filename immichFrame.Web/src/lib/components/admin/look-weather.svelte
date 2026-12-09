@@ -47,7 +47,7 @@
 		!effective(general, generalDefaults, 'showClock')
 			? 'Shown under the clock, so it shows only while the Clock is on (Clock & Captions).'
 			: !general.weatherApiKey
-				? 'Shown under the clock, with a free API key from openweathermap.org.'
+				? keyNote
 				: 'Shown under the clock.'
 	);
 	// The weather location by name, the way the frame will show it. Coordinates are only shown
@@ -99,6 +99,16 @@
 		document.querySelector<HTMLInputElement>('[data-weather-setup] input')?.focus();
 	}
 </script>
+
+<!-- Where the key comes from, as a link: a parent shouldn't have to type the address. -->
+{#snippet keyNote()}
+	Shown under the clock, with a free API key from <a
+		class="text-primary underline-offset-2 hover:underline"
+		href="https://openweathermap.org/"
+		target="_blank"
+		rel="noreferrer">openweathermap.org</a
+	>.
+{/snippet}
 
 <PageCard
 	title={general.weatherApiKey || settingUpWeather ? 'Weather' : undefined}

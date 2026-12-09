@@ -4,8 +4,8 @@
 	interface Props {
 		/** The group's header, shown above it in small capitals (Apple's grouped-list style). */
 		title?: string;
-		/** A note under the group. */
-		footer?: string;
+		/** A note under the group: words, or a snippet when it holds a link. */
+		footer?: string | Snippet;
 		/** Older name for the note; shown under the group too. */
 		description?: string;
 		actions?: Snippet;
@@ -64,7 +64,7 @@
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: 'text-label-2'} px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]"
 		>
-			{note}
+			{#if typeof note === 'function'}{@render note()}{:else}{note}{/if}
 		</p>
 	{/if}
 	{@render after?.()}
