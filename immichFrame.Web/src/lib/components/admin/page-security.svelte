@@ -5,6 +5,7 @@
 	import PageCard from './page-card.svelte';
 	import { PasswordChange } from './change-password.svelte';
 	import ChangePasswordSheet from './change-password-sheet.svelte';
+	import { firstShown } from './focus-keep';
 
 	interface Props {
 		settings: ServerSettings;
@@ -17,6 +18,10 @@
 	const general = $derived(settings.General ?? {});
 
 	let secretAction: 'new' | 'off' | null = $state(null);
+	// When the alert closes, focus goes back to the button that opened it; Turn Off removes its
+	// own button, so then to Create Secret…, which takes its place.
+	let openedFrom: 'secret-new' | 'secret-off' = 'secret-new';
+	const afterSecretAlert = () => firstShown(document, openedFrom, 'secret-new');
 	function newSecret() {
 		const bytes = new Uint8Array(18);
 		crypto.getRandomValues(bytes);
@@ -55,7 +60,10 @@
 				id="secret-new"
 				type="button"
 				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[0.875rem]"
-				onclick={() => (secretAction = 'new')}
+				onclick={() => {
+					openedFrom = 'secret-new';
+					secretAction = 'new';
+				}}
 			>
 				Create New Secret…
 			</button>
@@ -76,9 +84,13 @@
 		{/if}
 		{#if general.authenticationSecret}
 			<button
+				id="secret-off"
 				type="button"
 				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
-				onclick={() => (secretAction = 'off')}
+				onclick={() => {
+					openedFrom = 'secret-off';
+					secretAction = 'off';
+				}}
 			>
 				Turn Off Secret…
 			</button>
@@ -98,6 +110,7 @@
 					? 'Every screen will need the new secret before it shows photos again.'
 					: 'Every screen will need it to show photos, including ones already set up.'
 				: 'Anyone who can reach the frame will be able to see the photos.'}
+			returnFocusTo={afterSecretAlert}
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (secretAction = null) },
 				{

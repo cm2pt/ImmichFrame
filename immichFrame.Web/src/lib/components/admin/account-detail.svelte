@@ -127,6 +127,13 @@
 		newKey = '';
 		editingKey = false;
 	}
+	// Return, Escape or Keep the Saved Key close the field the keyboard was in: focus goes back
+	// to Replace…, which takes its place, not to the top of the page. (Leaving the field by
+	// Tab or a click keeps focus where it went.)
+	async function backToReplace() {
+		await tick();
+		document.getElementById(`${uid}-replace`)?.focus();
+	}
 
 	const uid = $props.id();
 	// The last two words held together, so no single word sits on a line of its own.
@@ -311,6 +318,7 @@
 					>
 				{/if}
 				<button
+					id="{uid}-replace"
 					type="button"
 					class="text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 					onclick={startReplace}>Replace…</button
@@ -330,7 +338,11 @@
 				if (e.key === 'Escape') {
 					e.stopPropagation();
 					cancelReplace();
-				} else if (e.key === 'Enter') commitReplace();
+					backToReplace();
+				} else if (e.key === 'Enter') {
+					commitReplace();
+					backToReplace();
+				}
 			}}
 			onfocusout={(e) => {
 				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitReplace();
@@ -349,7 +361,10 @@
 				type="button"
 				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 				onmousedown={(e) => e.preventDefault()}
-				onclick={cancelReplace}>Keep the Saved Key</button
+				onclick={() => {
+					cancelReplace();
+					backToReplace();
+				}}>Keep the Saved Key</button
 			>
 		</div>
 	{:else}

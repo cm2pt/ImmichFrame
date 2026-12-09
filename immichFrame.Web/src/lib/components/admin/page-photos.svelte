@@ -514,7 +514,8 @@
 				: draft && failedFor === connectionOf(draft)
 					? 'Add Anyway'
 					: 'Add',
-			disabled: !draftReady || verifying,
+			disabled: !draftReady,
+			busy: verifying,
 			onconfirm: addDraft
 		}}
 	>

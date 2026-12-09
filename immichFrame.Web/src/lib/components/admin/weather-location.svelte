@@ -108,7 +108,7 @@
 	}
 </script>
 
-<Sheet title="Location" returnFocusTo="weather-location" {onclose}>
+<Sheet title="Location" returnFocusTo="weather-location" initialFocus="place-search" {onclose}>
 	<PageCard footer={searchNote}>
 		<FieldRow
 			title="Search"

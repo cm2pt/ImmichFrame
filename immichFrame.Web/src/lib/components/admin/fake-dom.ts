@@ -1,0 +1,113 @@
+/**
+ * A very small stand-in for the DOM, for testing helpers that look elements up and move focus
+ * without a browser. Selectors: comma lists of a tag name or attribute tests ([a], [a=b], [a="b"]).
+ */
+export class FakeElement {
+	tagName: string;
+	id = '';
+	textContent = '';
+	attributes: Record<string, string> = {};
+	children: FakeElement[] = [];
+	parent: FakeElement | null = null;
+	/** False for an element not on screen (display: none). */
+	visible = true;
+	isConnected = true;
+	doc: FakeDocument | null = null;
+
+	constructor(tag: string, attrs: Record<string, string> = {}, children: FakeElement[] = []) {
+		this.tagName = tag.toUpperCase();
+		for (const [k, v] of Object.entries(attrs)) {
+			if (k === 'id') this.id = v;
+			else if (k === 'text') this.textContent = v;
+			else this.attributes[k] = v;
+		}
+		for (const c of children) this.append(c);
+	}
+	append(child: FakeElement) {
+		child.parent = this;
+		this.children.push(child);
+		return child;
+	}
+	getAttribute(name: string) {
+		if (name === 'id') return this.id || null;
+		return name in this.attributes ? this.attributes[name] : null;
+	}
+	hasAttribute(name: string) {
+		return this.getAttribute(name) !== null;
+	}
+	setAttribute(name: string, value: string) {
+		if (name === 'id') this.id = value;
+		else this.attributes[name] = value;
+	}
+	removeAttribute(name: string) {
+		delete this.attributes[name];
+	}
+	getClientRects() {
+		for (let el: FakeElement | null = this.parent; el; el = el.parent) if (!el.visible) return [];
+		return this.visible ? [{}] : [];
+	}
+	matches(selector: string) {
+		return selector.split(',').some((part) => matchOne(this, part.trim()));
+	}
+	closest(selector: string): FakeElement | null {
+		return this.matches(selector) ? this : (this.parent?.closest(selector) ?? null);
+	}
+	*descendants(): Generator<FakeElement> {
+		for (const c of this.children) {
+			yield c;
+			yield* c.descendants();
+		}
+	}
+	querySelectorAll(selector: string) {
+		return [...this.descendants()].filter((el) => el.matches(selector));
+	}
+	querySelector(selector: string) {
+		return this.querySelectorAll(selector)[0] ?? null;
+	}
+	focus() {
+		if (this.doc) this.doc.activeElement = this;
+	}
+}
+
+function matchOne(el: FakeElement, part: string) {
+	const m = /^([a-z]*)((?:\[[^\]]+\])*)$/i.exec(part.replace(/:not\([^)]*\)/g, ''));
+	if (!m) return false;
+	if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
+	for (const test of m[2].match(/\[[^\]]+\]/g) ?? []) {
+		const [, name, value] = /^\[([\w-]+)(?:=["']?(.*?)["']?)?\]$/.exec(test) ?? [];
+		const actual = el.getAttribute(name);
+		if (actual === null || (value !== undefined && actual !== value.replace(/\\(.)/g, '$1')))
+			return false;
+	}
+	return true;
+}
+
+export class FakeDocument {
+	body: FakeElement;
+	activeElement: FakeElement | null;
+	constructor(...children: FakeElement[]) {
+		this.body = new FakeElement('body', {}, children);
+		this.activeElement = this.body;
+		for (const el of [this.body, ...this.body.descendants()]) el.doc = this;
+	}
+	add(el: FakeElement, parent: FakeElement = this.body) {
+		parent.append(el);
+		for (const e of [el, ...el.descendants()]) e.doc = this;
+		return el;
+	}
+	getElementById(id: string) {
+		return [...this.body.descendants()].find((el) => el.id === id && el.isConnected) ?? null;
+	}
+	querySelectorAll(selector: string) {
+		return this.body.querySelectorAll(selector);
+	}
+	/** Takes an element out of the page, as a re-render does. */
+	remove(el: FakeElement) {
+		if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el);
+		for (const e of [el, ...el.descendants()]) e.isConnected = false;
+	}
+}
+
+/** The stand-ins, typed as what the helpers under test take. */
+export const asDocument = <T>(doc: FakeDocument) => doc as unknown as T;
+export const asElement = (el: FakeElement | null) => el as unknown as HTMLElement;
