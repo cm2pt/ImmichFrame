@@ -95,6 +95,16 @@ export function renameScreen(clientIdentifier: string, name: string | null) {
 	return api.renameScreen({ name }, { clientIdentifier }, authOpts());
 }
 
+/** Add a Screen handed out a link naming a screen: the screen takes that name when it shows up. */
+export function expectScreen(clientIdentifier: string) {
+	return api.expectScreen({ clientIdentifier }, authOpts());
+}
+
+/** Loads a calendar link as the frame would: whether it works, its name, its upcoming events. */
+export function checkCalendar(url: string, daysAhead: number) {
+	return api.checkCalendar({ url, daysAhead }, authOpts());
+}
+
 export function forgetScreen(clientIdentifier: string) {
 	return api.forgetScreen({ clientIdentifier }, authOpts());
 }

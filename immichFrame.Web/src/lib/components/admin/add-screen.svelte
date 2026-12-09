@@ -7,6 +7,9 @@
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import { radioGroup } from './radio-group';
+	import { screenNameSender } from './screen-expect';
+	import { expectScreen } from '$lib/services/admin';
+	import { onDestroy } from 'svelte';
 
 	interface Props {
 		/** The saved frame secret (screens use the saved one, not an unsaved edit). */
@@ -27,6 +30,10 @@
 		{ value: 'browser', label: 'Browser', glyph: 'monitor' }
 	];
 	let screenName = $state('');
+	// The name goes into the link as the screen's identifier; the server is told too, so the
+	// screen is listed by that name (not "Unnamed …") once it opens the link.
+	const nameSender = screenNameSender((name) => expectScreen(name).catch(() => {}));
+	onDestroy(() => nameSender.stop());
 
 	const origin = typeof window === 'undefined' ? '' : window.location.origin;
 	const isLocal = /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(origin);
@@ -97,7 +104,12 @@
 			title="Name"
 			placeholder={`Optional, like ${nameExample}`}
 			value={screenName}
-			oninput={(v) => (screenName = v)}
+			maxlength={40}
+			oninput={(v) => {
+				screenName = v;
+				nameSender.typed(v);
+			}}
+			onchange={(v) => nameSender.now(v)}
 		/>
 	{/if}
 	<div class="border-sep border-t py-3">
