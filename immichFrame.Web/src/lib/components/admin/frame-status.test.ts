@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { frameStatus, screensOnline } from './frame-status';
+import { frameStatus, noAnswer, screensOnline, sidebarStatus } from './frame-status';
+import { brokenAccounts, frameAccounts, pageIndexOf } from './frame-status.svelte';
+import { AdminEditor } from './admin-editor.svelte';
 
 describe('frameStatus', () => {
 	it('REGRESSION: the subtitle fits one line on an iPhone, in the sidebar’s words', () => {
@@ -42,5 +44,54 @@ describe('frameStatus', () => {
 	it('the sidebar and the card say the screen count the same way', () => {
 		expect(screensOnline(0)).toBe('No screens online');
 		expect(screensOnline(3)).toBe('3 screens online');
+	});
+});
+
+describe('the server not answering', () => {
+	// REGRESSION: with the server stopped and nothing waiting to be saved, the card still said
+	// "Ready" and the sidebar "No screens online".
+	it('the card and the sidebar say so, whatever else was known', () => {
+		expect(frameStatus({ accounts: 2, broken: 0, liveScreens: 1, unreachable: true })).toEqual({
+			tone: 'bad',
+			title: 'Can’t Reach ImmichFrame',
+			text: 'This page keeps trying.'
+		});
+		expect(sidebarStatus(1, true)).toBe('Can’t reach ImmichFrame');
+	});
+
+	it('back, they say what they said before', () => {
+		expect(frameStatus({ accounts: 1, broken: 0, liveScreens: 1 }).title).toBe('Showing Photos');
+		expect(sidebarStatus(1)).toBe('1 screen online');
+		expect(sidebarStatus(null)).toBe('');
+	});
+
+	it('a gateway’s 502, 503 or 504 counts as no answer; the server’s own errors don’t', () => {
+		expect([502, 503, 504].every(noAnswer)).toBe(true);
+		expect([200, 401, 500].some(noAnswer)).toBe(false);
+	});
+});
+
+describe('the frame’s accounts', () => {
+	const grandma = {
+		name: 'Grandma',
+		immichServerUrl: 'http://grandma.test',
+		apiKey: 'saved-key:1'
+	};
+
+	// REGRESSION: a key file the server refused (not saved) made the card say "Showing Some
+	// Photos · 1 account can’t connect" while the frame still used Grandma's working key.
+	it('are the saved ones: an unsaved change doesn’t change the status', () => {
+		const editor = new AdminEditor();
+		editor.load({ General: {}, Accounts: [grandma] });
+		editor.settings.Accounts![0].apiKey = '';
+		expect(brokenAccounts(editor.settings.Accounts ?? [])).toEqual([0]);
+		expect(frameAccounts(editor.saved)).toEqual([grandma]);
+		expect(brokenAccounts(frameAccounts(editor.saved))).toEqual([]);
+	});
+
+	it('Check Account finds the saved account where it is on the page now', () => {
+		const family = { name: 'Family', immichServerUrl: 'http://family.test', apiKey: 'k' };
+		expect(pageIndexOf([family, grandma], [grandma], 1)).toBe(0);
+		expect(pageIndexOf([family, grandma], [grandma], 0)).toBe(-1);
 	});
 });

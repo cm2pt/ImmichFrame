@@ -1,5 +1,6 @@
 <script lang="ts" module>
-	import type { ServerAccountSettings } from '$lib/immichFrameApi';
+	import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
+	import { pairAccounts } from './admin-rules';
 	import { slide, type SlideParams, type TransitionConfig } from 'svelte/transition';
 	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
 
@@ -8,6 +9,23 @@
 	// It appears or goes at once there; nobody sees it.
 	export function slideIfShown(node: HTMLElement, params: SlideParams): TransitionConfig {
 		return node.getClientRects().length ? slide(node, params) : { duration: 0 };
+	}
+
+	/** The accounts the frame is using: the saved ones. The status card says how they're doing,
+	 * so a change that isn't saved (one the server refused, say) doesn't change it: the save bar
+	 * speaks for that. */
+	export function frameAccounts(saved: string): ServerAccountSettings[] {
+		return (JSON.parse(saved) as ServerSettings).Accounts ?? [];
+	}
+
+	/** Where a saved account is on the page now, for the card's Check Account (-1 once it's been
+	 * removed there). Matched by who it is, as a save matches them. */
+	export function pageIndexOf(
+		saved: ServerAccountSettings[],
+		edited: ServerAccountSettings[],
+		savedIndex: number
+	): number {
+		return pairAccounts(saved, edited).indexOf(savedIndex);
 	}
 
 	/** The accounts the frame can't read photos from right now: no server or key, or Immich
@@ -44,6 +62,8 @@
 		liveScreens: number | null;
 		/** The screens couldn't be asked: what's known is said without them. */
 		screensUnknown?: boolean;
+		/** The ImmichFrame server didn't answer the last check. */
+		unreachable?: boolean;
 		preview: AdminPreview;
 		/** Opens the first account that needs fixing. */
 		onfix: (index: number) => void;
@@ -58,6 +78,7 @@
 		broken,
 		liveScreens,
 		screensUnknown = false,
+		unreachable = false,
 		preview,
 		onfix,
 		onaddaccount,
@@ -73,6 +94,7 @@
 			broken: broken.length,
 			liveScreens,
 			screensUnknown,
+			unreachable,
 			pending: librariesPending(accounts),
 			accountsBelow
 		})

@@ -9,6 +9,15 @@ export function screensOnline(n: number): string {
 	return n ? `${plural(n, 'screen')} online` : 'No screens online';
 }
 
+/** A gateway's answer when the server behind it didn't answer (a restart behind a proxy). */
+export const noAnswer = (status: number) => status === 502 || status === 503 || status === 504;
+
+/** The sidebar's small print: how many screens are online, or that the server isn't answering. */
+export function sidebarStatus(liveScreens: number | null, unreachable = false): string {
+	if (unreachable) return 'Can’t reach ImmichFrame';
+	return liveScreens === null ? '' : screensOnline(liveScreens);
+}
+
 export interface FrameStatusWords {
 	tone: 'bad' | 'warn' | 'good' | 'idle';
 	title: string;
@@ -25,6 +34,7 @@ export function frameStatus({
 	broken,
 	liveScreens,
 	screensUnknown = false,
+	unreachable = false,
 	pending = false,
 	accountsBelow = false
 }: {
@@ -36,12 +46,17 @@ export function frameStatus({
 	liveScreens: number | null;
 	/** The screens couldn't be asked. */
 	screensUnknown?: boolean;
+	/** The ImmichFrame server itself didn't answer the last check (it's down or restarting). */
+	unreachable?: boolean;
 	/** An account's library hasn't answered yet. */
 	pending?: boolean;
 	/** On Photos the accounts are right below: no button pointing at them. */
 	accountsBelow?: boolean;
 }): FrameStatusWords {
 	const check = accountsBelow ? undefined : broken === 1 ? 'Check Account' : 'Check Accounts';
+	// Nothing else can be known (or saved) until it's back; the page keeps asking.
+	if (unreachable)
+		return { tone: 'bad', title: 'Can’t Reach ImmichFrame', text: 'This page keeps trying.' };
 	if (accounts === 0)
 		return {
 			tone: 'warn',
