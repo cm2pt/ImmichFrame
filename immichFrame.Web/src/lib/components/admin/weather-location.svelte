@@ -6,6 +6,7 @@
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
 	import * as adminApi from '$lib/services/admin';
+	import { coordinatesText, typedCoordinates } from './look-summaries';
 
 	interface Props {
 		general: GeneralSettings;
@@ -96,7 +97,7 @@
 				locating = false;
 				general.weatherLatLong = `${pos.coords.latitude.toFixed(3)},${pos.coords.longitude.toFixed(3)}`;
 				onclose();
-				locateStatus = `Location set to ${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`;
+				locateStatus = `Location set to ${coordinatesText(general.weatherLatLong)}`;
 			},
 			() => {
 				locating = false;
@@ -164,9 +165,9 @@
 	>
 		<FieldRow
 			title="Coordinates"
-			placeholder="38.72, -9.14"
+			placeholder="38.72, −9.14"
 			value={general.weatherLatLong}
-			oninput={(v) => (general.weatherLatLong = v)}
+			oninput={(v) => (general.weatherLatLong = typedCoordinates(v))}
 			invalid={badLatLong}
 		/>
 	</PageCard>

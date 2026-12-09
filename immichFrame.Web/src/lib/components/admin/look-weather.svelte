@@ -12,6 +12,7 @@
 	import WeatherLocation from './weather-location.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import type { PlaceLookup } from './weather-place.svelte';
+	import { coordinatesText } from './look-summaries';
 
 	interface Props {
 		general: GeneralSettings;
@@ -37,7 +38,7 @@
 			if (Math.abs(parts[0]) > 90) return 'Latitude goes from −90 to 90.';
 			if (Math.abs(parts[1]) > 180) return 'Longitude goes from −180 to 180.';
 		}
-		return 'Use latitude, longitude, like 38.72, -9.14, or Use Current Location.';
+		return 'Use latitude, longitude, like 38.72, −9.14, or Use Current Location.';
 	});
 	const defaultIconUrl = 'https://openweathermap.org/img/wn/{IconId}.png';
 	// Notes about the weather go under its group, as everywhere else.
@@ -59,7 +60,7 @@
 					// ImmichFrame's own default: say what it is rather than show its numbers.
 					(general.weatherLatLong?.trim() === '40.7128,-74.0060'
 						? 'New York (default)'
-						: general.weatherLatLong?.trim() || 'Not set'))
+						: coordinatesText(general.weatherLatLong?.trim() ?? '') || 'Not set'))
 	);
 	// Replacing a saved weather key: an empty field; the key changes once a new one is entered.
 	let replacingWeatherKey = $state(false);
@@ -139,7 +140,7 @@
 						<span
 							class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem] {place.refused
 								? 'text-[#d70015] dark:text-[#ff6961]'
-								: 'text-label-2'}">{place.refused ? 'Not accepted' : 'Saved'}</span
+								: 'text-label-2'}">{place.refused ? 'Not Accepted' : 'Saved'}</span
 						>
 						<button
 							type="button"
@@ -274,7 +275,7 @@
 				</SettingRow>
 				<SettingRow
 					title="Weather description"
-					description="e.g. “light rain” under the temperature"
+					description="Like “light rain” under the temperature"
 				>
 					{#snippet control()}
 						<Toggle

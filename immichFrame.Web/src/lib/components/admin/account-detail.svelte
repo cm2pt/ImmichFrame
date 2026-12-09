@@ -3,7 +3,6 @@
 	import ActivitySpinner from './activity-spinner.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
-	import InlineConfirm from './inline-confirm.svelte';
 	import { isWebAddress, withScheme } from './admin-library.svelte';
 	import { nameKey, savedKeyBack, serverKey } from './admin-rules';
 	import { SAVED_KEY } from './admin-save-words';
@@ -21,15 +20,12 @@
 
 	interface Props {
 		account: ServerAccountSettings;
-		name: string;
 		/** Its place in the saved settings, for the Immich profile picture. */
 		index?: number | null;
 		/** The Immich user the key belongs to, suggested as the name. */
 		immichName?: string | null;
 		status: AccountStatus | undefined;
 		ontest: () => void;
-		/** Absent for an account being added: there's nothing to remove yet. */
-		onremove?: () => void;
 		/** The other accounts' names, to flag a name that's already taken. */
 		otherNames?: string[];
 		/** False for a new account: its Add checks the connection, so there's no Test button. */
@@ -51,11 +47,9 @@
 
 	let {
 		account,
-		name,
 		immichName,
 		status,
 		ontest,
-		onremove,
 		otherNames = [],
 		testButton = true,
 		inline = false,
@@ -69,7 +63,7 @@
 	);
 	// A new account's sheet starts in the address field, ready to type, as iOS does.
 	$effect(() => {
-		if (onremove || inline) return;
+		if (inline) return;
 		const t = setTimeout(
 			() => document.getElementById(`${uid}-server`)?.querySelector('input')?.focus(),
 			80
@@ -133,15 +127,14 @@
 		newKey = '';
 		editingKey = false;
 	}
-	let confirmRemove = $state(false);
 
 	const uid = $props.id();
 	// The last two words held together, so no single word sits on a line of its own.
-	const nameNote = 'Only for this page, e.g. Family or Grandma. The frame never shows\u00a0it.';
+	const nameNote = 'Only for this page, like Family or Grandma. The frame never shows\u00a0it.';
 	// Under the server and key, as their note: what the key needs, or where the file lives.
 	let keyHelp = $derived(
 		useFile
-			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
+			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, like a Docker secret.'
 			: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'
 	);
 	let shownAddress = $derived(typedAddress ?? account.immichServerUrl);
@@ -263,7 +256,7 @@
 			value={account.apiKeyFile}
 			oninput={(v) => {
 				// A new account has nothing saved to keep: it takes the path as typed.
-				if (!onremove && !inline) onedit({ apiKeyFile: v });
+				if (!inline) onedit({ apiKeyFile: v });
 			}}
 			onchange={commitKeyFile}
 			invalid={!!keyFileProblem}
@@ -476,27 +469,3 @@
 		</p>
 	{/if}
 </PageCard>
-
-{#if onremove && !inline}
-	<PageCard>
-		{#if confirmRemove}
-			<div class="pb-3">
-				<InlineConfirm
-					message={`Remove ${name}? Its photos leave the frame.`}
-					confirmLabel="Remove"
-					danger
-					onconfirm={onremove}
-					oncancel={() => (confirmRemove = false)}
-				/>
-			</div>
-		{:else}
-			<button
-				type="button"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
-				onclick={() => (confirmRemove = true)}
-			>
-				Remove Account…
-			</button>
-		{/if}
-	</PageCard>
-{/if}

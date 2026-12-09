@@ -310,7 +310,7 @@
 		if (!hasConnection(account)) return 'No API key yet';
 		if (unreachable(i)) return 'Not connected';
 		if (library?.state === 'error' && !library.albums)
-			return library.message ?? 'Can’t reach Immich.';
+			return library.message ?? 'Can’t reach Immich';
 		const get = <K extends keyof ServerAccountSettings>(k: K) =>
 			effective(account, accountDefaults, k);
 		const parts = [
@@ -433,7 +433,6 @@
 				inline
 				account={accounts[i]}
 				otherNames={accounts.filter((_, j) => j !== i).map((a) => a.name ?? '')}
-				name={accountLabel(accounts[i], i, libraries[i])}
 				index={i}
 				onedit={(patch) => oneditaccount(i, patch)}
 				{saveError}
@@ -469,7 +468,7 @@
 			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 			onclick={() => (confirmRemove = i)}
 		>
-			Remove Account
+			Remove Account…
 		</button>
 	</PageCard>
 	{#if single}
@@ -512,7 +511,7 @@
 
 {#if draft}
 	<Sheet
-		title="New Account"
+		title="Add Immich Account"
 		returnFocusTo="photos-add-account"
 		onclose={closeDraft}
 		confirm={{
@@ -528,7 +527,6 @@
 		<AccountDetail
 			account={draft}
 			otherNames={accounts.map((a) => a.name ?? '')}
-			name="New Account"
 			onedit={(patch) => draft && Object.assign(draft, patch)}
 			testButton={false}
 			status={stillCurrent(draftStatus, draft)}

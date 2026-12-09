@@ -88,15 +88,16 @@
 	>
 		<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Settings file</span>
 		<span class="flex gap-2">
+			<!-- Export first, as on a phone. -->
+			<Btn size="small" variant="outline" color="secondary" class="if-hit" onclick={download}
+				>Export…</Btn
+			>
 			<Btn
 				size="small"
 				variant="outline"
 				color="secondary"
 				class="if-hit"
 				onclick={() => input?.click()}>Restore from File…</Btn
-			>
-			<Btn size="small" variant="outline" color="secondary" class="if-hit" onclick={download}
-				>Export…</Btn
 			>
 		</span>
 	</div>

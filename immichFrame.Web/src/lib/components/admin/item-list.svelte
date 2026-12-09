@@ -9,7 +9,7 @@
 		/** What can be picked; null while loading or when the server couldn't list it. */
 		items: PickerItem[] | null;
 		loading?: boolean;
-		/** Ids already used elsewhere (e.g. in Never Show), with the reason shown in the list. */
+		/** Ids already used elsewhere (e.g. in Never show), with the reason shown in the list. */
 		usedElsewhere?: Map<string, string>;
 		/** "Album", "Person", "Tag": used in "Add Album…" and labels. */
 		noun: string;

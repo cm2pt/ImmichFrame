@@ -6,7 +6,7 @@ import { accountDefaults, generalDefaults } from './admin-defaults';
 
 // Turns the server's change summaries ("Layout: single → splitview", "Account 1: ExcludedAlbums
 // changed") into the words the admin pages use ("Layout: One photo → Two portraits",
-// "Alex: Never-show albums changed").
+// "Alex: Never show albums changed").
 
 export const labels: Record<string, string> = {
 	Interval: 'Time on each photo',
@@ -61,9 +61,9 @@ export const labels: Record<string, string> = {
 	ImagesFromDate: 'Taken from',
 	ImagesUntilDate: 'Taken until',
 	Albums: 'Albums',
-	ExcludedAlbums: 'Never-show albums',
-	ExcludedPeople: 'Never-show people',
-	ExcludedTags: 'Never-show tags',
+	ExcludedAlbums: 'Never show albums',
+	ExcludedPeople: 'Never show people',
+	ExcludedTags: 'Never show tags',
 	SlideshowOrder: 'Order',
 	CalendarDaysAhead: 'Show events for',
 	ShowPeopleAge: 'Ages',

@@ -95,7 +95,7 @@
 		<!-- Before the steps: the name goes into the link and the code, so it comes before scanning. -->
 		<FieldRow
 			title="Name"
-			placeholder={`Optional, e.g. ${nameExample}`}
+			placeholder={`Optional, like ${nameExample}`}
 			value={screenName}
 			oninput={(v) => (screenName = v)}
 		/>

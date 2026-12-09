@@ -346,7 +346,7 @@
 			>
 				<div class="font-semibold" style="font-size:max(1.25em, var(--legible))">Today</div>
 				<div style="font-size:max(1em, var(--legible))">14:00&nbsp;·&ensp;Swimming</div>
-				<div style="font-size:max(1em, var(--legible))">18:30&nbsp;·&ensp;Dinner at grandma's</div>
+				<div style="font-size:max(1em, var(--legible))">18:30&nbsp;·&ensp;Dinner at Grandma’s</div>
 			</div>
 		{/if}
 

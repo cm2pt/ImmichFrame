@@ -235,7 +235,7 @@
 	</SettingRow>
 	<SettingRow
 		title="Full resolution"
-		description="Sharper on big screens. Needs Full-size images turned on in Immich"
+		description="Sharper on big screens; needs Full-size images in Immich"
 	>
 		{#snippet control()}
 			<Toggle

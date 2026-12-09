@@ -255,7 +255,7 @@
 		<!-- What's expected; the waiting itself shows with the steps below. -->
 		<div class="flex flex-col items-center px-4 py-8 text-center">
 			<span class="text-label-3"><Glyph name="tv" size={44} stroke={1.5} /></span>
-			<p class="mt-3 text-[1.0625rem] mac:text-[13px] font-semibold">No screens yet</p>
+			<p class="mt-3 text-[1.0625rem] mac:text-[13px] font-semibold">No Screens Yet</p>
 			<p class="text-label-2 mt-1 max-w-[22rem] text-[0.875rem] mac:text-[13px] leading-snug">
 				Choose a device below and follow its steps. It appears here as soon as it opens the frame.
 			</p>

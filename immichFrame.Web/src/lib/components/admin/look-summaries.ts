@@ -28,3 +28,20 @@ export function weatherRowSummary(state: {
 		problem: hasKey && keyRefused
 	};
 }
+
+/**
+ * Coordinates as the page shows them (never as stored): a space after the comma and a true
+ * minus sign, "38.72, −9.14", as the help text and the placeholder write them.
+ */
+export function coordinatesText(latLong: string): string {
+	return latLong
+		.split(',')
+		.map((part) => part.trim().replace(/^-/, '−'))
+		.join(', ');
+}
+
+/** Coordinates typed or pasted with a true minus sign (copied from the help text, say), as the
+ * server reads them: with a hyphen-minus. */
+export function typedCoordinates(value: string): string {
+	return value.replace(/−/g, '-');
+}

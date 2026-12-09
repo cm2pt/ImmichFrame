@@ -130,7 +130,7 @@
 		selected={ids(picking.key)}
 		usedElsewhere={shownFor(picking.kind)}
 		manualPattern={picking.kind === 'tag' ? undefined : guid}
-		manualPlaceholder={picking.kind === 'tag' ? 'Tag, e.g. Screenshots' : undefined}
+		manualPlaceholder={picking.kind === 'tag' ? 'Tag, like Screenshots' : undefined}
 		{accountIndex}
 		glyph={picking.glyph}
 		anchor={addButton}

@@ -267,7 +267,7 @@
 		class="flex min-h-11 w-full items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
 		onclick={() => (picking = 'never')}
 	>
-		<span class="flex-1 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Never Show</span>
+		<span class="flex-1 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Never show</span>
 		<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
 			>{neverValue}</span
 		>
@@ -278,7 +278,7 @@
 {#if picking}
 	<Sheet
 		title={picking === 'never'
-			? 'Never Show'
+			? 'Never show'
 			: (pickRows.find((r) => r.key === picking)?.title ?? '')}
 		returnFocusTo="pick-{picking}-{accountIndex}"
 		onclose={() => (picking = null)}
@@ -329,7 +329,7 @@
 					items={library.tags}
 					{loading}
 					usedElsewhere={excludedTagsMap}
-					manualPlaceholder="Tag, e.g. Family/Holidays"
+					manualPlaceholder="Tag, like Family/Holidays"
 					onchange={(ids) => onedit({ tags: ids })}
 				/>
 			</PageCard>
