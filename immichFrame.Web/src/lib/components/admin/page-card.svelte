@@ -17,14 +17,26 @@
 		footerId?: string;
 		/** The note says what's wrong (a field's error): red, as the setup screen says it. */
 		footerError?: boolean;
+		/** Not shown for now (kept in the page, so its contents keep their state). */
+		hidden?: boolean;
 	}
 
-	let { title, footer, description, actions, children, after, id, footerId, footerError }: Props =
-		$props();
+	let {
+		title,
+		footer,
+		description,
+		actions,
+		children,
+		after,
+		id,
+		footerId,
+		footerError,
+		hidden = false
+	}: Props = $props();
 	let note = $derived(footer ?? description);
 </script>
 
-<section class="scroll-mt-24" {id} aria-label={title}>
+<section class="scroll-mt-24" {id} aria-label={title} {hidden}>
 	{#if title || actions}
 		<div class="mb-1.5 flex min-h-6 items-baseline justify-between gap-3 px-4">
 			{#if title}
