@@ -3,6 +3,7 @@
 	import ActivitySpinner from './activity-spinner.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
+	import { describedBy } from './describe-controls';
 	import { isWebAddress, withScheme } from './admin-library.svelte';
 	import { nameKey, savedKeyBack, serverKey } from './admin-rules';
 	import { SAVED_KEY } from './admin-save-words';
@@ -194,11 +195,13 @@
 	let sheetProblem = $derived(
 		!inline && status && !status.testing && !status.success ? (status.message ?? null) : null
 	);
+	// The fields for the key are described by its note, while the note is shown.
+	let keyHelpId = $derived(inline || sheetProblem ? undefined : `${uid}-key-help`);
 </script>
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
-<PageCard footer={inline || sheetProblem ? undefined : keyHelp}>
+<PageCard footer={inline || sheetProblem ? undefined : keyHelp} footerId="{uid}-key-help">
 	{#snippet after()}
 		{#if sheetProblem}
 			<p
@@ -267,7 +270,7 @@
 			}}
 			onchange={commitKeyFile}
 			invalid={!!keyFileProblem}
-			describedby={keyFileProblem ? `${uid}-keyfile-why` : undefined}
+			describedby={describedBy(keyFileProblem && `${uid}-keyfile-why`, keyHelpId)}
 		/>
 		{#if keyFileProblem}
 			<!-- The field's description, not a live region: a key file the server can't use is also
@@ -293,7 +296,7 @@
 				if (v.trim()) committed();
 			}}
 			invalid={!account.apiKey}
-			describedby={account.apiKey ? undefined : `${uid}-keyagain-why`}
+			describedby={describedBy(!account.apiKey && `${uid}-keyagain-why`, keyHelpId)}
 		/>
 		{#if !account.apiKey}
 			<p
@@ -354,6 +357,7 @@
 				type="password"
 				autocomplete="off"
 				placeholder="Paste the new key"
+				describedby={keyHelpId}
 				value={newKey}
 				oninput={(v) => (newKey = v)}
 			/>
@@ -372,6 +376,7 @@
 			title="API key"
 			type="password"
 			placeholder="Required"
+			describedby={keyHelpId}
 			value={account.apiKey}
 			oninput={(v) => {
 				if (!inline) onedit({ apiKey: v });
@@ -464,7 +469,7 @@
 <!-- What's required first (where it comes from), then the optional name, in both the Add and the
      Edit sheet. -->
 <!-- The last two words of the note kept together, so no single word sits on a line of its own. -->
-<PageCard footer={nameNote}>
+<PageCard footer={nameNote} footerId="{uid}-name-note">
 	<FieldRow
 		title="Name"
 		maxlength={40}
@@ -472,7 +477,7 @@
 		value={account.name}
 		oninput={(v) => onedit({ name: v.trim() ? v : null })}
 		invalid={nameTaken}
-		describedby={nameTaken ? `${uid}-name` : undefined}
+		describedby={describedBy(nameTaken && `${uid}-name`, `${uid}-name-note`)}
 	/>
 	{#if nameTaken}
 		<p

@@ -23,6 +23,13 @@ export class FakeElement {
 		}
 		for (const c of children) this.append(c);
 	}
+	get parentElement() {
+		return this.parent;
+	}
+	contains(other: FakeElement | null): boolean {
+		for (let el = other; el; el = el.parent) if (el === this) return true;
+		return false;
+	}
 	append(child: FakeElement) {
 		child.parent = this;
 		this.children.push(child);

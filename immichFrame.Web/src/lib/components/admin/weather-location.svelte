@@ -109,11 +109,12 @@
 </script>
 
 <Sheet title="Location" returnFocusTo="weather-location" initialFocus="place-search" {onclose}>
-	<PageCard footer={searchNote}>
+	<PageCard footer={searchNote} footerId="place-search-note">
 		<FieldRow
 			title="Search"
 			id="place-search"
 			placeholder="City or town"
+			describedby="place-search-note"
 			value={placeQuery}
 			oninput={(v) => (placeQuery = v)}
 		/>
@@ -162,6 +163,7 @@
 	{/if}
 	<PageCard
 		footer={badLatLong ? latLongProblem : 'Latitude, longitude: for a place the search can’t find.'}
+		footerId="coordinates-note"
 	>
 		<FieldRow
 			title="Coordinates"
@@ -169,6 +171,7 @@
 			value={general.weatherLatLong}
 			oninput={(v) => (general.weatherLatLong = typedCoordinates(v))}
 			invalid={badLatLong}
+			describedby="coordinates-note"
 		/>
 	</PageCard>
 </Sheet>
