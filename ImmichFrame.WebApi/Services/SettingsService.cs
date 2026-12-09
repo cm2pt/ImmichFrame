@@ -16,7 +16,11 @@ public class SettingsHistoryEntryDto
     public long Version { get; set; }
     public DateTime SavedAtUtc { get; set; }
 
-    /// <summary>What this save changed compared with the version before it. Secret values never appear.</summary>
+    /// <summary>
+    /// What this save changed compared with the version before it. Secret values never appear;
+    /// secret and list lines end with their values' numbers, and "back" when the value is an
+    /// earlier one (see <see cref="SettingsDiff"/>).
+    /// </summary>
     public List<string> Changes { get; set; } = new();
 }
 
@@ -751,15 +755,18 @@ public class SettingsService : ISettingsProvider
                 .ToListAsync())
             .Select(h => (h.Version, h.SavedAtUtc, h.Json, h.RestoredFromVersion)));
 
+        // Described oldest first, so a secret or list that changes back to an earlier value is
+        // said to (an undone "Create New Secret…" isn't a second new secret).
+        var ids = new SettingsDiff.ValueIds();
         var result = new List<SettingsHistoryEntryDto>();
-        for (var i = 0; i < versions.Count; i++)
+        for (var i = versions.Count - 1; i >= 0; i--)
         {
             var (version, savedAt, json, restoredFrom) = versions[i];
             var previous = i + 1 < versions.Count ? versions[i + 1].Json : null;
             List<string> changes;
             if (previous != null)
             {
-                changes = SettingsDiff.Describe(previous, json);
+                changes = SettingsDiff.Describe(previous, json, ids);
             }
             else if (version <= 1)
             {
@@ -776,7 +783,8 @@ public class SettingsService : ISettingsProvider
                 changes.Insert(0, $"Restored version {from}");
             }
 
-            result.Add(new SettingsHistoryEntryDto
+            ids.Remember(json);
+            result.Insert(0, new SettingsHistoryEntryDto
             {
                 Version = version,
                 SavedAtUtc = DateTime.SpecifyKind(savedAt, DateTimeKind.Utc),

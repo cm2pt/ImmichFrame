@@ -104,7 +104,7 @@ describe('the frame secret in History', () => {
 			'ShowClock: true → false'
 		].map((l) => describeHistoryChange(l, names)!);
 		expect(restoreMessage(many)).toBe(
-			'Family’s API key is removed, and the frame secret is turned off.'
+			'Family’s API key is removed, and the frame secret is turned off. It also undoes another change.'
 		);
 	});
 });
@@ -185,10 +185,10 @@ describe('restoreMessage', () => {
 			['AuthenticationSecret changed']
 		);
 		expect(restoreMessage(row16, { accountsNow: 2 })).toBe(
-			'Ann is removed, and Grandma, the frame secret and Family’s server address come back.'
+			'Ann is removed, and Grandma, the frame secret and Family’s server address come back. It also undoes 2 other changes.'
 		);
 		expect(restoreMessage(row16, { accountsNow: 2, unsaved: true })).toBe(
-			'Ann is removed, and Grandma, the frame secret and Family’s server address come back.\nUnsaved changes will be lost.'
+			'Ann is removed, and Grandma, the frame secret and Family’s server address come back. It also undoes 2 other changes.\nUnsaved changes will be lost.'
 		);
 		expect(
 			restoreMessage(
@@ -198,7 +198,7 @@ describe('restoreMessage', () => {
 					['Account 1 "Family": ApiKey changed']
 				)
 			)
-		).toBe('Family’s API key comes back.');
+		).toBe('Family’s API key comes back. It also undoes 2 other changes.');
 	});
 
 	it('only counts when nothing that matters is involved', () => {
@@ -217,7 +217,7 @@ describe('restoreMessage', () => {
 		];
 		expect(restoreMessage(many)).toBe('Server addresses and an API key come back.');
 		expect(restoreMessage(many.slice(0, 2).concat(change('ShowClock: true → false')))).toBe(
-			'Family’s server address and Grandma’s server address come back.'
+			'Family’s server address and Grandma’s server address come back. It also undoes another change.'
 		);
 	});
 
@@ -337,7 +337,8 @@ describe('restoreMessage', () => {
 			['Interval: 45 → 30']
 		);
 		expect(restoreOutcome(all, { accountsNow: 2 })).toEqual({
-			message: 'Family and Grandma are removed, leaving no accounts.',
+			message:
+				'Family and Grandma are removed, leaving no accounts. It also undoes 2 other changes.',
 			destructive: true
 		});
 		expect(restoreOutcome(all, { accountsNow: 3 }).destructive).toBe(false);
@@ -457,5 +458,59 @@ describe('a History row’s restore', () => {
 		const out = datedRestores(changes, [], '2026-12-09T19:00:00Z', when);
 		expect(out[0].title).toBe('Restored earlier settings');
 		expect(out[1]).toBe(other);
+	});
+});
+
+// The server numbers a secret's or list's values ("[1 → 2]", 0 for none) and says "back" when a
+// value is one it had before, so History can tell an undo from a new value without seeing either.
+describe('values that come back', () => {
+	const rows = (...saves: string[][]) =>
+		saves.flatMap((lines) => describeHistoryEntry(lines, names));
+
+	// REGRESSION: an Undo of Turn Off Secret… read "Created frame secret".
+	it('words an undo as what it reversed', () => {
+		expect(title('AuthenticationSecret set back [0 → 1]')).toBe('Turned frame secret back on');
+		expect(title('AuthenticationSecret changed back [2 → 1]')).toBe('Changed frame secret back');
+		expect(title('AuthenticationSecret set [0 → 2]')).toBe('Created frame secret');
+		expect(title('WeatherApiKey set back [0 → 1]')).toBe('Turned weather back on');
+		expect(title('Webcalendars changed back [0 → 1]')).toBe('Changed calendars back');
+		expect(describeHistoryChange('AuthenticationSecret changed [1 → 2]', names)).toMatchObject({
+			fromId: 1,
+			toId: 2,
+			kind: 'changed'
+		});
+	});
+
+	// REGRESSION: after Create New Secret… and Undo, restoring an older version said "The frame
+	// secret goes back to how it was. Screens added since then will need it.", which was false.
+	it('says nothing about a secret replaced and put back', () => {
+		expect(
+			restoreMessage(
+				rows(
+					['AuthenticationSecret changed back [2 → 1]'],
+					['AuthenticationSecret changed [1 → 2]']
+				)
+			)
+		).toBe('Nothing changed since then.');
+		expect(
+			restoreMessage(
+				rows(['AuthenticationSecret changed [2 → 3]'], ['AuthenticationSecret changed [1 → 2]'])
+			)
+		).toBe('The frame secret goes back to how it was. Screens added since then will need it.');
+	});
+
+	// REGRESSION: after Turn Off Secret… and Undo, the alert said "The frame secret comes back."
+	// and left out the calendars and the weather location, which do change.
+	it('nets out a turn-off and its undo, and names the changes that happen', () => {
+		expect(
+			restoreMessage(
+				rows(
+					['AuthenticationSecret set back [0 → 1]'],
+					['AuthenticationSecret removed [1 → 0]'],
+					['Webcalendars changed [1 → 0]'],
+					['WeatherLatLong: 40.7128,-74.0060 → 38.72,-9.14']
+				)
+			)
+		).toBe('Calendars and weather location go back to how they were.');
 	});
 });
