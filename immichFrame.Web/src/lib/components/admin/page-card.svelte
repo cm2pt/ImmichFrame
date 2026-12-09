@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { describeLoneControl } from './describe-controls';
 
 	interface Props {
 		/** The group's header, shown above it in small capitals (Apple's grouped-list style). */
@@ -34,6 +35,10 @@
 		hidden = false
 	}: Props = $props();
 	let note = $derived(footer ?? description);
+	const uid = $props.id();
+	// A group with a single setting (Webhook, Time format): its note is about that setting, so
+	// the setting's control points at it and VoiceOver reads it with the control.
+	let noteId = $derived(footerId ?? `${uid}-note`);
 	let noteClass = $derived(
 		`if-group-footer mt-1.5 ${footerError ? 'text-[#d70015] dark:text-[#ff6961]' : 'text-label-2'} px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]`
 	);
@@ -57,13 +62,13 @@
 				</div>{/if}
 		</div>
 	{/if}
-	<div class="bg-group rounded-group px-4">
+	<div class="bg-group rounded-group px-4" use:describeLoneControl={note ? noteId : null}>
 		{@render children?.()}
 	</div>
 	{#if typeof note === 'function'}
-		<p id={footerId} class={noteClass}>{@render note()}</p>
+		<p id={noteId} class={noteClass}>{@render note()}</p>
 	{:else if note}
-		<p id={footerId} class={noteClass}>
+		<p id={noteId} class={noteClass}>
 			{note}
 		</p>
 	{/if}

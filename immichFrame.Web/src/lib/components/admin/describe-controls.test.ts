@@ -4,6 +4,7 @@ import {
 	describedBy,
 	describedControls,
 	linkDescription,
+	loneControls,
 	unlinkDescription,
 	withId,
 	withoutId
@@ -39,6 +40,22 @@ describe('a row’s explanation on its controls', () => {
 		expect(describedControls(asEl(el('div', {}, [group])))).toEqual([group]);
 	});
 
+	// REGRESSION: Download again after (a row nested under Keep images on disk) was described by
+	// its parent's “Downloads each photo once…” instead of by nothing of its own.
+	it('leaves out the controls of a row nested inside it', () => {
+		const own = el('button', { role: 'switch', 'aria-label': 'Keep images on disk' });
+		const nestedSelect = el('select', { 'aria-label': 'Download again after' });
+		const children = el('div', {}, [
+			el('div', { 'data-setting': 'Download again after' }, [nestedSelect])
+		]);
+		const row = el('div', { 'data-setting': 'Keep images on disk' }, [
+			el('div', {}, [own]),
+			children
+		]);
+		expect(describedControls(asEl(row.children[0]))).toEqual([own]);
+		expect(describedControls(asEl(children))).toEqual([]);
+	});
+
 	it('works out lists of ids', () => {
 		expect(withId(null, 'a')).toBe('a');
 		expect(withId('a b', 'b')).toBe('a b');
@@ -46,5 +63,57 @@ describe('a row’s explanation on its controls', () => {
 		expect(withoutId('a', 'a')).toBeNull();
 		expect(describedBy('x', false, null, 'y')).toBe('x y');
 		expect(describedBy(undefined)).toBeUndefined();
+	});
+});
+
+describe('a group’s note on its only setting', () => {
+	const fieldRow = (title: string) =>
+		el('div', { 'data-setting': title }, [el('label', { text: title }), el('input')]);
+
+	// REGRESSION: the Webhook field didn't read its group's “Called each time a screen loads a
+	// photo”, though the note is about nothing else.
+	it('describes the one row in a group by the note', () => {
+		const group = el('div', {}, [fieldRow('Webhook')]);
+		const input = group.querySelector('input')!;
+		expect(loneControls(asEl(group))).toEqual([input]);
+		linkDescription(asEl(group), 'note', loneControls);
+		expect(input.getAttribute('aria-describedby')).toBe('note');
+	});
+
+	it('describes a single control on its own, or a row that is itself the control', () => {
+		const add = el('button', { text: 'Add Album…' });
+		expect(loneControls(asEl(el('div', {}, [add])))).toEqual([add]);
+		const location = el('button', { 'data-setting': 'Location' });
+		expect(loneControls(asEl(el('div', {}, [location])))).toEqual([location]);
+	});
+
+	it('describes nothing in a group of several settings', () => {
+		expect(loneControls(asEl(el('div', {}, [fieldRow('Name'), fieldRow('Server')])))).toEqual([]);
+		const mixed = el('div', {}, [fieldRow('Name'), el('button', { text: 'Remove' })]);
+		expect(loneControls(asEl(mixed))).toEqual([]);
+	});
+});
+
+// The components that use the actions: a description only reaches VoiceOver if the action is
+// on the element (the server-side render can't run it, so the source is read).
+const sources = import.meta.glob(['./setting-row.svelte', './page-card.svelte'], {
+	query: '?raw',
+	import: 'default',
+	eager: true
+}) as Record<string, string>;
+
+describe('where the actions are used', () => {
+	it('a settings row describes its control and its full-width part by its subtitle', () => {
+		const row = sources['./setting-row.svelte'];
+		expect(row.match(/use:describeControls=\{describedBy\}/g)).toHaveLength(2);
+		expect(row).toMatch(/id="\{uid\}-description"/);
+	});
+
+	it('a group describes its only setting by its note', () => {
+		const card = sources['./page-card.svelte'];
+		expect(card).toMatch(
+			/class="bg-group[^"]*"\s+use:describeLoneControl=\{note \? noteId : null\}/
+		);
+		expect(card.match(/<p id=\{noteId\}/g)).toHaveLength(2);
 	});
 });

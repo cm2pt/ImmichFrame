@@ -24,54 +24,102 @@ export function withoutId(list: string | null, id: string): string | null {
 export const describedBy = (...ids: (string | false | null | undefined)[]) =>
 	ids.filter(Boolean).join(' ') || undefined;
 
+const ROW = '[data-setting]';
+const outermost = (el: Element, selector: string, area: Element) => {
+	const outer = el.parentElement?.closest(selector);
+	return !outer || !area.contains(outer);
+};
+
 /** The controls in an area that carry its description: the outermost ones (a radio group, not
- * each radio in it). */
+ * each radio in it), and none of a row nested inside it (Download again after, under Keep images
+ * on disk, has its own explanation). */
 export function describedControls(area: Element): Element[] {
-	return [...area.querySelectorAll(CONTROLS)].filter((el) => {
-		const outer = el.parentElement?.closest(CONTROLS);
-		return !outer || !area.contains(outer);
-	});
+	const row = area.closest(ROW);
+	return [...area.querySelectorAll(CONTROLS)].filter(
+		(el) => outermost(el, CONTROLS, area) && el.closest(ROW) === row
+	);
 }
 
+/** In a group with a single setting (one row, or one control on its own), that setting's
+ * controls: the note under such a group is about it (Webhook's "Called each time a screen loads
+ * a photo"). None when the group holds more than one. */
+export function loneControls(area: Element): Element[] {
+	const rows = [...area.querySelectorAll(ROW)].filter((r) => outermost(r, ROW, area));
+	const loose = [...area.querySelectorAll(CONTROLS)].filter(
+		(el) => outermost(el, CONTROLS, area) && !el.closest(ROW)
+	);
+	if (rows.length + loose.length !== 1) return [];
+	if (loose.length) return loose;
+	return rows[0].matches(CONTROLS) ? [rows[0]] : describedControls(rows[0]);
+}
+
+type Pick = (area: Element) => Element[];
+
 /** Adds `id` to each control's aria-describedby (null: nothing to add). */
-export function linkDescription(area: Element, id: string | null) {
-	if (!id) return;
-	for (const el of describedControls(area)) {
+export function linkDescription(area: Element, id: string | null, pick: Pick = describedControls) {
+	if (!id) return [];
+	const controls = pick(area);
+	for (const el of controls) {
 		const now = el.getAttribute('aria-describedby');
 		const next = withId(now, id);
 		if (next !== now) el.setAttribute('aria-describedby', next);
 	}
+	return controls;
 }
 
-/** Takes `id` out of each control's aria-describedby again. */
-export function unlinkDescription(area: Element, id: string | null) {
+/** Takes `id` out of these controls' aria-describedby again. */
+export function unlinkDescription(
+	area: Element,
+	id: string | null,
+	controls: Element[] = describedControls(area)
+) {
 	if (!id) return;
-	for (const el of describedControls(area)) {
-		const next = withoutId(el.getAttribute('aria-describedby'), id);
+	for (const el of controls) {
+		const now = el.getAttribute('aria-describedby');
+		const next = withoutId(now, id);
+		if (next === now) continue;
 		if (next) el.setAttribute('aria-describedby', next);
 		else el.removeAttribute('aria-describedby');
 	}
 }
 
-/** Svelte action: keeps the controls in `area` described by the element with this id. */
-export function describeControls(area: HTMLElement, id: string | null) {
-	let current = id;
-	const apply = () => linkDescription(area, current);
-	// Redrawn controls (and a control's own aria-describedby changing) are linked again.
-	const observer = new MutationObserver(apply);
-	observer.observe(area, {
-		childList: true,
-		subtree: true,
-		attributes: true,
-		attributeFilter: ['aria-describedby']
-	});
-	apply();
-	return {
-		update(next: string | null) {
-			unlinkDescription(area, current);
-			current = next;
-			apply();
-		},
-		destroy: () => observer.disconnect()
+/** A Svelte action that keeps the controls `pick` finds in an area described by the element
+ * with this id, and lets go of the ones it no longer finds. */
+function describer(pick: Pick) {
+	return (area: HTMLElement, id: string | null) => {
+		let current = id;
+		let linked: Element[] = [];
+		const apply = () => {
+			const now = linkDescription(area, current, pick);
+			unlinkDescription(
+				area,
+				current,
+				linked.filter((el) => !now.includes(el))
+			);
+			linked = now;
+		};
+		// Redrawn controls (and a control's own aria-describedby changing) are linked again.
+		const observer = new MutationObserver(apply);
+		observer.observe(area, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['aria-describedby']
+		});
+		apply();
+		return {
+			update(next: string | null) {
+				unlinkDescription(area, current, linked);
+				linked = [];
+				current = next;
+				apply();
+			},
+			destroy: () => observer.disconnect()
+		};
 	};
 }
+
+/** Svelte action: a row's controls, described by the row's explanation. */
+export const describeControls = describer(describedControls);
+/** Svelte action: a group's only setting, described by the note under the group. */
+export const describeLoneControl = describer(loneControls);
