@@ -286,15 +286,6 @@ img.icon-weather {
 	background: var(--if-accent-strong);
 	color: #fff;
 }
-/* moves into admin-editor-shell.svelte (P2's sidebar) at integration */
-/* The selected sidebar row: macOS's own selected-row blue (selectedContentBackgroundColor),
-   5.4:1 with white in light, 6.4:1 in dark. */
-.if-admin aside .bg-accent {
-	background: #0063e1;
-}
-.dark .if-admin aside .bg-accent {
-	background: #0058d0;
-}
 .if-admin .rounded-group {
 	border-radius: var(--if-r-group);
 }
@@ -523,25 +514,6 @@ body.if-sheet-open .if-savebar {
 	box-shadow: 0 0 0 3px var(--if-accent-fill);
 	pointer-events: none;
 }
-/* moves into admin-editor-shell.svelte (P2's sidebar) at integration */
-/* Sidebar rows sit 2 px apart: their ring goes inside them, and in white on the blue of the
-   selected row. */
-.if-admin aside :is(a, button).rounded-\[6px\]:focus-visible {
-	outline: 2px solid var(--if-accent-fill);
-	outline-offset: -2px;
-}
-/* The selected row: a white ring inside the blue, with blue still showing round it. */
-.if-admin aside .bg-accent.rounded-\[6px\]:focus-visible {
-	outline: none;
-	box-shadow:
-		inset 0 0 0 2px #0063e1,
-		inset 0 0 0 4px #fff;
-}
-.dark .if-admin aside .bg-accent.rounded-\[6px\]:focus-visible {
-	box-shadow:
-		inset 0 0 0 2px #0058d0,
-		inset 0 0 0 4px #fff;
-}
 /* Containers that receive focus from code (sheets, menus) to move it along never show a ring. */
 .if-admin [tabindex='-1']:focus-visible {
 	outline: none;
@@ -568,46 +540,8 @@ html.dark.if-admin-root {
    a dark-grey window (not iOS's black) with lighter groups. Phones and touch iPads keep iOS's
    44 pt rows and full-size switches. */
 @media (min-width: 1024px) and (pointer: fine) {
-	/* moves into the pages' own markup at integration (P2: account-*, page-photos, add-screen,
-	   frame-status, settings-search, setting-field, sheets' bodies) as mac: utilities, as P3's
-	   components and P4's pages (look-*, weather-location, page-screens, page-security,
-	   page-advanced, recent-activity, settings-backup) already set theirs: an element with a
-	   mac:text- class is left alone here. */
-	/* Two text sizes, as System Settings has: 13 px for everything a row says or does (labels,
-	   values, pop-ups, links, buttons, counts, list options) and 11 px for secondary small print
-	   (subtitles, times, notes). The phone sizes the pages carry map onto them here, in the
-	   pages and in sheets' bodies; the preview's sample slide keeps its own sizes. */
-	.if-admin
-		:is(.if-shell main, [role='dialog'])
-		:is(
-			.text-\[1\.0625rem\],
-			.text-\[1rem\],
-			.text-\[0\.9375rem\],
-			.text-\[0\.875rem\],
-			.text-\[0\.8125rem\],
-			.md\:text-\[0\.9375rem\],
-			.md\:text-\[0\.875rem\],
-			.md\:text-\[0\.8125rem\]
-		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header, [class*='mac:text-']) {
-		font-size: 13px;
-	}
-	.if-admin
-		:is(.if-shell main, [role='dialog'])
-		:is(
-			.text-\[0\.75rem\],
-			.text-\[0\.6875rem\],
-			.md\:text-\[0\.75rem\],
-			.text-label-2.text-\[0\.8125rem\],
-			.text-label-3.text-\[0\.8125rem\],
-			.text-label-2.md\:text-\[0\.8125rem\]
-		):not([aria-hidden='true'] *, .if-mac-only *, .if-group-header, [class*='mac:text-']) {
-		font-size: 11px;
-	}
-	/* moves into add-screen.svelte (P2) at integration */
-	/* The device tiles in Add a Screen are labels a row would say: 13 px, not small print. */
-	.if-admin .if-shell main [role='radiogroup'] > button[role='radio'].text-\[0\.75rem\] {
-		font-size: 13px;
-	}
+	/* Text sizes live in the components, as mac:text-[13px] (everything a row says or does) and
+	   mac:text-[11px] (secondary small print), the two sizes System Settings has. */
 	/* In px, not rem: the page's root size is the frame's (17 px), so rem ran ~6% large. */
 	.if-admin aside .text-\[0\.875rem\],
 	.if-admin aside .text-\[0\.9375rem\] {

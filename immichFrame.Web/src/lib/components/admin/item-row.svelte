@@ -33,14 +33,15 @@
 	title={id}
 >
 	<Thumbnail name={item?.name ?? '?'} {accountIndex} thumb={item?.thumb} {glyph} />
-	<span class="min-w-0 flex-1 truncate text-[0.9375rem] md:text-[0.875rem]">
+	<span class="min-w-0 flex-1 truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">
 		{#if loading && !item}
 			<span class="bg-fill inline-block h-3 w-28 animate-pulse rounded" aria-label="Loading"></span>
 		{:else}
 			{item?.name ?? (listed ? 'Not found in Immich' : id)}
 		{/if}
 	</span>
-	{#if item?.detail}<span class="text-label-2 text-[0.8125rem] tabular-nums">{item.detail}</span
+	{#if item?.detail}<span class="text-label-2 text-[0.8125rem] mac:text-[11px] tabular-nums"
+			>{item.detail}</span
 		>{/if}
 	<!-- A 44 pt target around an 18 pt glyph, as iOS asks for. -->
 	<button

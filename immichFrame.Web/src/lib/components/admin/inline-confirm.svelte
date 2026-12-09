@@ -50,7 +50,7 @@
 		}
 	}}
 >
-	<p id={messageId} class="text-[0.875rem] leading-snug">{message}</p>
+	<p id={messageId} class="text-[0.875rem] mac:text-[13px] leading-snug">{message}</p>
 	<div class="mt-3 flex justify-end gap-2">
 		<span bind:this={cancelButton}>
 			<Btn size="small" variant="outline" color="secondary" onclick={oncancel}>Cancel</Btn>

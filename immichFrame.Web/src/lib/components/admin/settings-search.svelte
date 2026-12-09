@@ -251,6 +251,7 @@
 
 <script lang="ts">
 	import Glyph from './glyph.svelte';
+	import { sidebarRing, sidebarSelected } from './sidebar-row';
 
 	interface Props {
 		onpick: (hit: SearchHit) => void;
@@ -506,7 +507,7 @@
 								aria-selected={i === active}
 								class={variant === 'list'
 									? `border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] first:border-t-0`
-									: `flex w-full rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] ${i === active ? 'bg-accent' : 'hover:bg-black/5 dark:hover:bg-white/10'}`}
+									: `flex w-full rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] ${i === active ? sidebarSelected : `hover:bg-black/5 dark:hover:bg-white/10 ${sidebarRing}`}`}
 								onmouseenter={() => (active = i)}
 								onclick={() => pick(hit)}
 							>

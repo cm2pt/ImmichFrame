@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sidebarSelected } from './sidebar-row';
 
 // Read as a file: Vitest hands stylesheets imported with ?raw over empty. (Node's types aren't
 // installed, so the module name isn't a literal.)
@@ -18,22 +19,15 @@ function contrast(a: string, b: string): number {
 	return (x + 0.05) / (y + 0.05);
 }
 
-/** The background a rule gives, by its exact selector. */
-function background(selector: string): string {
-	const at = css.indexOf(`${selector} {`);
-	expect(at, selector).toBeGreaterThan(-1);
-	return /background:\s*(#[0-9a-f]{6})/i.exec(css.slice(at, css.indexOf('}', at)))![1];
-}
-
 describe('admin colours', () => {
 	it('REGRESSION: the selected sidebar row keeps white text at 4.5:1 in both appearances (Q-F11)', () => {
-		// It was white on #007aff (4.0:1) and #0a84ff (3.6:1).
-		expect(contrast('#ffffff', background('.if-admin aside .bg-accent'))).toBeGreaterThanOrEqual(
-			4.5
-		);
-		expect(
-			contrast('#ffffff', background('.dark .if-admin aside .bg-accent'))
-		).toBeGreaterThanOrEqual(4.5);
+		// It was white on #007aff (4.0:1) and #0a84ff (3.6:1). The row's classes (sidebar-row.ts)
+		// carry its blue for each appearance.
+		const light = /(?:^|\s)bg-\[(#[0-9a-f]{6})\]/i.exec(sidebarSelected)![1];
+		const dark = /(?:^|\s)dark:bg-\[(#[0-9a-f]{6})\]/i.exec(sidebarSelected)![1];
+		expect(sidebarSelected).toContain('text-white');
+		expect(contrast('#ffffff', light)).toBeGreaterThanOrEqual(4.5);
+		expect(contrast('#ffffff', dark)).toBeGreaterThanOrEqual(4.5);
 	});
 
 	it('fills with white text (Done, the highlighted result) reach 4.5:1', () => {

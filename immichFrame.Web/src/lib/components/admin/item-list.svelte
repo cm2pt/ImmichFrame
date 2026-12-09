@@ -65,7 +65,7 @@
 	<button
 		bind:this={addButton}
 		type="button"
-		class="-mx-1.5 flex min-h-11 w-[calc(100%+0.75rem)] items-center rounded-md px-1.5 py-2 text-left text-[0.9375rem] text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:text-[0.875rem]"
+		class="-mx-1.5 flex min-h-11 w-[calc(100%+0.75rem)] items-center rounded-md px-1.5 py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:text-[0.875rem]"
 		aria-expanded={open}
 		aria-haspopup="dialog"
 		onclick={() => (open ? close() : (open = true))}
@@ -73,7 +73,7 @@
 		Add {noun}…
 	</button>
 	{#if !selected.length && emptyText}
-		<p class="text-label-2 -mt-2 pb-2.5 text-[0.75rem]">{emptyText}</p>
+		<p class="text-label-2 -mt-2 pb-2.5 text-[0.75rem] mac:text-[11px]">{emptyText}</p>
 	{/if}
 </div>
 

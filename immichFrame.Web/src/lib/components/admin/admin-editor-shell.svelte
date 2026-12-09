@@ -13,6 +13,7 @@
 	import type { AdminEditor } from './admin-editor.svelte';
 	import { accountLabel, libraryFor, loadLibraries, peekLibrary } from './admin-library.svelte';
 	import { modalInPage, typingInPage, type SaveEngine } from './admin-save.svelte';
+	import { sidebarRing, sidebarSelected } from './sidebar-row';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
@@ -808,9 +809,9 @@
 								{@const selected = page === p.id}
 								<a
 									href="#{p.id}"
-									class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary {selected
-										? 'bg-accent'
-										: 'hover:bg-black/5 dark:hover:bg-white/10'}"
+									class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] {selected
+										? sidebarSelected
+										: `hover:bg-black/5 dark:hover:bg-white/10 ${sidebarRing}`}"
 									aria-current={selected ? 'page' : undefined}
 									id="sidebar-{p.id}"
 									tabindex={selected ? 0 : -1}
@@ -835,7 +836,7 @@
 					<a
 						href={resolve('/')}
 						target="_blank"
-						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] hover:bg-black/5 dark:hover:bg-white/10"
+						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] hover:bg-black/5 dark:hover:bg-white/10 {sidebarRing}"
 					>
 						<span class="text-label-2 flex w-6 justify-center"
 							><Glyph name="externalLink" size={16} /></span
@@ -844,7 +845,7 @@
 					</a>
 					<button
 						type="button"
-						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] hover:bg-black/5 dark:hover:bg-white/10"
+						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] hover:bg-black/5 dark:hover:bg-white/10 {sidebarRing}"
 						onclick={lock}
 					>
 						<span class="text-label-2 flex w-6 justify-center"><Glyph name="lock" size={16} /></span
@@ -924,7 +925,7 @@
 									<span
 										class="border-sep flex min-h-11 flex-1 items-center border-t py-2 group-first:border-t-0"
 									>
-										<span class="flex-1 text-[1.0625rem]">{p.title}</span>
+										<span class="flex-1 text-[1.0625rem] mac:text-[13px]">{p.title}</span>
 										{#if p.id === 'photos' && broken.length}
 											{@render badge(broken.length)}
 										{/if}
@@ -937,19 +938,19 @@
 							<a
 								href={resolve('/')}
 								target="_blank"
-								class="flex min-h-11 items-center justify-between py-2 text-[1.0625rem] text-primary"
+								class="flex min-h-11 items-center justify-between py-2 text-[1.0625rem] mac:text-[13px] text-primary"
 							>
 								Open Frame <Glyph name="externalLink" size={16} />
 							</a>
 							<button
 								type="button"
-								class="border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] text-primary"
+								class="border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] mac:text-[13px] text-primary"
 								onclick={lock}
 							>
 								Lock <Glyph name="lock" size={16} />
 							</button>
 						</div>
-						<p class="text-label-2 mt-3 px-4 text-[0.8125rem]">
+						<p class="text-label-2 mt-3 px-4 text-[0.8125rem] mac:text-[13px]">
 							{statusText}{statusText && frameVersion ? ' · ' : ''}{frameVersion
 								? `ImmichFrame ${frameVersion}`
 								: ''}
@@ -1000,7 +1001,7 @@
 								<!-- Desktop only: the phone's nav bar already carries the back button. -->
 								<button
 									type="button"
-									class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] text-primary focus-visible:outline-2 focus-visible:outline-primary md:inline-flex"
+									class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary md:inline-flex"
 									onclick={back}
 								>
 									<Glyph name="chevronLeft" size={18} stroke={2.2} />

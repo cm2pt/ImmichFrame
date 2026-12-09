@@ -237,7 +237,9 @@
 			>{name || field.label || 'Format'}: custom pattern</span
 		>
 		<div class="flex flex-col gap-1.5">
-			<span aria-hidden="true" class="text-[0.9375rem] md:text-[0.875rem]">Custom pattern</span>
+			<span aria-hidden="true" class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+				>Custom pattern</span
+			>
 			<!-- A Field without a label, for its invalid state: the red ring on a pattern that can't
 			     be read. -->
 			<Field invalid={formatPreview === null}>
@@ -253,12 +255,14 @@
 			<!-- Plain text, not HelperText: HelperText renders in a Field's slot, outside this live region. -->
 			<div id="{uid}-format-help" aria-live="polite">
 				{#if formatPreview === null}
-					<p class="text-[0.8125rem] text-[#d70015] md:text-[0.75rem] dark:text-[#ff6961]">
+					<p
+						class="text-[0.8125rem] mac:text-[11px] text-[#d70015] md:text-[0.75rem] dark:text-[#ff6961]"
+					>
 						That pattern can’t be read: letters must be date codes (like HH:mm), other text in
 						'quotes'. It isn’t used until it can be read.
 					</p>
 				{:else}
-					<p class="text-label-2 text-[0.8125rem] md:text-[0.75rem]">
+					<p class="text-label-2 text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]">
 						{formatPreview
 							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
 							: defaultExample

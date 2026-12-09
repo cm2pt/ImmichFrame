@@ -79,7 +79,7 @@
 				type="button"
 				role="radio"
 				aria-checked={selected}
-				class="flex min-h-11 flex-col items-center gap-1.5 rounded-[10px] px-1 py-2.5 text-center text-[0.75rem] leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {selected
+				class="flex min-h-11 flex-col items-center gap-1.5 rounded-[10px] px-1 py-2.5 text-center text-[0.75rem] mac:text-[13px] leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {selected
 					? 'bg-[var(--if-accent-fill)]/12 text-primary ring-2 ring-[var(--if-accent-fill)]'
 					: 'bg-fill hover:opacity-90'}"
 				onclick={() => (device = d.value)}
@@ -102,7 +102,7 @@
 	<div class="border-sep border-t py-3">
 		<div class="flex gap-5">
 			<ol
-				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] leading-[1.45]"
+				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] mac:text-[13px] leading-[1.45]"
 			>
 				{#if device === 'appletv'}
 					<li>On the Apple TV, install <strong>ImmichFrame</strong> from the App Store.</li>
@@ -145,7 +145,7 @@
 	</div>
 	{#if waiting}
 		<p
-			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] md:text-[0.8125rem]"
+			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]"
 			role="status"
 		>
 			<span
@@ -171,7 +171,7 @@
 	{#if !secret && !isLocal}
 		<button
 			type="button"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 			onclick={ongotoaccess}>Set a Frame Secret…</button
 		>
 	{/if}

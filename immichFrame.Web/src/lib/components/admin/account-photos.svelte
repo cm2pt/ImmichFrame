@@ -250,8 +250,10 @@
 			class="border-sep flex min-h-11 w-full items-center gap-3 border-t py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
 			onclick={() => (picking = row.key)}
 		>
-			<span class="flex-1 text-[0.9375rem] md:text-[0.875rem]">{row.title}</span>
-			<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">{row.value}</span>
+			<span class="flex-1 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">{row.title}</span>
+			<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+				>{row.value}</span
+			>
 			<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
 		</button>
 	{/each}
@@ -265,8 +267,10 @@
 		class="flex min-h-11 w-full items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
 		onclick={() => (picking = 'never')}
 	>
-		<span class="flex-1 text-[0.9375rem] md:text-[0.875rem]">Never Show</span>
-		<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">{neverValue}</span>
+		<span class="flex-1 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Never Show</span>
+		<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
+			>{neverValue}</span
+		>
 		<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
 	</button>
 </PageCard>
@@ -393,7 +397,7 @@
 							max="36500"
 							aria-invalid={badDays || undefined}
 							aria-describedby={badDays ? 'days-error' : undefined}
-							class="bg-fill h-8 w-20 rounded-[7px] px-2.5 text-right text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
+							class="bg-fill h-8 w-20 rounded-[7px] px-2.5 text-right text-[0.9375rem] mac:text-[13px] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
 							value={account.imagesFromDays?.toString() ?? ''}
 							oninput={(e) => {
 								const v = e.currentTarget.value;
@@ -404,14 +408,14 @@
 								if (e.currentTarget.value === '') takenCustom = false;
 							}}
 						/>
-						<span class="text-label-2 text-[0.875rem]">days</span>
+						<span class="text-label-2 text-[0.875rem] mac:text-[13px]">days</span>
 					</span>
 				{/snippet}
 			</SettingRow>
 			{#if badDays}
 				<p
 					id="days-error"
-					class="ml-6 pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					class="ml-6 pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					role="alert"
 				>
 					Enter a whole number of days, from 1 to 36,500.
@@ -436,14 +440,14 @@
 			{#if backwards}
 				<p
 					id="date-range-error"
-					class="ml-6 pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					class="ml-6 pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					role="alert"
 				>
 					The start date is after the end date, so no photo would match.
 				</p>
 			{/if}
 			{#if !backwards && daysRangeEmpty}
-				<p class="text-label-2 ml-6 pb-2.5 text-[0.8125rem]">
+				<p class="text-label-2 ml-6 pb-2.5 text-[0.8125rem] mac:text-[11px]">
 					{account.imagesFromDays} days ago is after the end date, so no photo would match. Pick a start
 					date.
 				</p>
@@ -509,7 +513,7 @@
 				max={label === 'From' ? dateOnly(account.imagesUntilDate) || undefined : undefined}
 				aria-invalid={backwards}
 				aria-describedby={backwards ? 'date-range-error' : undefined}
-				class="bg-fill h-8 rounded-[7px] px-2.5 text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
+				class="bg-fill h-8 rounded-[7px] px-2.5 text-[0.9375rem] mac:text-[13px] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
 				value={dateOnly(value)}
 				oninput={(e) => set(toIso(e.currentTarget.value))}
 				onblur={() => editingDate === label && !value && (editingDate = null)}
@@ -518,7 +522,7 @@
 			{#if value}
 				<button
 					type="button"
-					class="if-hit text-label-2 text-[0.8125rem]"
+					class="if-hit text-label-2 text-[0.8125rem] mac:text-[11px]"
 					aria-label="Clear {label.toLowerCase()} date"
 					onclick={() => clearDate(label, set)}>Clear</button
 				>
@@ -529,7 +533,7 @@
 			type="button"
 			id="date-none-{label}"
 			aria-label="{label}: {none}. Choose a date"
-			class="bg-fill h-8 rounded-[7px] px-3 text-[0.9375rem] md:h-7 md:text-[0.8125rem]"
+			class="bg-fill h-8 rounded-[7px] px-3 text-[0.9375rem] mac:text-[13px] md:h-7 md:text-[0.8125rem]"
 			onclick={() => (editingDate = label)}>{none}</button
 		>
 	{/if}

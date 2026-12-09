@@ -29,13 +29,13 @@
 	{/snippet}
 	<div class="py-4">
 		{#if preview.state === 'error'}
-			<p class="text-[0.8125rem]">
+			<p class="text-[0.8125rem] mac:text-[13px]">
 				{preview.message}
 				<button class="if-hit text-primary" onclick={() => preview.load(4)}>Try Again</button>
 			</p>
 		{:else if empty}
 			<!-- Nothing to sample: no account yet, or nothing matches what's turned on. -->
-			<p class="text-label-2 text-center text-[0.875rem] md:text-[0.8125rem]">
+			<p class="text-label-2 text-center text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]">
 				No photos to show yet. Add an account, or turn on more photos for one.
 			</p>
 		{:else}

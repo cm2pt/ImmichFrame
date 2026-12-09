@@ -201,7 +201,7 @@
 	{#snippet after()}
 		{#if sheetProblem}
 			<p
-				class="mt-1.5 px-4 text-[0.8125rem] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+				class="mt-1.5 px-4 text-[0.8125rem] mac:text-[13px] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 				aria-live="polite"
 			>
 				{sheetProblem}
@@ -247,7 +247,7 @@
 		<!-- Right under the field it's about, in red, and read out with it. -->
 		<p
 			id="{uid}-address"
-			class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			aria-live="polite"
 		>
 			A server address looks like http://immich:2283, with http:// or https:// at the start.
@@ -272,7 +272,10 @@
 			<!-- The field's description, not a live region: a key file the server can't use is also
 			     a refused save, which the save bar reads out once (the check that finds it first
 			     would otherwise read the same sentence a moment before). -->
-			<p id="{uid}-keyfile-why" class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]">
+			<p
+				id="{uid}-keyfile-why"
+				class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			>
 				{keyFileProblem}
 			</p>
 		{/if}
@@ -294,7 +297,7 @@
 		{#if !account.apiKey}
 			<p
 				id="{uid}-keyagain-why"
-				class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+				class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 				aria-live="polite"
 			>
 				Enter the API key again for the new server address.
@@ -302,18 +305,20 @@
 		{/if}
 	{:else if hasSavedKey && !editingKey}
 		<div class="border-sep flex min-h-11 items-center justify-between gap-4 border-t py-1">
-			<span class="text-[0.9375rem] md:text-[0.875rem]">API key</span>
+			<span class="text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">API key</span>
 			<span class="flex items-center gap-3">
 				{#if refusedKey}
-					<span class="text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+					<span
+						class="text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 						>Not Accepted</span
 					>
 				{:else}
-					<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Saved</span>
+					<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Saved</span
+					>
 				{/if}
 				<button
 					type="button"
-					class="text-[0.9375rem] text-primary md:text-[0.875rem]"
+					class="text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 					onclick={startReplace}>Replace…</button
 				>
 			</span>
@@ -348,7 +353,7 @@
 			/>
 			<button
 				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 				onmousedown={(e) => e.preventDefault()}
 				onclick={cancelReplace}>Keep the Saved Key</button
 			>
@@ -371,7 +376,7 @@
 	{/if}
 	{#if inline && checking && status?.testing}
 		<p
-			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] md:text-[0.8125rem]"
+			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] md:text-[0.8125rem]"
 			role="status"
 		>
 			<span
@@ -385,7 +390,7 @@
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
 			<span class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 			<p
-				class="text-label-2 min-w-0 flex-1 text-[0.875rem] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
+				class="text-label-2 min-w-0 flex-1 text-[0.875rem] mac:text-[11px] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
 			>
 				{shownProblem}
 			</p>
@@ -393,7 +398,7 @@
 				<button
 					type="button"
 					id="edit-server-key"
-					class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
+					class="if-hit shrink-0 text-[0.875rem] mac:text-[13px] text-primary md:text-[0.8125rem]"
 					onclick={ontest}>Try Again</button
 				>
 			{/if}
@@ -404,7 +409,7 @@
      the group, not a row that reads like the main action. -->
 <button
 	type="button"
-	class="-mt-4 self-start px-4 text-left text-[0.8125rem] text-primary md:-mt-5"
+	class="-mt-4 self-start px-4 text-left text-[0.8125rem] mac:text-[13px] text-primary md:-mt-5"
 	onclick={() => setUseFile(!useFile)}
 >
 	{useFile ? 'Use an API key instead' : 'Use a key file instead'}
@@ -414,14 +419,17 @@
 		{#if testButton}
 			<button
 				type="button"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary disabled:text-[#8e8e93] md:text-[0.875rem]"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary disabled:text-[#8e8e93] md:text-[0.875rem]"
 				disabled={status?.testing || !canTest}
 				onclick={ontest}
 			>
 				{status?.testing ? 'Testing…' : 'Test Connection'}
 			</button>
 		{:else if status?.testing}
-			<p class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem]" role="status">
+			<p
+				class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem] mac:text-[13px]"
+				role="status"
+			>
 				<span
 					class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
 					aria-hidden="true"
@@ -432,7 +440,7 @@
 		{#if testButton && status && !status.testing}
 			<!-- The answer, right under the button that asked. -->
 			<p
-				class="border-sep flex gap-2 py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem] {testButton
+				class="border-sep flex gap-2 py-2.5 text-[0.875rem] mac:text-[13px] leading-snug md:text-[0.8125rem] {testButton
 					? 'border-t'
 					: ''}"
 				aria-live="polite"
@@ -466,7 +474,7 @@
 	{#if nameTaken}
 		<p
 			id="{uid}-name"
-			class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			aria-live="polite"
 		>
 			Another account already has this name.
@@ -489,7 +497,7 @@
 		{:else}
 			<button
 				type="button"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 				onclick={() => (confirmRemove = true)}
 			>
 				Remove Account…

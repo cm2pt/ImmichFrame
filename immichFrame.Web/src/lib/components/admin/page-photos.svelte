@@ -332,13 +332,13 @@
 			aria-hidden="true"><Glyph name="images" size={34} stroke={1.8} /></span
 		>
 		<p class="mt-4 text-[1.25rem] font-semibold">Show Your Immich Photos</p>
-		<p class="text-label-2 mt-1 max-w-[24rem] text-[0.9375rem] leading-snug">
+		<p class="text-label-2 mt-1 max-w-[24rem] text-[0.9375rem] mac:text-[13px] leading-snug">
 			Connect an Immich account, then choose which of its photos the frame shows.
 		</p>
 		<button
 			type="button"
 			id="photos-add-account"
-			class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] mac:text-[13px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			onclick={startNewAccount}>Add Immich Account…</button
 		>
 	</div>
@@ -356,17 +356,18 @@
 			>
 				<Monogram name={monogramOf(accountLabel(account, i, libraries[i]))} avatarOf={i} />
 				<span class="min-w-0 flex-1">
-					<span class="block truncate text-[0.9375rem] md:text-[0.875rem]"
+					<span class="block truncate text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]"
 						>{accountLabel(account, i, libraries[i])}</span
 					>
-					<span class="text-label-2 flex items-center gap-1.5 text-[0.8125rem] md:text-[0.75rem]"
+					<span
+						class="text-label-2 flex items-center gap-1.5 text-[0.8125rem] mac:text-[11px] md:text-[0.75rem]"
 						>{#if unreachable(i)}<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"
 							></span>{/if}<span class="min-w-0 truncate">{summary(account, i)}</span></span
 					>
 				</span>
 				{#if matching[i] != null}
 					<span
-						class="text-label-2 text-[0.875rem] tabular-nums transition-opacity {recounting
+						class="text-label-2 text-[0.875rem] mac:text-[13px] tabular-nums transition-opacity {recounting
 							? 'opacity-40'
 							: ''}"
 						title="Photos these choices match, not counting memories"
@@ -379,7 +380,7 @@
 		<button
 			type="button"
 			id="photos-add-account"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] text-primary first:border-t-0 md:text-[0.875rem]"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary first:border-t-0 md:text-[0.875rem]"
 			onclick={startNewAccount}
 		>
 			Add Immich Account…
@@ -398,10 +399,12 @@
 			avatarOf={i}
 		/>
 		{#if single}
-			<p class="text-[1.0625rem] font-semibold">{accountLabel(accounts[i], i, libraries[i])}</p>
+			<p class="text-[1.0625rem] mac:text-[13px] font-semibold">
+				{accountLabel(accounts[i], i, libraries[i])}
+			</p>
 		{/if}
 		<p
-			class="text-label-2 text-[0.875rem] transition-opacity md:text-[0.8125rem] {recounting &&
+			class="text-label-2 text-[0.875rem] mac:text-[11px] transition-opacity md:text-[0.8125rem] {recounting &&
 			matching[i] != null
 				? 'opacity-40'
 				: ''}"
@@ -462,7 +465,7 @@
 		<button
 			type="button"
 			id="remove-account-{i}"
-			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 			onclick={() => (confirmRemove = i)}
 		>
 			Remove Account
@@ -473,7 +476,7 @@
 			<button
 				type="button"
 				id="photos-add-account"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 				onclick={startNewAccount}
 			>
 				Add Immich Account…
