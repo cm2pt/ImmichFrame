@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	changePasswordState,
+	countDownLockout,
+	lockoutWords,
 	newPasswordProblem,
 	PASSWORD_NOTE,
 	serverErrorFor,
 	serverMessage,
+	setupAnswer,
 	setupReturn,
-	signInError
+	signInError,
+	spokenSignInError
 } from './sign-in';
 
 describe('signInError', () => {
@@ -24,9 +28,9 @@ describe('signInError', () => {
 		expect(signInError(429, '5')).toBe('Too many tries. Try again in 5 seconds.');
 		expect(signInError(429, '1')).toBe('Too many tries. Try again in 1 second.');
 		expect(signInError(429, '0')).toBe('Too many tries. Try again in 1 second.');
-		expect(signInError(429, '44')).toBe('Too many tries. Try again in 44 seconds.');
-		expect(signInError(429, '45')).toBe('Too many tries. Try again in a minute.');
-		expect(signInError(429, '600')).toBe('Too many tries. Try again in a minute.');
+		expect(signInError(429, '59')).toBe('Too many tries. Try again in 59 seconds.');
+		expect(signInError(429, '60')).toBe('Too many tries. Try again in a minute.');
+		expect(signInError(429, '600')).toBe('Too many tries. Try again in 10 minutes.');
 		expect(signInError(429, null)).toBe('Too many tries. Try again in a minute.');
 		expect(signInError(429, 'Wed, 21 Oct 2026 07:28:00 GMT')).toBe(
 			'Too many tries. Try again in a minute.'
@@ -36,6 +40,69 @@ describe('signInError', () => {
 	it('leaves other failures to the caller', () => {
 		expect(signInError(500)).toBeNull();
 		expect(signInError(503)).toBeNull();
+	});
+});
+
+describe('lockoutWords', () => {
+	// The server's AdminSignInThrottledException.Words has the same cases
+	// (AdminSignInThrottleTests.TheRefusal_SaysTheActualWait).
+	it.each([
+		[0.2, 'Too many tries. Try again in 1 second.'],
+		[1, 'Too many tries. Try again in 1 second.'],
+		[5, 'Too many tries. Try again in 5 seconds.'],
+		[39.1, 'Too many tries. Try again in 40 seconds.'],
+		[59, 'Too many tries. Try again in 59 seconds.'],
+		[60, 'Too many tries. Try again in a minute.'],
+		[61, 'Too many tries. Try again in 2 minutes.'],
+		[120, 'Too many tries. Try again in 2 minutes.']
+	])('%s s: %s', (seconds, words) => {
+		expect(lockoutWords(seconds)).toBe(words);
+	});
+});
+
+describe('countDownLockout', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('REGRESSION: counts down once a second and clears the message when the wait is over', () => {
+		// The lockout sentence stayed at "in 3 seconds" long after the wait had ended.
+		vi.useFakeTimers();
+		const said: string[] = [];
+		countDownLockout(new Headers({ 'Retry-After': '3' }), (words) => said.push(words));
+		vi.advanceTimersByTime(5000);
+		expect(said).toEqual([
+			'Too many tries. Try again in 3 seconds.',
+			'Too many tries. Try again in 2 seconds.',
+			'Too many tries. Try again in 1 second.',
+			''
+		]);
+	});
+
+	it('stops when told to (a new answer came in)', () => {
+		vi.useFakeTimers();
+		const said: string[] = [];
+		const stop = countDownLockout(new Headers({ 'Retry-After': '5' }), (words) => said.push(words));
+		vi.advanceTimersByTime(1000);
+		stop();
+		vi.advanceTimersByTime(10_000);
+		expect(said).toHaveLength(2);
+	});
+
+	it('says a minute, and leaves it, when the server gave no Retry-After', () => {
+		vi.useFakeTimers();
+		const said: string[] = [];
+		countDownLockout(new Headers(), (words) => said.push(words));
+		vi.advanceTimersByTime(120_000);
+		expect(said).toEqual(['Too many tries. Try again in a minute.']);
+	});
+});
+
+describe('spokenSignInError', () => {
+	it('says a lockout once, not every second of its countdown', () => {
+		const first = 'Too many tries. Try again in 5 seconds.';
+		expect(spokenSignInError('', first)).toBe(first);
+		expect(spokenSignInError(first, 'Too many tries. Try again in 4 seconds.')).toBe(first);
+		expect(spokenSignInError(first, '')).toBe('');
+		expect(spokenSignInError(first, 'Incorrect password.')).toBe('Incorrect password.');
 	});
 });
 
@@ -169,5 +236,38 @@ describe('changePasswordState', () => {
 		});
 		// Ready before it's checked too: Change works straight from Repeat.
 		expect(changePasswordState('correct horse', 'correct horse', false).ready).toBe(true);
+	});
+});
+
+describe('setupAnswer', () => {
+	// REGRESSION: a setup that never reached the server marked the Password field wrong.
+	it('says no answer as the server out of reach, without blaming the password', () => {
+		expect(setupAnswer(null)).toEqual({
+			error: '',
+			failure: 'Couldn’t reach the ImmichFrame server. Try again.'
+		});
+		for (const status of [502, 503, 504])
+			expect(setupAnswer({ status, data: null })?.error).toBe('');
+	});
+
+	it('puts the server’s refusal on the password', () => {
+		expect(setupAnswer({ status: 400, data: { detail: 'Use at least 8 characters.' } })).toEqual({
+			error: 'Use at least 8 characters.',
+			failure: ''
+		});
+	});
+
+	it('says other trouble in the server’s words, or that setup failed', () => {
+		expect(setupAnswer({ status: 500, data: null })).toEqual({
+			error: '',
+			failure: 'Setup failed. Check the server logs and try again.'
+		});
+		expect(setupAnswer({ status: 500, data: { detail: 'Disk full.' } })?.failure).toBe(
+			'Disk full.'
+		);
+	});
+
+	it('is nothing to say when the server took it', () => {
+		expect(setupAnswer({ status: 200, data: null })).toBeNull();
 	});
 });

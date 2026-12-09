@@ -179,11 +179,19 @@ public class AdminSignInThrottledException(TimeSpan retryAfter) : Exception(Word
 
     private static int SecondsOf(TimeSpan wait) => Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
 
-    /// <summary>"Too many tries. Try again in 5 seconds." — the wait the answer's Retry-After gives.</summary>
+    /// <summary>
+    /// "Too many tries. Try again in 5 seconds." — the wait the answer's Retry-After gives: in
+    /// seconds under a minute, then in minutes. The admin page counts down with the same words
+    /// (sign-in.ts, lockoutWords), so the two never disagree.
+    /// </summary>
     internal static string Words(TimeSpan wait) => SecondsOf(wait) switch
     {
-        1 => "Too many tries. Try again in a second.",
-        >= 60 => "Too many tries. Try again in a minute.",
-        var seconds => $"Too many tries. Try again in {seconds} seconds."
+        1 => "Too many tries. Try again in 1 second.",
+        < 60 and var seconds => $"Too many tries. Try again in {seconds} seconds.",
+        var seconds => (int)Math.Ceiling(seconds / 60.0) switch
+        {
+            1 => "Too many tries. Try again in a minute.",
+            var minutes => $"Too many tries. Try again in {minutes} minutes."
+        }
     };
 }

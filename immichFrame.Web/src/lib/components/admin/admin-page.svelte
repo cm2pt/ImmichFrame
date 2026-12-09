@@ -9,9 +9,9 @@
 	import AdminEditorShell from './admin-editor-shell.svelte';
 	import AdminLogin from './admin-login.svelte';
 	import AdminSetup from './admin-setup.svelte';
-	import { serverMessage, signInError } from './sign-in';
+	import { countDownLockout, setupAnswer, signInError } from './sign-in';
 	import { SaveEngine, type PutResult } from './admin-save.svelte';
-	import { failedSaveMessage } from './admin-save-words';
+	import { failedPut } from './admin-save-words';
 	import { UNREACHABLE } from './admin-library.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
@@ -27,7 +27,9 @@
 	let setupError = $state('');
 	let setupFailure = $state('');
 	let setupRefused = $state<string | null>(null);
-	const SETUP_FAILED = 'Setup failed. Check the server logs and try again.';
+	// A lockout's countdown, while one runs (a new answer stops it).
+	let stopLockout = () => {};
+	$effect(() => () => stopLockout());
 
 	// The tab says where you are; signing in is a screen of its own.
 	$effect(() => {
@@ -35,6 +37,10 @@
 		if (pageState === 'login') document.title = 'Sign In – ImmichFrame Admin';
 		else if (pageState === 'setup') document.title = 'Set Up – ImmichFrame Admin';
 		else if (pageState === 'error') document.title = 'Can’t Connect – ImmichFrame Admin';
+		else if (pageState === 'disabled')
+			document.title = 'Admin Page Is Turned Off – ImmichFrame Admin';
+		else if (pageState === 'file')
+			document.title = 'Settings Come from a Config File – ImmichFrame Admin';
 	});
 
 	onMount(loadStatus);
@@ -78,26 +84,15 @@
 	// lands straight in the editor to add their first account.
 	async function setup(password: string) {
 		setupError = setupFailure = '';
-		try {
-			const res = await adminApi.setup(password);
-			if (res.status == 400) {
-				// The server refused the password, and says why ("Use at least 8 characters.").
-				setupError = serverMessage(res.data) ?? SETUP_FAILED;
-				setupRefused = password;
-				return;
-			}
-			if (res.status != 200) {
-				// Not the password's fault: a gateway that couldn't reach the server, or trouble there.
-				setupFailure = [502, 503, 504].includes(res.status)
-					? `${UNREACHABLE} Try again.`
-					: (serverMessage(res.data) ?? SETUP_FAILED);
-				return;
-			}
-			adminPasswordStore.set(password);
-			await loadSettings();
-		} catch {
-			setupFailure = `${UNREACHABLE} Try again.`;
+		const res = await adminApi.setup(password).catch(() => null);
+		const answer = setupAnswer(res);
+		if (answer) {
+			({ error: setupError, failure: setupFailure } = answer);
+			if (setupError) setupRefused = password;
+			return;
 		}
+		adminPasswordStore.set(password);
+		await loadSettings();
 	}
 
 	// While the admin is open, the page canvas and the browser chrome (theme-color) follow its
@@ -128,6 +123,7 @@
 	async function loadSettings() {
 		try {
 			const res = await adminApi.getSettings();
+			stopLockout();
 			if (res.status == 200) {
 				editor.load(res.data);
 				// A new document from the server: what could be undone was made on the old one.
@@ -145,7 +141,7 @@
 				// Signed in too often with a wrong password: not a wrong password itself, and the
 				// sign-in screen says when to try again.
 				adminPasswordStore.set(null);
-				loginError = signInError(429, res.headers.get('Retry-After')) ?? '';
+				stopLockout = countDownLockout(res.headers, (words) => (loginError = words));
 				pageState = 'login';
 			} else if (res.status == 401) {
 				// Only the server refusing the password means it's wrong.
@@ -201,11 +197,7 @@
 			return { kind: 'signed-out' };
 		}
 		// The server's own explanation when it sent one; otherwise what kind of failure it was.
-		return {
-			kind: 'failed',
-			final: res.status == 400,
-			message: failedSaveMessage(res.status, res.data)
-		};
+		return failedPut(res.status, res.data);
 	}
 
 	/** Reload in "Settings changed somewhere else": theirs replaces the edits. */

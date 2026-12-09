@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Glyph from './glyph.svelte';
+	import { spokenSignInError } from './sign-in';
 
 	interface Props {
 		error?: string;
@@ -24,15 +26,23 @@
 		} finally {
 			signingIn = false;
 		}
+		// A wrong password comes back selected, ready to retype, as on a Mac. (Once per try: a
+		// lockout's countdown changes the message every second while the field is being typed in.)
+		if (error) field?.select();
 	}
 
 	let field: HTMLInputElement | undefined = $state();
 	function focusOnMount(node: HTMLInputElement) {
 		node.focus();
 	}
-	// A wrong password comes back selected, ready to retype, as on a Mac.
-	$effect(() => {
-		if (error && !signingIn) field?.select();
+	// What VoiceOver hears: the message as it changes, but a lockout only once, when it starts.
+	let spoken = $state('');
+	$effect.pre(() => {
+		const shown = error || (empty ? 'Enter the admin password.' : '');
+		spoken = spokenSignInError(
+			untrack(() => spoken),
+			shown
+		);
 	});
 </script>
 
@@ -102,10 +112,11 @@
 			class="mt-3 min-h-5 text-[0.8125rem] {error || empty
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: ''}"
-			role="alert"
+			aria-hidden="true"
 		>
 			{error || (empty ? 'Enter the admin password.' : '')}
 		</p>
+		<span class="sr-only" role="alert">{spoken}</span>
 	</form>
 
 	<p class="text-label-2 mt-6 text-[0.8125rem]">

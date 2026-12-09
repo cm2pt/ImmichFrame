@@ -153,10 +153,15 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(_throttle.RetryAfter("192.168.1.20"), Is.Null);
         }
 
-        [TestCase(0.2, "Too many tries. Try again in a second.")]
+        // The admin page says the same (sign-in.test.ts, lockoutWords): keep the two lists alike.
+        [TestCase(0.2, "Too many tries. Try again in 1 second.")]
+        [TestCase(1, "Too many tries. Try again in 1 second.")]
         [TestCase(5, "Too many tries. Try again in 5 seconds.")]
         [TestCase(39.1, "Too many tries. Try again in 40 seconds.")]
+        [TestCase(59, "Too many tries. Try again in 59 seconds.")]
         [TestCase(60, "Too many tries. Try again in a minute.")]
+        [TestCase(61, "Too many tries. Try again in 2 minutes.")]
+        [TestCase(120, "Too many tries. Try again in 2 minutes.")]
         public void TheRefusal_SaysTheActualWait(double seconds, string words)
         {
             var refused = new AdminSignInThrottledException(TimeSpan.FromSeconds(seconds));

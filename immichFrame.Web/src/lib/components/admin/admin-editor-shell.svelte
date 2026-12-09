@@ -29,7 +29,7 @@
 	import SettingsSearch, { type SearchHit } from './settings-search.svelte';
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
-	import { bottomInset } from './save-bar-inset';
+	import { bottomInset, easeDownMs } from './save-bar-inset';
 
 	interface Props {
 		editor: AdminEditor;
@@ -661,6 +661,15 @@
 			leaving: leavingHeight
 		})
 	);
+	// When the room goes (the bar or toast has slid away), the page eases down into it rather
+	// than jumping, at an even pace (a taller bar takes a little longer); it grows at once, so a
+	// toast arriving never covers the last row.
+	let shrinkMs = $state(0);
+	let lastInset = 0;
+	$effect.pre(() => {
+		shrinkMs = easeDownMs(lastInset, inset);
+		lastInset = inset;
+	});
 	$effect(() => {
 		const root = document.documentElement;
 		root.style.scrollPaddingBottom = inset ? `${inset}px` : '';
@@ -892,8 +901,9 @@
 			class="relative min-w-0 flex-1 pb-[max(calc(2.5rem_+_env(safe-area-inset-bottom)),var(--if-savebar-h))] md:px-10 md:pt-10 {hashPage ===
 			null
 				? ''
-				: 'px-4 pt-4'}"
+				: 'px-4 pt-4'} {shrinkMs ? 'transition-[padding-bottom] ease-in-out' : ''}"
 			style:--if-savebar-h="{inset}px"
+			style:transition-duration={shrinkMs ? `${shrinkMs}ms` : null}
 		>
 			{#if hashPage === null}
 				<div class="px-4 pt-10 md:hidden" in:fade={{ duration: 150 }}>
@@ -1249,7 +1259,7 @@
 		{#key toast.id}
 			<div
 				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
-				transition:fly={{ y: 12, duration: 200 }}
+				transition:fly|global={{ y: 12, duration: 200 }}
 				bind:offsetHeight={toastHeight}
 				onoutrostart={() => (leavingHeight = Math.max(leavingHeight, toastHeight))}
 				onoutroend={() => (leavingHeight = 0)}

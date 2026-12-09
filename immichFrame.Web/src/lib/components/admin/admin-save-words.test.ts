@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 import {
+	failedPut,
 	failedSaveMessage,
 	letsGoOfKey,
 	pairAccounts,
@@ -320,6 +321,27 @@ describe('a save counts an account added or removed as the bar does', () => {
 		const to = doc({ showClock: false }, [family]);
 		expect(countChanges(from, to)).toBe(2);
 		expect(saveWords(from, to, names).text).toBe('2 changes');
+	});
+});
+
+describe('a save the server answered with an error', () => {
+	// REGRESSION: the page could build its own message (always "Couldn’t reach…") and every
+	// test of failedSaveMessage still passed.
+	it('is said as failedSaveMessage says, and final only for a 400', () => {
+		expect(failedPut(500, null)).toEqual({
+			kind: 'failed',
+			final: false,
+			message: 'The ImmichFrame server couldn’t save this change.'
+		});
+		expect(failedPut(503, null)).toMatchObject({
+			final: false,
+			message: 'Couldn’t reach the ImmichFrame server.'
+		});
+		expect(failedPut(400, { detail: 'No.' })).toEqual({
+			kind: 'failed',
+			final: true,
+			message: 'No.'
+		});
 	});
 });
 

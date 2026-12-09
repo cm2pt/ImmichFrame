@@ -19,7 +19,8 @@
 		UNREACHABLE,
 		withScheme
 	} from './admin-library.svelte';
-	import { pairAccounts, removeAccountMessage } from './admin-save-words';
+	import { pairAccounts } from './admin-save-words';
+	import RemoveAccountAlert from './remove-account-alert.svelte';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import Sheet from './sheet.svelte';
@@ -486,23 +487,19 @@
 {/if}
 
 {#if confirmRemove !== null && accounts[confirmRemove]}
-	<AlertDialog
-		title={`Remove ${accountLabel(accounts[confirmRemove], confirmRemove, libraries[confirmRemove])}?`}
-		message={removeAccountMessage(savedAccounts, accounts, confirmRemove)}
-		buttons={[
-			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmRemove = null) },
-			{
-				label: 'Remove',
-				role: 'destructive',
-				onclick: () => {
-					const i = confirmRemove!;
-					confirmRemove = null;
-					statuses = statuses.filter((_, j) => j !== i);
-					selected = null;
-					onremoveaccount(i);
-				}
-			}
-		]}
+	<RemoveAccountAlert
+		label={accountLabel(accounts[confirmRemove], confirmRemove, libraries[confirmRemove])}
+		{savedAccounts}
+		{accounts}
+		index={confirmRemove}
+		oncancel={() => (confirmRemove = null)}
+		onremove={() => {
+			const i = confirmRemove!;
+			confirmRemove = null;
+			statuses = statuses.filter((_, j) => j !== i);
+			selected = null;
+			onremoveaccount(i);
+		}}
 	/>
 {/if}
 

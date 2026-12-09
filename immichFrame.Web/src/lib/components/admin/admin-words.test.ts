@@ -36,6 +36,17 @@ describe('one wording each', () => {
 			expect(title).toMatch(/ImmichFrame Admin['`]$/);
 	});
 
+	// REGRESSION: the turned-off and config-file screens kept the previous screen's tab title.
+	it('names each screen before the editor in its tab, by its heading', () => {
+		const page = source('admin-page.svelte');
+		const headings = [...page.matchAll(/<h1\b[^>]*>([^<]+)<\/h1>/g)].map((m) => m[1].trim());
+		expect(headings).toEqual(
+			expect.arrayContaining(['Admin Page Is Turned Off', 'Settings Come from a Config File'])
+		);
+		for (const heading of headings)
+			expect(page).toContain(`document.title = '${heading} – ImmichFrame Admin'`);
+	});
+
 	it('REGRESSION: examples say "like", never "e.g."', () => {
 		expect(filesWith(/\be\.g\./)).toEqual([]);
 	});
@@ -77,8 +88,9 @@ describe('the words each moment uses', () => {
 	});
 
 	it('REGRESSION: a setup that couldn’t reach the server says the one sentence for it', () => {
-		// It said "Setup failed. Is the server reachable?".
-		expect(source('admin-page.svelte')).toContain('`${UNREACHABLE} Try again.`');
+		// It said "Setup failed. Is the server reachable?". The sentence itself is setupAnswer's
+		// (sign-in.test.ts); the page says what it gives.
+		expect(source('admin-page.svelte')).toMatch(/= setupAnswer\(res\)/);
 		expect(filesWith(/Is the server reachable/)).toEqual([]);
 	});
 

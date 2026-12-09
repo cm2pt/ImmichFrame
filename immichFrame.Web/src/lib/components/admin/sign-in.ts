@@ -1,19 +1,94 @@
+import { UNREACHABLE } from './admin-library.svelte';
+
 /**
  * What the sign-in screen says when the server turns the password down, by HTTP status: 401 is
  * a wrong password, 429 means the server is holding off after too many wrong ones, for as long
- * as its Retry-After says (seconds): a short wait is said in seconds, a longer or unknown one as
- * a minute. Anything else isn't about the password (null): the caller treats it as a connection
- * problem.
+ * as its Retry-After says (seconds; said as a minute when it sent none). Anything else isn't
+ * about the password (null): the caller treats it as a connection problem.
  */
 export function signInError(status: number, retryAfter?: string | null): string | null {
 	if (status === 401) return 'Incorrect password.';
 	if (status !== 429) return null;
-	const seconds = /^\s*\d+\s*$/.test(retryAfter ?? '') ? Number(retryAfter) : NaN;
-	if (Number.isFinite(seconds) && seconds < 45) {
-		const n = Math.max(1, seconds);
-		return `Too many tries. Try again in ${n} ${n === 1 ? 'second' : 'seconds'}.`;
+	const seconds = retryAfterSeconds(retryAfter);
+	return seconds === null ? lockoutWords(60) : lockoutWords(seconds);
+}
+
+/** Retry-After as whole seconds, when it is one (the server never sends an HTTP date). */
+export function retryAfterSeconds(retryAfter?: string | null): number | null {
+	return /^\s*\d+\s*$/.test(retryAfter ?? '') ? Number(retryAfter) : null;
+}
+
+/**
+ * "Too many tries. Try again in 5 seconds.": the wait in seconds under a minute, then in
+ * minutes. The server says the same (AdminSignInThrottledException.Words), so the two never
+ * disagree.
+ */
+export function lockoutWords(seconds: number): string {
+	const s = Math.max(1, Math.ceil(seconds));
+	if (s < 60) return `Too many tries. Try again in ${s} ${s === 1 ? 'second' : 'seconds'}.`;
+	const m = Math.ceil(s / 60);
+	return `Too many tries. Try again in ${m === 1 ? 'a minute' : `${m} minutes`}.`;
+}
+
+/**
+ * Counts a sign-in lockout down once a second, from the 429's Retry-After header: `say` gets the
+ * sentence for the time left each second, then '' once the wait is over (the field is no
+ * longer wrong, and the next try gets an ordinary answer). Without a Retry-After the end isn't
+ * known, so it says "in a minute" and leaves it. Returns a function that stops the count.
+ */
+export function countDownLockout(
+	headers: Pick<Headers, 'get'>,
+	say: (words: string) => void
+): () => void {
+	const seconds = retryAfterSeconds(headers.get('Retry-After'));
+	if (seconds === null) {
+		say(lockoutWords(60));
+		return () => {};
 	}
-	return 'Too many tries. Try again in a minute.';
+	const ends = Date.now() + seconds * 1000;
+	const tick = () => {
+		const left = Math.ceil((ends - Date.now()) / 1000);
+		if (left > 0) return say(lockoutWords(left));
+		clearInterval(timer);
+		say('');
+	};
+	const timer = setInterval(tick, 1000);
+	tick();
+	return () => clearInterval(timer);
+}
+
+/** What the first-run screen shows after the server answers (or doesn't) a chosen password. */
+export interface SetupAnswer {
+	/** The server refused the password, and why: the Password field is marked wrong. */
+	error: string;
+	/** Not the password's fault (no answer, or trouble on the server): said, nothing marked. */
+	failure: string;
+}
+
+export const SETUP_FAILED = 'Setup failed. Check the server logs and try again.';
+
+/**
+ * Setup's answer, sorted: a 400 is about the password (the server's own words); no answer at
+ * all (`null`) or a gateway's 502, 503 or 504 is the server out of reach; anything else is
+ * trouble there. A 200 is null: the page signs in.
+ */
+export function setupAnswer(res: { status: number; data: unknown } | null): SetupAnswer | null {
+	if (res?.status === 200) return null;
+	if (res?.status === 400) return { error: serverMessage(res.data) ?? SETUP_FAILED, failure: '' };
+	const unreachable = !res || [502, 503, 504].includes(res.status);
+	return {
+		error: '',
+		failure: unreachable ? `${UNREACHABLE} Try again.` : (serverMessage(res.data) ?? SETUP_FAILED)
+	};
+}
+
+/**
+ * What VoiceOver is told when the sign-in message changes: a lockout's countdown is said once,
+ * when it starts, not again every second (the screen still shows each second).
+ */
+export function spokenSignInError(spoken: string, shown: string): string {
+	const lockout = (text: string) => text.startsWith('Too many tries.');
+	return lockout(spoken) && lockout(shown) ? spoken : shown;
 }
 
 /**

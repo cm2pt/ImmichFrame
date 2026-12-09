@@ -4,6 +4,7 @@ import { countChanges, flatten, normalize, settingOf } from './admin-editor.svel
 import { describeUnsavedChanges, settingLabel, valueLabel } from './admin-history';
 import { cleanName, serverKey } from './admin-rules';
 import { UNREACHABLE } from './admin-library.svelte';
+import type { PutResult } from './admin-save.svelte';
 
 // The words a save and an undo are announced with, worked out from the documents themselves
 // (before and after), so they can be tested without a page.
@@ -43,6 +44,15 @@ export function failedSaveMessage(status: number, data: unknown): string {
 		.at(-1);
 	if (unreadable) return `“${settingLabel(unreadable)}” has a value the server can’t read.`;
 	return status === 502 || status === 503 || status === 504 ? UNREACHABLE : SERVER_COULD_NOT_SAVE;
+}
+
+/**
+ * A save the server answered with an error, for the save engine: said as failedSaveMessage
+ * says, and final for a 400 (the server refused these settings; trying again won't help until
+ * they change).
+ */
+export function failedPut(status: number, data: unknown): PutResult {
+	return { kind: 'failed', final: status === 400, message: failedSaveMessage(status, data) };
 }
 
 // Moved to admin-rules (the editor counts changes with it too); kept importable from here.

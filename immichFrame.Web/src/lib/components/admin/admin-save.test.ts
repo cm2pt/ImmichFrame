@@ -3,7 +3,16 @@ import type { ServerSettings } from '$lib/immichFrameApi';
 import { AdminEditor } from './admin-editor.svelte';
 import { SaveEngine, type PutResult } from './admin-save.svelte';
 import { UNREACHABLE } from './admin-library.svelte';
-import { weatherKeyRefused } from './weather-place.svelte';
+
+// The engine's own weather check goes to the server through this; a test answers it.
+const weatherPlace = vi.hoisted(() => ({ refused: false, asked: [] as string[] }));
+vi.mock('$lib/services/admin', async (original) => ({
+	...(await original<typeof import('$lib/services/admin')>()),
+	getWeatherPlace: async (request: { apiKey: string }) => {
+		weatherPlace.asked.push(request.apiKey);
+		return { status: 200, data: { refused: weatherPlace.refused, failed: weatherPlace.refused } };
+	}
+}));
 
 // A fake server: each PUT waits until the test answers it, so the order of events is exact.
 function fakeServer() {
@@ -483,12 +492,25 @@ describe('SaveEngine round 1 fixes', () => {
 
 		// REGRESSION: the page could stop asking OpenWeatherMap and every test still passed: a
 		// refused key then toasted "Weather turned on", with Undo.
-		it('asks the Look page’s lookup unless told otherwise', () => {
-			const engine = new SaveEngine(new AdminEditor(), {
-				put: async () => ({ kind: 'signed-out' })
+		it('asks OpenWeatherMap itself unless told otherwise', async () => {
+			const editor = new AdminEditor();
+			editor.load({ General: { weatherLatLong: '38.72,-9.14' }, Accounts: [] });
+			const server = fakeServer();
+			const engine = new SaveEngine(editor, {
+				put: (s, o) => server.put(s, o),
+				blocked: () => false,
+				typingIn: () => null,
+				modalOpen: () => false
 			});
-			const env = (engine as unknown as { env: { weatherKeyRefused: unknown } }).env;
-			expect(env.weatherKeyRefused).toBe(weatherKeyRefused);
+			weatherPlace.refused = true;
+			weatherPlace.asked = [];
+			editor.settings.General!.weatherApiKey = 'made-up-refused-key';
+			engine.edited();
+			await vi.advanceTimersByTimeAsync(450);
+			server.calls[0].answer(saved);
+			await flushPromises();
+			expect(weatherPlace.asked).toEqual(['made-up-refused-key']);
+			expect(engine.toast).toBeNull();
 		});
 
 		// REGRESSION: a refused weather key hid the toast and Undo of everything saved with it.
