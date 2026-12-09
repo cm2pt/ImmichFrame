@@ -3,6 +3,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { holdFocus } from './modal-focus';
+	import { pressesDefault } from './sheet-default';
 
 	interface Props {
 		title: string;
@@ -92,6 +93,13 @@
 		aria-modal="true"
 		aria-label={title}
 		tabindex="-1"
+		onkeydown={(e) => {
+			// Return in a field presses the default button (Add, Change), as in a macOS sheet.
+			if (confirm && !confirm.disabled && pressesDefault(e)) {
+				e.preventDefault();
+				confirm.onconfirm();
+			}
+		}}
 		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none md:mt-0 md:h-auto md:max-h-[calc(100dvh-76px)] md:w-[30rem] md:rounded-[12px] md:rounded-t-none md:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:md:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 		transition:fly={{ y: 24, duration: 220, easing: cubicOut }}
 	>
