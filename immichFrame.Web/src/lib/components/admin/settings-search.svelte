@@ -251,7 +251,7 @@
 
 <script lang="ts">
 	import Glyph from './glyph.svelte';
-	import { sidebarRing, sidebarSelected } from './sidebar-row';
+	import { sidebarLabel, sidebarRing, sidebarSelected } from './sidebar-row';
 
 	interface Props {
 		onpick: (hit: SearchHit) => void;
@@ -490,10 +490,11 @@
 		>
 			{#each groups as group (group.key)}
 				<div role="group" aria-label={group.title}>
+					<!-- On the sidebar's grey, the secondary label is a step darker, so it keeps 4.5:1. -->
 					<p
-						class="text-label-2 mb-1 px-2 {variant === 'list'
-							? 'px-4 text-[0.8125rem] uppercase'
-							: 'text-[0.6875rem] font-semibold'}"
+						class="mb-1 px-2 {variant === 'list'
+							? 'text-label-2 px-4 text-[0.8125rem] uppercase'
+							: `text-[0.6875rem] font-semibold ${sidebarLabel}`}"
 					>
 						{group.title}
 					</p>
@@ -519,7 +520,7 @@
 												? 'text-label-2 text-[0.8125rem]'
 												: i === active
 													? 'text-[0.75rem] text-white/80'
-													: 'text-label-2 text-[0.75rem]'}">{hit.reason}</span
+													: `text-[0.75rem] ${sidebarLabel}`}">{hit.reason}</span
 										>
 									{/if}
 								</span>
@@ -533,7 +534,11 @@
 					</div>
 				</div>
 			{:else}
-				<p class="text-label-2 px-2 py-2 text-center text-[0.875rem]">
+				<p
+					class="px-2 py-2 text-center text-[0.875rem] {variant === 'list'
+						? 'text-label-2'
+						: sidebarLabel}"
+				>
 					No Results for “{query.trim()}”
 				</p>
 			{/each}

@@ -16,7 +16,7 @@
 	import type { AdminEditor } from './admin-editor.svelte';
 	import { accountLabel, libraryFor, loadLibraries, peekLibrary } from './admin-library.svelte';
 	import { modalInPage, typingInPage, type SaveEngine } from './admin-save.svelte';
-	import { sidebarRing, sidebarSelected } from './sidebar-row';
+	import { sidebarLabel, sidebarRing, sidebarSelected } from './sidebar-row';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LargeTitle from './large-title.svelte';
 	import LivePreview from './live-preview.svelte';
@@ -874,7 +874,7 @@
 						Lock
 					</button>
 					<!-- Status as small print, like the version: Screens in the list above has the details. -->
-					<div class="mt-2 px-2 text-[0.75rem] leading-relaxed text-[#58585d] dark:text-[#a1a1a6]">
+					<div class="mt-2 px-2 text-[0.75rem] leading-relaxed {sidebarLabel}">
 						<!-- Both lines keep their room before they're known: Open Frame and Lock never move. -->
 						<p class="flex min-h-[1lh] items-center gap-1.5">
 							{#if statusText && !statusCard}

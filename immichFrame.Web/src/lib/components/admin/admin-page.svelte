@@ -229,7 +229,7 @@
 						</p>
 						<button
 							type="button"
-							class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] font-semibold text-white"
+							class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] font-semibold"
 							onclick={loadStatus}>Try Again</button
 						>
 					</div>

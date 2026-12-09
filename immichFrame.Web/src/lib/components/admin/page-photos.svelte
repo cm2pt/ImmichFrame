@@ -340,7 +340,7 @@
 		<button
 			type="button"
 			id="photos-add-account"
-			class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] mac:text-[13px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] mac:text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			onclick={startNewAccount}>Add Immich Account…</button
 		>
 	</div>

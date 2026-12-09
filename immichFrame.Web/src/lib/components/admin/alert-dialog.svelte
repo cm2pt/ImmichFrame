@@ -218,7 +218,7 @@
 						: 'overflow-hidden whitespace-nowrap'} {button.preferred
 						? 'bg-accent'
 						: button.role === 'destructive'
-							? 'bg-black/[0.06] text-[#d70015] dark:bg-white/[0.12] dark:text-[#ff6961]'
+							? 'bg-black/[0.06] text-[#bf0010] dark:bg-white/[0.12] dark:text-[#ff9b96]'
 							: 'bg-black/[0.06] dark:bg-white/[0.12]'}"
 					onclick={button.onclick}><span data-label>{button.label}</span></button
 				>

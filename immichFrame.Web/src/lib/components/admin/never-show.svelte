@@ -91,7 +91,7 @@
 	<button
 		bind:this={addButton}
 		type="button"
-		class="-mx-1.5 flex min-h-11 w-[calc(100%+0.75rem)] items-center rounded-md px-1.5 py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:text-[0.875rem]"
+		class="-mx-1.5 flex min-h-11 w-[calc(100%+0.75rem)] items-center rounded-md px-1.5 py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:text-[17px]"
 		aria-haspopup="menu"
 		aria-expanded={menuOpen}
 		onclick={() => (menuOpen = !menuOpen)}
@@ -111,7 +111,7 @@
 				<button
 					type="button"
 					role="menuitem"
-					class="hover:bg-[var(--if-accent-fill)] focus-visible:bg-[var(--if-accent-fill)] block w-full rounded-[5px] px-2.5 py-1 text-left text-[0.875rem] mac:text-[13px] outline-none hover:text-white focus-visible:text-white"
+					class="hover:bg-[var(--if-accent-strong)] focus-visible:bg-[var(--if-accent-strong)] block w-full rounded-[5px] px-2.5 py-1 text-left text-[0.875rem] mac:text-[13px] outline-none hover:text-white focus-visible:text-white"
 					onclick={() => {
 						menuOpen = false;
 						picking = k;
