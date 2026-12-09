@@ -91,6 +91,16 @@ describe('the words each moment uses', () => {
 		// It said "Setup failed. Is the server reachable?". The sentence itself is setupAnswer's
 		// (sign-in.test.ts); the page says what it gives.
 		expect(source('admin-page.svelte')).toMatch(/= setupAnswer\(res\)/);
+	});
+
+	// REGRESSION: the page built its own messages for these and the tested helpers went unused
+	// (no DOM in these tests to sign in or save through, so the page's calls are read instead).
+	it('says save failures and sign-in lockouts through their tested helpers', () => {
+		const page = source('admin-page.svelte');
+		expect(page).toContain('return failedPut(res.status, res.data);');
+		expect(page).toMatch(
+			/stopLockout = countDownLockout\(res\.headers, \(words\) => \(loginError = words\)\)/
+		);
 		expect(filesWith(/Is the server reachable/)).toEqual([]);
 	});
 
