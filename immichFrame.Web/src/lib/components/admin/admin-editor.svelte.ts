@@ -76,7 +76,8 @@ export class AdminEditor {
 					text: keyAgain
 						? `${name}: enter the API key again for the new server address.`
 						: `${name}: add an API key or a key file to save.`,
-					subject: `${name}’s API key`,
+					// Said at the field only when it's asked for again.
+					subject: keyAgain ? `${name}’s API key` : undefined,
 					at: photos('Server and key')
 				});
 			}
@@ -84,7 +85,6 @@ export class AdminEditor {
 			if (a.apiKey?.trim() && a.apiKeyFile?.trim())
 				out.push({
 					text: `${name}: use either an API key or a key file, not both.`,
-					subject: `${name}’s API key`,
 					at: photos('Server and key')
 				});
 			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
@@ -96,7 +96,6 @@ export class AdminEditor {
 			if (a.rating != null && (a.rating < 0 || a.rating > 5 || !Number.isInteger(a.rating)))
 				out.push({
 					text: `${name}: the minimum rating must be 0 to 5 stars.`,
-					subject: `${name}’s minimum rating`,
 					at: photos('Minimum rating')
 				});
 			if (datesBackwards(a.imagesFromDate, a.imagesUntilDate))
@@ -132,6 +131,7 @@ export class AdminEditor {
 		if (g.webhook?.trim() && !isFullWebAddress(g.webhook))
 			out.push({
 				text: 'Fix the webhook address to save.',
+				subject: 'Webhook',
 				at: { page: 'advanced', title: 'Webhook' }
 			});
 		return out;
@@ -260,7 +260,8 @@ export function isLatLong(value: string): boolean {
 /** What's wrong, and where on the page to fix it (the save bar's message jumps there). */
 export interface Problem {
 	text: string;
-	/** What the save bar names, briefly ("Grandma’s server address"); the row's title if unset. */
+	/** What the save bar names, briefly ("Grandma’s server address"), for a problem the row
+	 * itself says in red; without one the bar says the whole sentence. */
 	subject?: string;
 	/** Where to fix it. `then` lists the rows to land on instead while the row is hidden (the
 	 * time format under a switched-off Clock): never a jump to nothing. */

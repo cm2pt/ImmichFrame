@@ -33,7 +33,7 @@
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
 	import { markFocus, pageTitle, restoreFocus, type FocusMark } from './focus-keep';
-	import { errorSubject, problemSubject, revertedWords } from './save-bar-words';
+	import { errorSubject, problemSubject, revertedWords, waitingWords } from './save-bar-words';
 
 	interface Props {
 		editor: AdminEditor;
@@ -706,17 +706,15 @@
 	let barHeading = $derived(
 		editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'
 	);
-	// The setting that can't be saved, named briefly with where to fix it, when there is one
-	// (a problem on the page, or a refusal about one account); otherwise the bar says the whole
-	// sentence (the server couldn't be reached, the settings changed somewhere else).
+	// The setting that can't be saved, named briefly with where to fix it, when the setting says
+	// why itself (in red at its row, or a refused key file at its field); otherwise the bar says
+	// the whole sentence (a value from the settings file, the server couldn't be reached).
 	let barSubject = $derived.by(() => {
 		if (paused) return null;
 		if (barProblems.length) {
 			const first = barProblems[0];
 			const name = problemSubject(first);
-			if (!first.at || !name) return null;
-			const more = barProblems.length > 1 ? ` and ${barProblems.length - 1} more` : '';
-			return { text: local(name) + more, at: first.at };
+			return first.at && name ? { text: local(name), at: first.at } : null;
 		}
 		if (!saveFailed) return null;
 		const about = errorSubject(engine.error, accountNames);
@@ -1215,22 +1213,38 @@
 						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
 						{#if barSubject}
 							<!-- What can't be saved, by name, as a link to it: the setting itself says why, in
-							     red, so the bar doesn't say it a second time. -->
+							     red, so the bar doesn't say it a second time. The other edits waiting are
+							     counted after it, apart. -->
 							<p class="text-[0.8125rem] [overflow-wrap:anywhere]">
-								<span class="font-semibold">{barHeading}:</span>
+								<span class="font-semibold">Not saved:</span>
 								<button
 									type="button"
-									class="inline-flex items-center gap-0.5 text-left underline-offset-2 hover:underline"
+									class="-my-0.5 ml-1 inline-flex items-center gap-0.5 rounded-[5px] px-1 py-0.5 text-left underline-offset-2 hover:underline"
 									title={barText}
 									onclick={() => {
 										const at = barSubject!.at;
 										jumpTo({ ...at, pageTitle: at.page });
 									}}>{barSubject.text}<Glyph name="chevronRight" size={12} stroke={2.4} /></button
-								>
+								>{#if waitingWords(editor.changeCount)}<span class="text-label-2"
+										>{waitingWords(editor.changeCount)}</span
+									>{/if}
 							</p>
 						{:else}
 							<p class="text-[0.8125rem] font-semibold">{barHeading}</p>
-							<p class="text-label-2 text-[0.8125rem] [overflow-wrap:anywhere]">{barText}</p>
+							{#if !paused && barProblems[0]?.at}
+								<!-- Said nowhere else (a value from the settings file): the whole sentence, still
+								     a link to the row it's about. -->
+								<button
+									type="button"
+									class="text-label-2 -mx-1 rounded-[5px] px-1 text-left text-[0.8125rem] [overflow-wrap:anywhere] underline-offset-2 hover:underline"
+									onclick={() => {
+										const at = barProblems[0].at!;
+										jumpTo({ ...at, pageTitle: at.page });
+									}}>{barText}</button
+								>
+							{:else}
+								<p class="text-label-2 text-[0.8125rem] [overflow-wrap:anywhere]">{barText}</p>
+							{/if}
 						{/if}
 					</div>
 					{#if paused}

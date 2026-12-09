@@ -1,44 +1,38 @@
 import type { Problem } from './admin-editor.svelte';
 
-// The save bar's words. The bar names what can't be saved, briefly, as a link to it ("Not
-// saved: Grandma’s key file"): the full reason is said in red at the setting itself, so the bar
-// doesn't repeat it word for word.
+// The save bar's words. When the setting that can't be saved says why itself, in red, the bar
+// names it briefly, as a link to it ("Not saved: Grandma’s key file"), rather than repeat the
+// reason word for word. Anything said nowhere else (a value from the settings file the page
+// can't show, a refusal about the whole document) keeps its full sentence in the bar.
 
-/** What the bar names for a problem: its own short name, else the row it's about. */
+/** What the bar names for a problem whose row says why (it has a short name); else null. */
 export function problemSubject(problem: Problem): string | null {
-	return problem.subject ?? problem.at?.title ?? null;
+	return problem.subject ?? null;
 }
 
 /**
- * What the bar names for a save the server refused, when the refusal is about one account
- * ("Grandma: ImmichFrame can’t read the key file…"), with where to fix it. Null for anything
- * else (the server couldn't be reached, a setting it can't read): the bar then says the whole
- * sentence, as nothing else on the page does.
+ * What the bar names for a save the server refused, when its account page says why at the field
+ * (a key file the server can't read, marked in red under Key file), with where to fix it. Null
+ * for anything else (the server couldn't be reached, "the saved API key was changed somewhere
+ * else"): the bar then says the whole sentence, as nothing else on the page does.
  */
 export function errorSubject(
 	error: string,
 	names: string[]
 ): { text: string; at: NonNullable<Problem['at']> } | null {
-	// The longest name first, so "Family 2" isn't taken for "Family".
-	const order = names.map((name, i) => ({ name, i })).sort((a, b) => b.name.length - a.name.length);
-	const hit = order.find(({ name }) => !!name && error.startsWith(`${name}: `));
-	if (!hit) return null;
-	const rest = error.slice(hit.name.length + 2);
-	const what = /key file/i.test(rest)
-		? 'key file'
-		: /api key/i.test(rest)
-			? 'API key'
-			: /server address/i.test(rest)
-				? 'server address'
-				: 'account';
+	const i = names.findIndex((name) => !!name && error.startsWith(`${name}: `));
+	if (i < 0 || !/key file/i.test(error.slice(names[i].length + 2))) return null;
 	return {
-		text: `${hit.name}’s ${what}`,
-		at: {
-			page: 'photos',
-			title: 'Server and key',
-			account: names.length > 1 ? hit.i : undefined
-		}
+		text: `${names[i]}’s key file`,
+		at: { page: 'photos', title: 'Key file', account: names.length > 1 ? i : undefined }
 	};
+}
+
+/** After the bar's short name, the other edits waiting with it: the count is said apart, so it
+ * isn't read as more changes to that one setting. */
+export function waitingWords(changeCount: number): string {
+	const more = changeCount - 1;
+	return more > 0 ? ` · ${more} more change${more > 1 ? 's' : ''} waiting` : '';
 }
 
 /** The toast after Revert, so it's clear (and VoiceOver says) that the changes went. */
