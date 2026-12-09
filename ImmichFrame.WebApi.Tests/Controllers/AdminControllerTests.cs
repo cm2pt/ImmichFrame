@@ -282,6 +282,27 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             });
         }
 
+        // Change Password goes through a settings save: it refuses what setup refuses, in the same
+        // words, so a password that could never sign in can't be set there either.
+        [TestCase("pässwörter", "A password can only use unaccented letters, numbers, spaces and symbols.")]
+        [TestCase("password🙂", "A password can only use unaccented letters, numbers, spaces and symbols.")]
+        [TestCase(" pässwordé ", "A password can’t start or end with a space.")]
+        public async Task PutSettings_ANewPasswordThatCouldNeverSignIn_Returns400(string password, string message)
+        {
+            var client = CreateAdminClient();
+            var body = ValidSettingsBody();
+            body["General"]!["AdminPassword"] = password;
+
+            var response = await client.PutAsJsonAsync("/api/Admin/Settings", body);
+            var detail = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["detail"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(detail, Is.EqualTo(message));
+            });
+        }
+
         [Test]
         public async Task Setup_WithEightCharacters_IsAccepted()
         {

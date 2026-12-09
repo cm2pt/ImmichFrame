@@ -31,6 +31,15 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             Assert.That(WeatherPlace.TryParseLatLong(value, out _, out _), Is.False);
         }
 
+        // The example in the message says "like" and writes west with a real minus (U+2212), as the
+        // admin page does; what the parser reads is still the plain hyphen (tests above).
+        [Test]
+        public async Task Lookup_WithBadCoordinates_GivesAnExampleWithARealMinus()
+        {
+            var result = await WeatherPlace.Lookup(new WeatherPlaceRequestDto { ApiKey = "made-up-key", LatLong = "somewhere" });
+            Assert.That(result.Message, Is.EqualTo("Enter latitude and longitude, like 38.72, \u22129.14."));
+        }
+
         [Test]
         public async Task Lookup_WithoutKey_DoesNotCallOut()
         {

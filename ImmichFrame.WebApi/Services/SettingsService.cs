@@ -484,7 +484,7 @@ public class SettingsService : ISettingsProvider
         if (!string.IsNullOrWhiteSpace(general.Webhook) && !IsWebAddress(general.Webhook))
             throw new SettingsNotValidException("The webhook must be a web address, like https://example.com/hook.");
         if (!string.IsNullOrWhiteSpace(general.WeatherLatLong) && !IsLatLong(general.WeatherLatLong))
-            throw new SettingsNotValidException("The weather location must be latitude, longitude, like 38.72, -9.14.");
+            throw new SettingsNotValidException("The weather location must be latitude, longitude, like 38.72, −9.14.");
     }
 
     /// <summary>

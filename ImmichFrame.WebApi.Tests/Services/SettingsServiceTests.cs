@@ -298,6 +298,21 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
+        // The example says "like" and writes west with a real minus (U+2212), as the admin page
+        // does; the stored value keeps the plain hyphen (IsLatLong_AcceptsOnlyCoordinates).
+        [Test]
+        public async Task UpdateAsync_BadWeatherLocation_GivesAnExampleWithARealMinus()
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.WeatherLatLong = "somewhere nice";
+
+            var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+            Assert.That(ex!.Message, Is.EqualTo("The weather location must be latitude, longitude, like 38.72, \u22129.14."));
+        }
+
         // REGRESSION: a colour, text size or icon address of only spaces was stored as-is (the checks
         // skip it as "not set"), and the admin page then refused it on every save.
         [Test]
