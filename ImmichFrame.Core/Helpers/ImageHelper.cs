@@ -6,7 +6,7 @@ namespace ImmichFrame.Core.Helpers
     {
         [GeneratedRegex(@"^data:((?<type>[\w\/]+))?;base64,(?<data>.+)$")]
         private static partial Regex DataRegex();
-
+        
         public static Stream SaveDataUrlToStream(string dataUrl)
         {
             var base64Data = DataRegex().Match(dataUrl).Groups["data"].Value;

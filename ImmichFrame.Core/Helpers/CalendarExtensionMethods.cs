@@ -9,8 +9,7 @@ namespace ImmichFrame.WebApi.Helpers
     {
         public static IAppointment ToAppointment(this Occurrence occurrence)
         {
-            if (occurrence.Source.GetType() == typeof(CalendarEvent))
-            {
+            if (occurrence.Source.GetType() == typeof(CalendarEvent)) {
                 return ((CalendarEvent)occurrence.Source).ToAppointment();
             }
 
