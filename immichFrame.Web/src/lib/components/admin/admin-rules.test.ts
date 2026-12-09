@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
+import {
+	AdminEditor,
+	countChanges,
+	datesBackwards,
+	generalProblems,
+	isLatLong,
+	validDays
+} from './admin-editor.svelte';
 import { formatExample } from './format-presets';
 import {
 	cleanName,
+	serverKey,
 	initialsOf,
 	isColour,
 	isIsoDate,
 	isLanguage,
 	isTextSize,
 	isWebLink,
-	nameKey
+	nameKey,
+	savedKeyBack
 } from './admin-rules';
 import { languageName } from './language-names';
 import { withScheme } from './admin-library.svelte';
@@ -291,5 +300,127 @@ describe('cleanName', () => {
 		['Av\u00ado', 'Avo']
 	])('%j → %j', (v, out) => {
 		expect(cleanName(v)).toBe(out);
+	});
+});
+
+describe('serverKey', () => {
+	// REGRESSION: "http://immich:2283/" or "http://Immich:2283" asked for the saved key again,
+	// though the server treats them as the same server.
+	it('ignores case, a default port and a trailing slash, as the server does', () => {
+		expect(serverKey('http://Immich:2283/')).toBe(serverKey('http://immich:2283'));
+		expect(serverKey('https://photos.example.com:443')).toBe(
+			serverKey('https://photos.example.com')
+		);
+		expect(serverKey('http://immich:2283/base/')).toBe(serverKey('http://immich:2283/base'));
+	});
+	it('tells different servers apart', () => {
+		expect(serverKey('http://immich:2283')).not.toBe(serverKey('http://immich:2284'));
+		expect(serverKey('http://immich')).not.toBe(serverKey('https://immich'));
+		expect(serverKey('http://a')).not.toBe(serverKey('http://b'));
+	});
+});
+
+describe('a saved key asked for again', () => {
+	// REGRESSION: the field said "Enter the API key again for the new server address." while the
+	// bar said "add an API key or a key file to save": one situation, two wordings.
+	it('the bar says it in the field’s words', () => {
+		const editor = new AdminEditor();
+		editor.load({
+			Accounts: [{ name: 'Family', immichServerUrl: 'http://a:2283', apiKey: 'saved-key:1' }]
+		});
+		editor.settings.Accounts![0].immichServerUrl = 'http://b:2283';
+		editor.settings.Accounts![0].apiKey = null;
+		expect(editor.problems[0].text).toBe(
+			'Family: enter the API key again for the new server address.'
+		);
+		editor.settings.Accounts![0].immichServerUrl = 'http://A:2283/';
+		expect(editor.problems[0].text).toBe('Family: add an API key or a key file to save.');
+	});
+});
+
+// REGRESSION: a key file the server refused stayed after "Use an API key instead": the row said
+// the API key was Saved while the page still held (and kept trying to save) the refused file.
+describe('savedKeyBack', () => {
+	const saved = { immichServerUrl: 'http://immich:2283', apiKey: 'saved-key:0', apiKeyFile: null };
+	it('puts the saved key back in place of an unsaved key file', () => {
+		expect(
+			savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKey: null, apiKeyFile: '/k' }, saved)
+		).toEqual({ apiKey: 'saved-key:0', apiKeyFile: null });
+	});
+	it('also when the key file was left empty, and for the same server written differently', () => {
+		expect(savedKeyBack({ immichServerUrl: 'HTTP://Immich:2283/', apiKey: null }, saved)).toEqual({
+			apiKey: 'saved-key:0',
+			apiKeyFile: null
+		});
+	});
+	it('nothing when the saved key is already there', () => {
+		expect(
+			savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKey: 'saved-key:0' }, saved)
+		).toBe(null);
+	});
+	it('nothing from a saved copy with another name (not plainly this account)', () => {
+		expect(
+			savedKeyBack(
+				{ name: 'Grandma', immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' },
+				{ ...saved, name: 'Family' }
+			)
+		).toBeNull();
+		expect(
+			savedKeyBack(
+				{ name: ' grandma ', immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' },
+				{ ...saved, name: 'Grandma' }
+			)
+		).toEqual({ apiKey: 'saved-key:0', apiKeyFile: null });
+	});
+	it('nothing for another address (its key is entered again) or without a saved key', () => {
+		expect(savedKeyBack({ immichServerUrl: 'http://other:2283', apiKeyFile: '/k' }, saved)).toBe(
+			null
+		);
+		expect(
+			savedKeyBack(
+				{ immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' },
+				{ immichServerUrl: 'http://immich:2283', apiKeyFile: '/old' }
+			)
+		).toBe(null);
+		expect(savedKeyBack({ immichServerUrl: 'http://immich:2283', apiKeyFile: '/k' }, null)).toBe(
+			null
+		);
+	});
+});
+
+// REGRESSION: removing an account (not saved yet, behind a refused save) was counted setting by
+// setting for every account after it: the bar said "21 changes not saved" for two.
+describe('countChanges', () => {
+	const family = {
+		name: 'Family',
+		immichServerUrl: 'http://a',
+		apiKey: 'saved-key:1',
+		showFavorites: true
+	};
+	const grandma = {
+		name: 'Grandma',
+		immichServerUrl: 'http://a',
+		apiKey: 'saved-key:2',
+		showMemories: true
+	};
+	it('a removed account is one change, and the ones after it are matched by who they are', () => {
+		const before = { General: { interval: 10 }, Accounts: [family, grandma] };
+		const after = {
+			General: { interval: 10 },
+			Accounts: [{ ...grandma, apiKey: null, apiKeyFile: '/k' }]
+		};
+		expect(countChanges(before, after)).toBe(2);
+	});
+	it('an added account is one change; settings a control writes together count once', () => {
+		const before = { General: { imageZoom: false, imagePan: false }, Accounts: [family] };
+		const after = { General: { imageZoom: true, imagePan: true }, Accounts: [family, grandma] };
+		expect(countChanges(before, after)).toBe(2);
+	});
+	it('the editor counts the same way', () => {
+		const editor = new AdminEditor();
+		editor.load({ General: {}, Accounts: [family, grandma] });
+		editor.settings.Accounts = [editor.settings.Accounts![1]];
+		editor.settings.General!.showClock = false;
+		expect(editor.changeCount).toBe(2);
 	});
 });

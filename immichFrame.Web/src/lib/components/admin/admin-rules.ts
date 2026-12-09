@@ -127,3 +127,66 @@ export function isIsoDate(value: string): boolean {
 /** A name as it's shown and saved: invisible characters dropped, trimmed (the server does the same). */
 export const cleanName = (name: string | null | undefined) =>
 	(name ?? '').replace(invisible, '').trim();
+
+/**
+ * A server address as the server compares it for a saved key (SettingsService.ServerKey):
+ * scheme, host and port as a request would use them (case and a default port ignored) and the
+ * path without a trailing slash. Anything that isn't a full web address is compared as typed.
+ */
+export function serverKey(url: string | null | undefined): string {
+	const text = (url ?? '').trim();
+	let u: URL;
+	try {
+		u = new URL(text);
+	} catch {
+		return text;
+	}
+	const port = u.port || ({ 'http:': '80', 'https:': '443' } as Record<string, string>)[u.protocol];
+	const user = u.username ? `${u.username}${u.password ? `:${u.password}` : ''}` : '';
+	return `${u.protocol}//${user}@${u.hostname}:${port ?? ''}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+}
+
+type KeyFields = {
+	name?: string | null;
+	immichServerUrl?: string | null;
+	apiKey?: string | null;
+	apiKeyFile?: string | null;
+};
+/**
+ * Going back from a key file to "Use an API key": the key saved for this account and address,
+ * when there is one and the page no longer has it (a key file typed, refused or not), so the row
+ * can say Saved truthfully. Null when there's nothing to put back: no saved key, a key for another
+ * address (entered again), or a saved copy that isn't plainly this account (another name), since
+ * putting another account's key here would be saved without a word.
+ */
+export function savedKeyBack(account: KeyFields, saved: KeyFields | null | undefined) {
+	if (!saved?.apiKey || serverKey(saved.immichServerUrl) !== serverKey(account.immichServerUrl))
+		return null;
+	if (nameKey(saved.name) !== nameKey(account.name)) return null;
+	if (account.apiKey === saved.apiKey && !account.apiKeyFile) return null;
+	return { apiKey: saved.apiKey, apiKeyFile: saved.apiKeyFile ?? null };
+}
+
+/**
+ * Which account in `from` each account in `to` is (its index there, or -1 for a new one), so a
+ * removal or a reorder isn't read as every later account changing: the same settings first, then
+ * the same name, then (when nothing was added or removed) the place.
+ */
+export function pairAccounts<T extends { name?: string | null }>(from: T[], to: T[]): number[] {
+	const pair = to.map(() => -1);
+	const used = new Set<number>();
+	const take = (match: (a: T, b: T) => boolean) =>
+		to.forEach((b, i) => {
+			if (pair[i] >= 0) return;
+			const j = from.findIndex((a, k) => !used.has(k) && match(a, b));
+			if (j >= 0) {
+				pair[i] = j;
+				used.add(j);
+			}
+		});
+	const id = (a: T) => JSON.stringify(a);
+	take((a, b) => id(a) === id(b));
+	take((a, b) => !!nameKey(a.name) && nameKey(a.name) === nameKey(b.name));
+	if (from.length === to.length) take(() => true);
+	return pair;
+}

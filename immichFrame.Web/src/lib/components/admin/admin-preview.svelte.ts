@@ -19,8 +19,11 @@ export class AdminPreview {
 		const run = ++this.run;
 		this.state = 'loading';
 		let items: PreviewItem[] = [];
+		let unreachable = false;
 		try {
 			const res = await adminApi.getPreview(count);
+			// 502: no account could be reached (accounts that fail are skipped while others work).
+			unreachable = (res.status as number) === 502;
 			if (res.status !== 200) throw new Error();
 			items = await Promise.all(
 				res.data.map(async (asset) => ({
@@ -31,7 +34,9 @@ export class AdminPreview {
 		} catch {
 			if (run !== this.run) return;
 			this.state = 'error';
-			this.message = 'Nothing to show yet: no account can be reached.';
+			this.message = unreachable
+				? 'Nothing to show yet: no account can be reached.'
+				: 'Couldn’t load the sample.';
 			return;
 		}
 		if (run !== this.run) {

@@ -1,7 +1,16 @@
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { clearFormatDrafts, formatExample } from './format-presets';
 import { isWebAddress } from './admin-library.svelte';
-import { cleanName, isColour, isLanguage, isTextSize, isWebLink, nameKey } from './admin-rules';
+import {
+	cleanName,
+	isColour,
+	isLanguage,
+	isTextSize,
+	isWebLink,
+	nameKey,
+	pairAccounts,
+	serverKey
+} from './admin-rules';
 import type { GeneralSettings } from '$lib/immichFrameApi';
 
 /**
@@ -29,9 +38,11 @@ export class AdminEditor {
 	});
 
 	/** How many settings on screen differ from the saved copy (for "3 unsaved changes"): some
-	 * controls store more than one key (Movement sets zoom and pan), and count once. */
-	changeCount = $derived(
-		this.changedKeys.map(settingOf).filter((k, i, all) => all.indexOf(k) === i).length
+	 * controls store more than one key (Movement sets zoom and pan), and count once; an account
+	 * added or removed is one change (accounts are matched by who they are, so removing one
+	 * doesn't count every setting of the ones after it). */
+	changeCount = $derived.by(() =>
+		this.dirty ? countChanges(JSON.parse(this.saved), JSON.parse(normalize(this.settings))) : 0
 	);
 
 	/** What can't be saved as it is, in the save bar's words (the first one is shown). The
@@ -39,6 +50,7 @@ export class AdminEditor {
 	problems: Problem[] = $derived.by(() => {
 		const out: Problem[] = [];
 		const accounts = this.settings.Accounts ?? [];
+		const savedAccounts = (JSON.parse(this.saved) as ServerSettings).Accounts ?? [];
 		accounts.forEach((a, i) => {
 			const name = cleanName(a.name) || `Account ${i + 1}`;
 			const photos = (title: string) => ({
@@ -53,11 +65,19 @@ export class AdminEditor {
 				});
 			// A key or a key file: without either the server refuses the save, so it's said here,
 			// in the page's words, before anything is sent.
-			if (isWebAddress(a.immichServerUrl) && !a.apiKey?.trim() && !a.apiKeyFile?.trim())
+			if (isWebAddress(a.immichServerUrl) && !a.apiKey?.trim() && !a.apiKeyFile?.trim()) {
+				// Its saved key was for another address: said as the account page says it.
+				const was = savedAccounts[i];
+				const keyAgain =
+					!!was?.apiKey?.startsWith('saved-key:') &&
+					serverKey(was.immichServerUrl) !== serverKey(a.immichServerUrl);
 				out.push({
-					text: `${name}: add an API key or a key file to save.`,
+					text: keyAgain
+						? `${name}: enter the API key again for the new server address.`
+						: `${name}: add an API key or a key file to save.`,
 					at: photos('Server and key')
 				});
+			}
 			// The server takes one or the other (as it says when both come in a file).
 			if (a.apiKey?.trim() && a.apiKeyFile?.trim())
 				out.push({
@@ -134,7 +154,7 @@ export class AdminEditor {
 }
 
 // Empty values mean "server default", the same as a missing key (see services/admin.ts clean).
-function normalize(settings: ServerSettings): string {
+export function normalize(settings: ServerSettings): string {
 	return JSON.stringify(settings, (_key, value) => {
 		if (value && typeof value === 'object' && !Array.isArray(value)) {
 			const entries = Object.entries(value)
@@ -147,7 +167,7 @@ function normalize(settings: ServerSettings): string {
 }
 
 // General.layout, Accounts.0.albums, …: one entry per setting, with arrays compared whole.
-function flatten(settings: ServerSettings): Record<string, string> {
+export function flatten(settings: ServerSettings): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const [key, value] of Object.entries(settings.General ?? {})) {
 		out[`General.${key}`] = JSON.stringify(value);
@@ -160,6 +180,26 @@ function flatten(settings: ServerSettings): Record<string, string> {
 		}
 	});
 	return out;
+}
+
+/** The changes between two documents, counted as the bar and the sidebar say them. */
+export function countChanges(before: ServerSettings, after: ServerSettings): number {
+	const settings = (a: Record<string, string>, b: Record<string, string>) =>
+		Object.keys({ ...a, ...b })
+			.filter((key) => key !== 'Accounts.length' && a[key] !== b[key])
+			.map(settingOf)
+			.filter((k, i, all) => all.indexOf(k) === i).length;
+	let n = settings(flatten({ General: before.General }), flatten({ General: after.General }));
+	const from = before.Accounts ?? [];
+	const to = after.Accounts ?? [];
+	const pair = pairAccounts(from, to);
+	// Added, then removed, then each kept account's own changes.
+	n += pair.filter((j) => j < 0).length;
+	n += from.length - pair.filter((j) => j >= 0).length;
+	pair.forEach((j, i) => {
+		if (j >= 0) n += settings(flatten({ Accounts: [from[j]] }), flatten({ Accounts: [to[i]] }));
+	});
+	return n;
 }
 
 // Keys that one control writes together, by the setting they belong to.

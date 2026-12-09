@@ -4,7 +4,9 @@
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
 	import { isWebAddress, withScheme } from './admin-library.svelte';
-	import { nameKey } from './admin-rules';
+	import { nameKey, savedKeyBack, serverKey } from './admin-rules';
+	import { SAVED_KEY } from './admin-save-words';
+	import { aboutKeyFile, keyRefused, worthRetrying } from './account-messages';
 	import PageCard from './page-card.svelte';
 
 	export interface AccountStatus {
@@ -35,6 +37,15 @@
 		 * connection problem, when there is one, under the server and key with Try Again. */
 		inline?: boolean;
 		problem?: string | null;
+		/** Changes the account: whoever owns the settings applies it (the shell, or the sheet's
+		 * draft), so this component never writes into a prop. */
+		onedit: (patch: Partial<ServerAccountSettings>) => void;
+		/** Why the last save of this account was refused, when it's about a field here (a key
+		 * file the server can't use): said at that field instead of in a toast. */
+		saveError?: string | null;
+		/** The account as last saved (its own page): going back from a key file to the API key
+		 * puts the saved key back, so the row says Saved again and the file's error goes. */
+		savedAccount?: ServerAccountSettings | null;
 	}
 
 	let {
@@ -47,7 +58,10 @@
 		otherNames = [],
 		testButton = true,
 		inline = false,
-		problem = null
+		problem = null,
+		onedit,
+		saveError = null,
+		savedAccount = null
 	}: Props = $props();
 	let nameTaken = $derived(
 		!!nameKey(account.name) && otherNames.some((n) => nameKey(n) === nameKey(account.name))
@@ -74,12 +88,45 @@
 		await tick();
 		document.querySelector<HTMLInputElement>(`[id="${uid}-newkey"] input`)?.focus();
 	}
+	// A replaced key is saved, and checked, once the field is committed (left, or Return): the
+	// check says "Checking…" right here while it runs.
 	function commitReplace() {
 		if (!editingKey || !hasSavedKey) return;
 		const key = newKey.trim();
-		if (key) account.apiKey = key;
 		newKey = '';
 		editingKey = false;
+		if (key) {
+			onedit({ apiKey: key });
+			committed();
+		}
+	}
+	// On the account's page, the connection is checked whenever its address or key is committed.
+	let checking = $state(false);
+	function committed() {
+		if (!inline) return;
+		checking = true;
+		ontest();
+	}
+	$effect(() => {
+		if (checking && status && !status.testing) checking = false;
+	});
+	// On the account's page the address and key go into the settings once committed, never half
+	// typed (each change looks the library up again); a new account's sheet takes them as typed,
+	// so its Add button knows when it can be pressed.
+	let typedAddress: string | null = $state(null);
+	// The address changed while the key was a saved one: the key field comes back empty and
+	// focused, with why under it; until a key is entered, the bar says it can't be saved.
+	let keyAgain = $state(false);
+	// The saved key and the address it belongs to, while it's being asked for again: going back to
+	// that address brings it back.
+	let heldKey: { url: string; key: string } | null = null;
+	async function askKeyAgain(url: string, key: string) {
+		heldKey = { url, key };
+		onedit({ apiKey: null });
+		keyAgain = true;
+		editingKey = false;
+		await tick();
+		document.querySelector<HTMLInputElement>(`[id="${uid}-keyagain"] input`)?.focus();
 	}
 	function cancelReplace() {
 		newKey = '';
@@ -88,9 +135,16 @@
 	let confirmRemove = $state(false);
 
 	const uid = $props.id();
-	let badAddress = $derived(
-		!!account.immichServerUrl?.trim() && !isWebAddress(account.immichServerUrl)
+	// The last two words held together, so no single word sits on a line of its own.
+	const nameNote = 'Only for this page, e.g. Family or Grandma. The frame never shows\u00a0it.';
+	// Under the server and key, as their note: what the key needs, or where the file lives.
+	let keyHelp = $derived(
+		useFile
+			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
+			: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'
 	);
+	let shownAddress = $derived(typedAddress ?? account.immichServerUrl);
+	let badAddress = $derived(!!shownAddress?.trim() && !isWebAddress(shownAddress));
 	// Something to test: a web address and a key (typed, saved, or a key file).
 	let canTest = $derived(
 		isWebAddress(account.immichServerUrl) && !!(account.apiKey || account.apiKeyFile)
@@ -98,27 +152,94 @@
 
 	// Switching between a key and a key file only changes which field shows: the account keeps
 	// what it has until the other one is actually entered (then the old one is dropped).
-	function setUseFile(value: boolean) {
+	async function setUseFile(value: boolean) {
 		useFile = value;
+		if (!value) {
+			// Back to the API key: an unsaved key file (refused, or not entered yet) gives way to
+			// the key that was saved for this address, so nothing claims to be saved that isn't.
+			const back = savedKeyBack(account, savedAccount);
+			if (back) onedit(back);
+			return;
+		}
+		await tick();
+		document.querySelector<HTMLInputElement>(`[id="${uid}-keyfile"] input`)?.focus();
 	}
 	function commitKeyFile(path: string) {
 		const v = path.trim();
-		account.apiKeyFile = v || null;
-		if (v) account.apiKey = null;
+		onedit(v ? { apiKeyFile: v, apiKey: null } : { apiKeyFile: null });
+		if (v) committed();
 	}
+	// A key file the server can't read is said at the field itself; trying again won't help until
+	// the file (or the path) is fixed.
+	const onKeyFile = (text: string | null | undefined): text is string =>
+		aboutKeyFile(text, account.apiKeyFile);
+	let keyFileProblem = $derived(
+		inline && useFile
+			? onKeyFile(saveError)
+				? saveError
+				: onKeyFile(problem)
+					? problem
+					: null
+			: null
+	);
+	// What the check found, by what helps: a key Immich refused is replaced (the row says Not
+	// Accepted); a server that can't be reached right now is tried again; anything else (not an
+	// Immich server, an address that doesn't resolve) is fixed at the address.
+	let refusedKey = $derived(keyRefused(problem));
+	let canRetry = $derived(worthRetrying(problem));
+	// Switched to a key file that isn't entered yet: the key's problem no longer applies.
+	let shownProblem = $derived(useFile && !account.apiKeyFile?.trim() ? null : problem);
+	// In the new account's sheet, a check that failed is said under the server and key group.
+	let sheetProblem = $derived(
+		!inline && status && !status.testing && !status.success ? (status.message ?? null) : null
+	);
 </script>
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
-<PageCard>
+<PageCard footer={inline || sheetProblem ? undefined : keyHelp}>
+	{#snippet after()}
+		{#if sheetProblem}
+			<p
+				class="mt-1.5 px-4 text-[0.8125rem] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+				aria-live="polite"
+			>
+				{sheetProblem}
+			</p>
+		{/if}
+	{/snippet}
 	<FieldRow
 		title="Server address"
 		id="{uid}-server"
 		placeholder="http://immich:2283"
 		type="url"
 		value={account.immichServerUrl}
-		oninput={(v) => (account.immichServerUrl = v)}
-		onchange={(v) => (account.immichServerUrl = withScheme(v))}
+		oninput={(v) => {
+			if (inline) typedAddress = v;
+			else onedit({ immichServerUrl: v });
+		}}
+		onchange={(v) => {
+			typedAddress = null;
+			const address = withScheme(v);
+			const before = account.immichServerUrl ?? '';
+			if (address === before) return;
+			const key = account.apiKey;
+			onedit({ immichServerUrl: address });
+			// Back at the address the saved key belongs to, before another key was entered.
+			if (inline && heldKey && !account.apiKey && serverKey(address) === serverKey(heldKey.url)) {
+				onedit({ apiKey: heldKey.key });
+				heldKey = null;
+				keyAgain = false;
+				committed();
+				return;
+			}
+			// A saved key only works with the server it was saved for (compared as the server
+			// compares them: case, a default port and a trailing slash don't count): a new server
+			// needs the key again (the server won't send the old one anywhere else).
+			if (inline && key?.startsWith(SAVED_KEY) && serverKey(address) !== serverKey(before))
+				askKeyAgain(before, key);
+			else committed();
+		}}
 		invalid={badAddress}
 		describedby={badAddress ? `${uid}-address` : undefined}
 	/>
@@ -135,20 +256,61 @@
 	{#if useFile}
 		<FieldRow
 			title="Key file"
+			id="{uid}-keyfile"
 			truncate="middle"
 			placeholder="/run/secrets/immich-api-key"
 			value={account.apiKeyFile}
 			oninput={(v) => {
 				// A new account has nothing saved to keep: it takes the path as typed.
-				if (!onremove && !inline) account.apiKeyFile = v;
+				if (!onremove && !inline) onedit({ apiKeyFile: v });
 			}}
 			onchange={commitKeyFile}
+			invalid={!!keyFileProblem}
+			describedby={keyFileProblem ? `${uid}-keyfile-why` : undefined}
 		/>
+		{#if keyFileProblem}
+			<!-- The field's description, not a live region: a key file the server can't use is also
+			     a refused save, which the save bar reads out once (the check that finds it first
+			     would otherwise read the same sentence a moment before). -->
+			<p id="{uid}-keyfile-why" class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]">
+				{keyFileProblem}
+			</p>
+		{/if}
+	{:else if keyAgain}
+		<FieldRow
+			title="API key"
+			id="{uid}-keyagain"
+			type="password"
+			placeholder="Required"
+			value={account.apiKey}
+			oninput={() => {}}
+			onchange={(v) => {
+				onedit({ apiKey: v.trim() ? v.trim() : null });
+				if (v.trim()) committed();
+			}}
+			invalid={!account.apiKey}
+			describedby={account.apiKey ? undefined : `${uid}-keyagain-why`}
+		/>
+		{#if !account.apiKey}
+			<p
+				id="{uid}-keyagain-why"
+				class="pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+				aria-live="polite"
+			>
+				Enter the API key again for the new server address.
+			</p>
+		{/if}
 	{:else if hasSavedKey && !editingKey}
 		<div class="border-sep flex min-h-11 items-center justify-between gap-4 border-t py-1">
 			<span class="text-[0.9375rem] md:text-[0.875rem]">API key</span>
 			<span class="flex items-center gap-3">
-				<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Saved</span>
+				{#if refusedKey}
+					<span class="text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
+						>Not Accepted</span
+					>
+				{:else}
+					<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Saved</span>
+				{/if}
 				<button
 					type="button"
 					class="text-[0.9375rem] text-primary md:text-[0.875rem]"
@@ -197,27 +359,44 @@
 			type="password"
 			placeholder="Required"
 			value={account.apiKey}
-			oninput={(v) => (account.apiKey = v)}
+			oninput={(v) => {
+				if (!inline) onedit({ apiKey: v });
+			}}
 			onchange={(v) => {
-				if (v.trim()) account.apiKeyFile = null;
+				if (inline) onedit({ apiKey: v.trim() ? v : null });
+				if (v.trim()) onedit({ apiKeyFile: null });
+				if (v.trim()) committed();
 			}}
 		/>
 	{/if}
-	{#if inline && problem}
+	{#if inline && checking && status?.testing}
+		<p
+			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] md:text-[0.8125rem]"
+			role="status"
+		>
+			<span
+				class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+				aria-hidden="true"
+			></span>
+			Checking…
+		</p>
+	{:else if inline && shownProblem && !keyFileProblem}
 		<!-- Why it can't connect, in secondary text with a red dot, and the way to try again. -->
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
 			<span class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 			<p
 				class="text-label-2 min-w-0 flex-1 text-[0.875rem] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
 			>
-				{problem}
+				{shownProblem}
 			</p>
-			<button
-				type="button"
-				id="edit-server-key"
-				class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
-				onclick={ontest}>Try Again</button
-			>
+			{#if canRetry}
+				<button
+					type="button"
+					id="edit-server-key"
+					class="if-hit shrink-0 text-[0.875rem] text-primary md:text-[0.8125rem]"
+					onclick={ontest}>Try Again</button
+				>
+			{/if}
 		</div>
 	{/if}
 </PageCard>
@@ -230,12 +409,8 @@
 >
 	{useFile ? 'Use an API key instead' : 'Use a key file instead'}
 </button>
-{#if !inline}
-	<PageCard
-		footer={useFile
-			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
-			: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'}
-	>
+{#if !inline && (testButton || status?.testing)}
+	<PageCard>
 		{#if testButton}
 			<button
 				type="button"
@@ -254,7 +429,7 @@
 				Verifying…
 			</p>
 		{/if}
-		{#if status && !status.testing}
+		{#if testButton && status && !status.testing}
 			<!-- The answer, right under the button that asked. -->
 			<p
 				class="border-sep flex gap-2 py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem] {testButton
@@ -277,13 +452,14 @@
 
 <!-- What's required first (where it comes from), then the optional name, in both the Add and the
      Edit sheet. -->
-<PageCard footer="Only for this page, e.g. Family or Grandma. The frame never shows it.">
+<!-- The last two words of the note kept together, so no single word sits on a line of its own. -->
+<PageCard footer={nameNote}>
 	<FieldRow
 		title="Name"
 		maxlength={40}
 		placeholder={immichName || 'Optional'}
 		value={account.name}
-		oninput={(v) => (account.name = v.trim() ? v : null)}
+		oninput={(v) => onedit({ name: v.trim() ? v : null })}
 		invalid={nameTaken}
 		describedby={nameTaken ? `${uid}-name` : undefined}
 	/>

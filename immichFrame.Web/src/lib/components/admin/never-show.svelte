@@ -12,9 +12,11 @@
 		accountIndex?: number | null;
 		/** What the Include lists already show, so the picker can mark it. */
 		shown: { albums: Map<string, string>; people: Map<string, string>; tags: Map<string, string> };
+		/** Changes the account (the page that owns the settings applies it). */
+		onedit: (patch: Partial<ServerAccountSettings>) => void;
 	}
 
-	let { account, library, loading, accountIndex = null, shown }: Props = $props();
+	let { account, library, loading, accountIndex = null, shown, onedit }: Props = $props();
 
 	const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -80,7 +82,7 @@
 			listed={!!itemsFor(k.kind)}
 			{accountIndex}
 			glyph={k.glyph}
-			onremove={() => (account[k.key] = ids(k.key).filter((s) => s !== id))}
+			onremove={() => onedit({ [k.key]: ids(k.key).filter((s) => s !== id) })}
 		/>
 	{/each}
 {/each}
@@ -134,7 +136,7 @@
 		anchor={addButton}
 		onpick={(id) => {
 			const key = picking!.key;
-			account[key] = [...ids(key), id];
+			onedit({ [key]: [...ids(key), id] });
 			close();
 		}}
 		onclose={close}

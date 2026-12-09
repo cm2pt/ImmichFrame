@@ -37,6 +37,13 @@ export async function getSettings() {
 	return res;
 }
 
+/** What the server holds now, without taking its version: after "changed somewhere else", the
+ * edits must still be checked against the version they were made from. */
+export async function peekSettings(): Promise<ServerSettings | null> {
+	const res = await api.getAdminSettings(authOpts());
+	return res.status === 200 ? res.data : null;
+}
+
 /** `overwrite` saves even if the settings changed elsewhere (after the person chose to). */
 export async function updateSettings(settings: ServerSettings, overwrite = false) {
 	const opts = authOpts();
@@ -47,12 +54,14 @@ export async function updateSettings(settings: ServerSettings, overwrite = false
 	return res;
 }
 
+// An account sent for a check carries only what it has: a missing key is absent, never null
+// (with a key file the server reads the key from it).
 export function testAccount(account: ServerAccountSettings) {
-	return api.testAccount(account, authOpts());
+	return api.testAccount(dropEmpty(account), authOpts());
 }
 
 export function getAccountLibrary(account: ServerAccountSettings) {
-	return api.getAccountLibrary(account, authOpts());
+	return api.getAccountLibrary(dropEmpty(account), authOpts());
 }
 
 /** Places matching a name, to choose the weather location by name. */
@@ -75,7 +84,7 @@ export function getWeatherPlace(request: {
 
 /** How many photos these (possibly unsaved) settings draw from, memories aside. */
 export function countMatchingAssets(account: ServerAccountSettings) {
-	return api.countMatchingAssets(account, authOpts());
+	return api.countMatchingAssets(dropEmpty(account), authOpts());
 }
 
 export function getScreens() {
@@ -122,7 +131,9 @@ export async function getPreviewImageUrl(id: string): Promise<string | null> {
 
 // Thumbnails (faces, album covers) for the pickers. Each is fetched once per page load, at
 // most six at a time so a long people list doesn't flood Immich, and kept as an object URL.
-const thumbnails = new Map<string, Promise<string | null>>();
+// Keyed by the account it came from (not its place in the list), so a save that moves accounts
+// keeps them; an account that's gone takes its images with it (revoked).
+const thumbnails = new Map<string, { account: string; url: Promise<string | null> }>();
 const waiting: (() => void)[] = [];
 let inFlight = 0;
 
@@ -152,11 +163,15 @@ const identity = (account: ServerAccountSettings | undefined) =>
 let savedAccounts: string[] = [];
 let editedAccounts: () => ServerAccountSettings[] = () => [];
 
-/** After loading or saving: the accounts the server now holds. Forgets the cached images,
- * whose paths now point at other places (the ones on screen stay valid: they're not revoked). */
+/** After loading or saving: the accounts the server now holds. Images of accounts that are no
+ * longer saved are dropped and their object URLs revoked; the others stay cached. */
 export function setSavedAccounts(accounts: ServerAccountSettings[]) {
 	savedAccounts = accounts.map((a) => identity(a) ?? '');
-	thumbnails.clear();
+	for (const [key, entry] of thumbnails) {
+		if (savedAccounts.includes(entry.account)) continue;
+		thumbnails.delete(key);
+		entry.url.then((url) => url && URL.revokeObjectURL(url));
+	}
 }
 
 /** The accounts as the page is editing them, so an edited index can be mapped. */
@@ -170,23 +185,27 @@ function savedIndex(editedIndex: number): number | null {
 	return i >= 0 ? i : null;
 }
 
-function cachedImage(path: string): Promise<string | null> {
-	let url = thumbnails.get(path);
-	if (!url) {
-		url = inTurn(async () => {
-			const res = await fetch(path, authOpts());
+/** An image of the saved account at `index`, fetched once: `what` is its path under the account. */
+function cachedImage(index: number, what: string): Promise<string | null> {
+	const account = savedAccounts[index];
+	const key = `${account}\n${what}`;
+	let entry = thumbnails.get(key);
+	if (!entry) {
+		const url = inTurn(async () => {
+			const res = await fetch(`/api/Admin/Accounts/${index}/${what}`, authOpts());
 			return res.ok ? URL.createObjectURL(await res.blob()) : null;
 		}).catch(() => null);
-		thumbnails.set(path, url);
+		entry = { account, url };
+		thumbnails.set(key, entry);
 	}
-	return url;
+	return entry.url;
 }
 
 /** An account's Immich profile picture as an object URL, or null when there's none (or it's
  * not saved yet). The index is the account's place on the page. */
 export function getAvatarUrl(accountIndex: number): Promise<string | null> {
 	const i = savedIndex(accountIndex);
-	return i == null ? Promise.resolve(null) : cachedImage(`/api/Admin/Accounts/${i}/Avatar`);
+	return i == null ? Promise.resolve(null) : cachedImage(i, 'Avatar');
 }
 
 /** An account's face or asset thumbnail as an object URL, or null when Immich has none. */
@@ -199,7 +218,8 @@ export function getThumbnailUrl(
 	return i == null
 		? Promise.resolve(null)
 		: cachedImage(
-				`/api/Admin/Accounts/${i}/${kind === 'person' ? 'People' : 'Assets'}/${encodeURIComponent(id)}/Thumbnail`
+				i,
+				`${kind === 'person' ? 'People' : 'Assets'}/${encodeURIComponent(id)}/Thumbnail`
 			);
 }
 
@@ -213,7 +233,7 @@ function clean(settings: ServerSettings): ServerSettings {
 	};
 }
 
-function dropEmpty<T extends Record<string, unknown>>(obj: T): T {
+export function dropEmpty<T extends object>(obj: T): T {
 	const result: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(obj)) {
 		if (value === null || value === undefined || value === '') continue;

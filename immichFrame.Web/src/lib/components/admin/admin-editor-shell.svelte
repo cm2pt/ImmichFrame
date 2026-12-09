@@ -6,12 +6,13 @@
 	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import Btn from './btn.svelte';
+	import { poll, type Poller, type PollResult } from './admin-poll';
 	import Glyph from './glyph.svelte';
-	import type { GlyphName } from './glyphs';
+	import { hashOf, pages, parsePlace, type PageId, type Place } from './admin-place';
 	import { invalidFormats } from './format-presets';
 	import type { AdminEditor } from './admin-editor.svelte';
-	import { accountLabel, libraryFor, peekLibrary } from './admin-library.svelte';
-	import { describeUnsavedChanges } from './admin-history';
+	import { accountLabel, libraryFor, loadLibraries, peekLibrary } from './admin-library.svelte';
+	import { modalInPage, typingInPage, type SaveEngine } from './admin-save.svelte';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
@@ -28,168 +29,61 @@
 
 	interface Props {
 		editor: AdminEditor;
-		saving: boolean;
-		saveError: string;
-		saveWarnings: string[];
-		savedAt: number;
-		/** Saves the edits; says how it went. */
-		onsave: () => Promise<'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed'>;
-		/** "Settings changed somewhere else" is open: nothing saves until it's answered. */
-		conflict?: boolean;
-		onreload: () => void;
+		/** Saves the edits as they're made, one at a time, and undoes them. */
+		engine: SaveEngine;
+		/** Loads the settings again from the server (after a restore). */
+		onreload: () => Promise<void>;
+		/** Reload in the "changed somewhere else" bar: theirs replaces the edits. */
+		onreloadtheirs: () => void;
 		onlogout: () => void;
 	}
 
-	let {
-		editor,
-		saving,
-		saveError = $bindable(''),
-		saveWarnings,
-		savedAt,
-		onsave,
-		conflict = false,
-		onreload,
-		onlogout
-	}: Props = $props();
-	// A failed save's message is about those edits: it goes once they're saved or reverted.
-	$effect(() => {
-		if (!editor.dirty) untrack(() => (saveError = ''));
-	});
+	let { editor, engine, onreload, onreloadtheirs, onlogout }: Props = $props();
 
-	// Changes apply as they're made, as in System Settings: a moment after the last one, or once
-	// a text field is left (never half-typed), and never while a sheet or an alert is open (it
-	// saves when that closes). A change that can't be saved waits, with the bar saying why.
-	let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
-	const modalOpen = () => !!document.querySelector('[data-if-modal], [aria-modal="true"]');
-	const typingIn = (): HTMLElement | null => {
-		const el = document.activeElement as HTMLElement | null;
-		// A field whose value Return just committed (FieldRow marks it) isn't being typed in.
-		if (!el?.closest('.if-shell') || el.hasAttribute('data-committed')) return null;
-		const text =
-			el.matches(
-				'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button])'
-			) && el.getAttribute('aria-label') !== 'Search settings';
-		return text || el.matches('textarea, [contenteditable="true"]') ? el : null;
-	};
-	function scheduleSave(ms = 450) {
-		clearTimeout(autosaveTimer);
-		autosaveTimer = setTimeout(() => autosave(), ms);
-	}
+	// Changes apply as they're made, as in System Settings: the engine saves a moment after the
+	// last one, or once a text field is left (never half-typed), and never while a sheet or an
+	// alert is open. A change that can't be saved waits, with the bar saying why.
 	$effect(() => {
 		// Every edit (the changed keys are worked out again each time) starts the wait over.
+		// (Set back by hand, the engine drops a failed save's message instead.)
 		void editor.changedKeys;
-		if (!editor.dirty) return;
-		untrack(() => scheduleSave());
+		untrack(() => engine.edited());
 	});
-	$effect(() => {
-		// Answering "Settings changed somewhere else" with Keep Mine saves; Reload drops them.
-		if (!conflict && editor.dirty) untrack(() => scheduleSave(150));
-	});
-	async function autosave(force = false) {
-		if (!editor.dirty || conflict) return;
-		if (saving || modalOpen()) return scheduleSave(400);
-		if (barProblems.length) return;
-		const field = force ? null : typingIn();
-		if (field) {
-			// Saved once the field is left or Return commits it.
-			const go = () => {
-				field.removeEventListener('change', go);
-				field.removeEventListener('focusout', go);
-				scheduleSave(120);
-			};
-			field.addEventListener('change', go);
-			field.addEventListener('focusout', go);
-			return;
-		}
-		await saveWithUndo();
-	}
-	/** Saves now whatever is waiting (⌘S, Lock). */
-	async function flush() {
-		clearTimeout(autosaveTimer);
-		if (editor.dirty && !barProblems.length && !conflict) await saveWithUndo();
-	}
-
-	// Each save can be undone: the settings as they were before it, newest last. ⌘Z (outside a
-	// text field) and the toast's Undo step back one save at a time.
-	const undoStack: { saved: string; what: string }[] = [];
-	// A note for the next save's toast instead of the change itself ("Restored the settings…").
-	let nextNote: string | null = null;
-	async function saveWithUndo(undoing = false) {
-		const before = editor.saved;
-		const what = nextNote ?? unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'change');
-		const noted = nextNote !== null;
-		nextNote = null;
-		// The accounts whose connection this save changed: only their warnings belong in its toast
-		// (the status card already says when another account can't connect).
-		const reconnected = editor.changedKeys
-			.map((k) => /^Accounts\.(\d+)\.(immichServerUrl|apiKey|apiKeyFile)$/.exec(k)?.[1])
-			.filter((i): i is string => i !== undefined)
-			.map((i) => accountNames[Number(i)]);
-		// Settings apply quietly, as in System Settings (⌘Z still steps back); the toast and its
-		// Undo are for what's costly to redo: an account added or removed, a secret or password,
-		// several settings at once, a restore.
-		const weighty =
-			noted ||
-			editor.changeCount > 1 ||
-			editor.changedKeys.some((k) =>
-				/^Accounts\.length$|authenticationSecret|adminPassword/.test(k)
-			);
-		const result = await onsave();
-		if (result !== 'saved') {
-			if (result === 'failed') showToast({ text: saveError || 'Couldn’t save.', tone: 'error' });
-			return;
-		}
-		if (!undoing) undoStack.push({ saved: before, what });
-		// Connection warnings come with every save while an account can't be reached: the status
-		// card shows that, so a save only mentions them when it changed the accounts.
-		const ownWarnings = saveWarnings.filter((w) =>
-			reconnected.some((n) => n && w.startsWith(`${n}:`))
-		);
-		if (ownWarnings.length)
-			showToast({ text: ownWarnings.join(' '), tone: 'warn', undo: !undoing });
-		else if (weighty || undoing)
-			showToast({ text: undoing ? undidText(what) : what, undo: !undoing });
-	}
-	// "Progress bar: off" undone reads "Progress bar turned back on"; anything else "Undid …".
-	function undidText(what: string) {
-		const m = /^(.+): (on|off)$/.exec(what);
-		return m ? `${m[1]} turned back ${m[2] === 'on' ? 'off' : 'on'}` : `Undid ${what}`;
-	}
-	async function undo() {
-		const last = undoStack.pop();
-		if (!last || saving) return;
-		clearTimeout(autosaveTimer);
-		const now = editor.saved;
-		editor.load(JSON.parse(last.saved));
-		editor.saved = now;
-		nextNote = last.what;
-		await saveWithUndo(true);
-	}
 
 	// Alerts: Lock while a change can't be saved yet.
 	let alert: { title: string; message?: string; buttons: AlertButton[] } | null = $state(null);
 	async function lock() {
-		if (editor.dirty && barProblems.length) {
-			alert = {
-				title: 'Your last change can’t be saved',
-				message: `${barProblems[0].text} If you lock now, it will be lost.`,
-				buttons: [
-					{
-						label: 'Lock Anyway',
-						role: 'destructive',
-						onclick: () => {
-							alert = null;
-							editor.discard();
-							onlogout();
-						}
-					},
-					{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (alert = null) }
-				]
-			};
+		// A refusal, a problem to fix or the paused conflict asks straight away; a failure that
+		// may go through (the server didn't answer) is tried once more first.
+		if (editor.dirty && barVisible && !(saveFailed && engine.errorRetry)) {
+			askLockAnyway();
 			return;
 		}
-		await flush();
-		if (!editor.dirty) onlogout();
+		// Waits for a save in flight, then saves what's left: Lock never leaves a change behind.
+		if (await engine.flush()) signOut();
+		// It didn't go through (refused, or the server didn't answer): the same question. (The
+		// conflict asks its own; a signed-out page is already on its way to the sign-in.)
+		else if (editor.dirty && barVisible && engine.conflict !== 'asking') askLockAnyway();
+	}
+	function askLockAnyway() {
+		const several = editor.changeCount > 1;
+		alert = {
+			title: several ? 'These changes can’t be saved' : 'Your last change can’t be saved',
+			message: `${barText} If you lock now, ${several ? 'they' : 'it'} will be lost.`,
+			buttons: [
+				{
+					label: 'Lock Anyway',
+					role: 'destructive',
+					onclick: () => {
+						alert = null;
+						engine.reset();
+						editor.discard();
+						signOut();
+					}
+				},
+				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (alert = null) }
+			]
+		};
 	}
 	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
 	// the bar goes, so focus lands on the page title rather than on nothing.
@@ -200,83 +94,15 @@
 			?.focus({ preventScroll: true });
 	}
 
-	type PageId = 'photos' | 'look' | 'screens' | 'security' | 'history' | 'advanced';
-	const pages: { id: PageId; title: string; glyph: GlyphName; intro: string; tile: string }[] = [
-		{
-			id: 'photos',
-			title: 'Photos',
-			glyph: 'images',
-			tile: '#0a84ff',
-			intro: 'Choose which photos the frame shows.'
-		},
-		{
-			id: 'look',
-			title: 'Slideshow & Look',
-			glyph: 'play',
-			tile: '#bf5af2',
-			intro: 'How photos appear on every screen.'
-		},
-		{
-			id: 'screens',
-			title: 'Screens',
-			glyph: 'tv',
-			tile: '#ff9f0a',
-			intro: 'The devices showing the frame, and how to add another.'
-		},
-		{
-			id: 'security',
-			title: 'Privacy & Security',
-			glyph: 'shieldCheck',
-			tile: '#636366',
-			intro: 'Who can see the photos, and who can change these settings.'
-		},
-		{
-			id: 'history',
-			title: 'History & Backup',
-			glyph: 'refreshCw',
-			tile: '#30d158',
-			intro: 'Every saved change, ready to undo, and a copy of the settings to keep.'
-		},
-		{
-			id: 'advanced',
-			title: 'Advanced',
-			glyph: 'gear',
-			tile: '#8e8e93',
-			intro: 'Caching, refreshing and home automation.'
-		}
-	];
-
 	// Where you are lives in the URL hash, one level per segment: "#look/captions",
 	// "#photos/account-2". On phones an empty hash is the root list, like iOS Settings. Every
 	// move is a history entry, so the browser's Back and the iPhone's swipe go up one level.
-	interface Place {
-		page: PageId | null;
-		account: number | null;
-		captions: boolean;
-		weather: boolean;
-	}
 	const readPlace = (): Place => {
-		const [raw, sub = ''] =
-			typeof window === 'undefined' ? [''] : window.location.hash.slice(1).split('/');
-		// Links from before History & Backup, Privacy & Security and Advanced had their own pages.
-		const id =
-			raw === 'access' ? 'security' : raw === 'security' && sub === 'advanced' ? 'advanced' : raw;
-		const page = (pages.find((p) => p.id === id)?.id ?? null) as PageId | null;
-		const account =
-			page === 'photos' && /^account-\d+$/.test(sub) ? Number(sub.slice(8)) - 1 : null;
-		const place = {
-			page,
-			account,
-			captions: page === 'look' && sub === 'captions',
-			weather: page === 'look' && sub === 'weather'
-		};
+		if (typeof window === 'undefined') return parsePlace('');
+		const place = parsePlace(window.location.hash);
 		// An address the page can't show as written (#photos/account-1x, #nowhere) is corrected
 		// in place to what it shows, not left in the address bar (and the history) as it was.
-		if (
-			typeof window !== 'undefined' &&
-			window.location.hash &&
-			window.location.hash !== hashOf(place)
-		)
+		if (window.location.hash && window.location.hash !== hashOf(place))
 			history.replaceState(
 				history.state,
 				'',
@@ -284,12 +110,6 @@
 			);
 		return place;
 	};
-	const hashOf = (p: Place) =>
-		p.page === null
-			? ''
-			: `#${p.page}${p.page === 'photos' && p.account !== null ? `/account-${p.account + 1}` : ''}${
-					p.page === 'look' && p.captions ? '/captions' : ''
-				}${p.page === 'look' && p.weather ? '/weather' : ''}`;
 	const start = readPlace();
 	let hashPage: PageId | null = $state(start.page);
 	let page: PageId = $derived(hashPage ?? 'photos');
@@ -405,6 +225,23 @@
 		requestAnimationFrame(() => window.scrollTo({ top: y }));
 	}
 
+	// The Mac sidebar is one stop for Tab, as in System Settings: ↑ and ↓ (Home, End) move the
+	// selection and open that page; Tab lands on the selected section.
+	function sidebarKey(e: KeyboardEvent) {
+		const at = pages.findIndex((p) => p.id === page);
+		const keys: Record<string, number> = {
+			ArrowDown: Math.min(at + 1, pages.length - 1),
+			ArrowUp: Math.max(at - 1, 0),
+			Home: 0,
+			End: pages.length - 1
+		};
+		const to = keys[e.key];
+		if (to === undefined) return;
+		e.preventDefault();
+		go(pages[to].id);
+		tick().then(() => document.getElementById(`sidebar-${pages[to].id}`)?.focus());
+	}
+
 	// Choosing a section, even the current one, goes to its top level, as System Settings does.
 	function go(id: PageId | null) {
 		lookCaptions = false;
@@ -480,20 +317,22 @@
 		}
 		const visible = (el: Element) => el.getClientRects().length > 0;
 		// The control to land on: a field marked invalid in the same group (what the save bar
-		// points at), else the chosen option, else the first control on screen (a segmented
-		// control keeps a hidden phone-only <select>).
+		// points at), else the chosen option, else the first control on screen that can be used (a
+		// segmented control keeps a hidden phone-only <select>). A row whose control is dimmed
+		// (Video sound while no account shows videos) gets the focus itself, and the flash.
 		const group = target.closest('section') ?? target;
 		const invalid = [...group.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find(visible);
+		const usable = ':not([disabled]):not([aria-disabled="true"])';
 		const control =
 			invalid ??
 			[
 				...target.querySelectorAll<HTMLElement>(
-					'[role=radio][aria-checked="true"], [role=radio][tabindex="0"]'
+					`[role=radio][aria-checked="true"]${usable}, [role=radio][tabindex="0"]${usable}`
 				)
 			].find(visible) ??
 			[
 				...target.querySelectorAll<HTMLElement>(
-					'button:not([disabled]), input:not([disabled]), select:not([disabled]), [role=switch], a[href]'
+					['button', 'input', 'select', '[role=switch]', 'a[href]'].map((c) => c + usable).join()
 				)
 			].find(visible);
 		// Centred in the space above the save bar, so the field (and its error) isn't under it.
@@ -522,26 +361,32 @@
 	let scrolled = $state(false);
 	let backWidth = $state(44);
 	let viewportWidth = $state(390);
-	// The parent's name while it fits; otherwise "Back", as iOS does (never a cut-off name).
-	// Worked out from the text itself (not from the bar's laid-out widths, which settle a frame
-	// late): the parent's name stays while it and the centred title both fit, as in iOS.
-	let measure: CanvasRenderingContext2D | null = null;
-	const textWidth = (text: string, weight: number) => {
-		if (typeof document === 'undefined') return 0;
-		measure ??= document.createElement('canvas').getContext('2d');
-		if (!measure) return 0;
-		measure.font = `${weight} 17px ${getComputedStyle(document.body).fontFamily}`;
-		return measure.measureText(text).width;
-	};
-	let backTooLong = $derived.by(() => {
-		const label = textWidth(backLabel, 400) + 34; // chevron, gap and padding
-		const room = viewportWidth - 16;
-		// The parent's name, always (the centred title truncates instead), unless the name itself
-		// would take more than about half the bar: then "Back", as iOS does.
-		void title;
-		return label > room * 0.45;
+	// As iOS lays out a nav bar: the title is centred on the screen and never cut off; the back
+	// button gets the room on either side of it. The parent's name while it fits there, else
+	// "Back", else the chevron alone. Each width is measured from a hidden copy in the bar's font.
+	let labelWidth = $state(0);
+	let backWordWidth = $state(0);
+	let titleWidth = $state(0);
+	let labelMeasure: HTMLElement | undefined = $state();
+	let backWordMeasure: HTMLElement | undefined = $state();
+	let titleMeasure: HTMLElement | undefined = $state();
+	// Read once per label and title (not observed: a resize observer here would chase the
+	// button's own width changes in a loop).
+	$effect(() => {
+		void [backLabel, title, viewportWidth];
+		const els = [labelMeasure, backWordMeasure, titleMeasure];
+		if (els.some((el) => !el)) return;
+		const frame = requestAnimationFrame(() => {
+			[labelWidth, backWordWidth, titleWidth] = els.map((el) => el!.getBoundingClientRect().width);
+		});
+		return () => cancelAnimationFrame(frame);
 	});
-	let backText = $derived(backTooLong ? 'Back' : backLabel);
+	// The bar's padding (8 each side), a gap before the title (8), and the button's chevron and
+	// padding (34) around its words.
+	let sideRoom = $derived((viewportWidth - 16 - titleWidth) / 2 - 8);
+	let backText = $derived(
+		labelWidth + 34 <= sideRoom ? backLabel : backWordWidth + 34 <= sideRoom ? 'Back' : ''
+	);
 	$effect(() => {
 		const onScroll = () => (scrolled = window.scrollY > 44);
 		onScroll();
@@ -551,6 +396,30 @@
 
 	const preview = new AdminPreview();
 	let liveScreens: number | null = $state(null);
+	// The screens couldn't be asked (the request failed): the status card says what it knows
+	// without them instead of "Checking…" for ever, and they're asked again every 30 seconds,
+	// while this page is open and signed in (stopped on Lock, on leaving, and on a 401).
+	let screensUnknown = $state(false);
+	let screensPoll: Poller | null = null;
+	async function askScreens(): Promise<PollResult> {
+		try {
+			const res = await adminApi.getScreens();
+			if (res.status === 401) return 'stop';
+			// Typed 200 or 401, but a proxy or a restart can answer anything.
+			if ((res.status as number) !== 200) throw new Error(String(res.status));
+			screensUnknown = false;
+			countLive(res.data);
+			return 'done';
+		} catch {
+			screensUnknown = true;
+			return 'retry';
+		}
+	}
+	/** Signing out (Lock): nothing of this page keeps asking the server afterwards. */
+	function signOut() {
+		screensPoll?.stop();
+		onlogout();
+	}
 	let frameVersion = $state('');
 	let passwordFromEnvironment = $state(false);
 
@@ -563,7 +432,7 @@
 	onMount(() => {
 		const onHash = () => applyPlace();
 		const onBeforeUnload = (e: BeforeUnloadEvent) => {
-			if (editor.dirty) e.preventDefault();
+			if (editor.dirty || engine.saving) e.preventDefault();
 		};
 		// ⌘S / Ctrl+S saves, as in any editor; ⌘F / Ctrl+F goes to the search field, as in
 		// System Settings (on a phone there's no keyboard shortcut to honour).
@@ -572,12 +441,19 @@
 			const key = e.key.toLowerCase();
 			if (key === 's') {
 				e.preventDefault();
-				flush();
-			} else if (key === 'z' && !e.shiftKey && !typingIn() && !modalOpen() && undoStack.length) {
-				// ⌘Z steps back one save, as in any Mac app (a text field keeps its own undo).
+				engine.flush();
+			} else if (
+				key === 'z' &&
+				!e.shiftKey &&
+				!typingInPage() &&
+				!modalInPage() &&
+				engine.canUndo
+			) {
+				// ⌘Z steps back one save, as in any Mac app (a text field keeps its own undo);
+				// pressed during a save, it waits for it, then undoes it.
 				e.preventDefault();
-				toast = null;
-				undo();
+				engine.dismiss();
+				engine.undo();
 			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
 				const field = [
 					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
@@ -600,11 +476,9 @@
 				passwordFromEnvironment = !!res.data.passwordFromEnvironment;
 			})
 			.catch(() => {});
-		adminApi
-			.getScreens()
-			.then((res) => res.status === 200 && countLive(res.data))
-			.catch(() => {});
+		screensPoll = poll(askScreens, 30_000);
 		return () => {
+			screensPoll?.stop();
 			window.removeEventListener('popstate', onHash);
 			window.removeEventListener('beforeunload', onBeforeUnload);
 			window.removeEventListener('keydown', onKey);
@@ -613,7 +487,7 @@
 
 	// After a save, the sample reflects the new choice.
 	$effect(() => {
-		if (savedAt) preview.load(4);
+		if (engine.savedAt) untrack(() => preview.load(4));
 	});
 
 	let savedSettings: ServerSettings = $derived(JSON.parse(editor.saved));
@@ -632,17 +506,14 @@
 		editAccountIndex = index;
 	}
 	// Accounts the frame can't read from: the status card says so, and Photos wears a badge.
-	// Each account's library is loaded here (state made inside a derived isn't tracked by it), then
-	// read: a new connection bumps `libraries` so the badge and the card look again.
-	let libraries = $state(0);
+	// Each account's library is loaded here, from an effect (never from a derived), whenever an
+	// account's address or key is committed; the lookups below are reactive and read it.
 	$effect(() => {
-		for (const account of editor.settings.Accounts ?? []) libraryFor(account);
-		untrack(() => libraries++);
+		const accounts = editor.settings.Accounts ?? [];
+		for (const a of accounts) void [a.immichServerUrl, a.apiKey, a.apiKeyFile];
+		untrack(() => loadLibraries(accounts, { prune: true }));
 	});
-	let broken = $derived.by(() => {
-		void libraries;
-		return brokenAccounts(editor.settings.Accounts ?? []);
-	});
+	let broken = $derived(brokenAccounts(editor.settings.Accounts ?? []));
 
 	function removeAccount(index: number) {
 		// Back at the top of Photos, where the status card and the list are.
@@ -656,31 +527,69 @@
 		const saved = editor.saved;
 		editor.load(settings);
 		editor.saved = saved; // unsaved for a moment: autosave sends it, and Undo can take it back
-		if (editor.dirty) nextNote = 'Restored the settings from the file';
+		if (editor.dirty) engine.noteNext('Restored the settings from the file');
 		return editor.dirty;
 	}
 
 	// The toast: what was just saved, with Undo, for a few seconds (longer for a warning, and not
 	// while the pointer or keyboard focus is on it). A failed save stays until it's retried.
-	let toast: { text: string; tone?: 'warn' | 'error'; undo?: boolean; id: number } | null =
-		$state(null);
-	let toastHeld = $state(false);
-	let toastId = 0;
-	function showToast(t: { text: string; tone?: 'warn' | 'error'; undo?: boolean }) {
-		toast = { ...t, id: ++toastId };
+	let accountNames = $derived(
+		(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
+	);
+	// The account whose own page is open (Photos with one account, or drilled into one). There a
+	// message about it drops its name ("Grandma: …"), and one its fields already show isn't
+	// repeated in a toast.
+	let openAccount = $derived.by(() => {
+		if (page !== 'photos') return null;
+		const count = editor.settings.Accounts?.length ?? 0;
+		const i = photosAccount ?? (count === 1 ? 0 : null);
+		return i !== null && i < count ? i : null;
+	});
+	function ownWords(text: string): string | null {
+		const name = openAccount === null ? null : accountNames[openAccount];
+		const prefix = [`${name}: `, `${name}’s `].find((p) => text.startsWith(p));
+		if (!name || !prefix) return null;
+		const rest = text.slice(prefix.length);
+		return rest.charAt(0).toUpperCase() + rest.slice(1);
 	}
+	const local = (text: string) => ownWords(text) ?? text;
+	// A refused save about the open account's key file: said at that field (account-detail).
+	let savedAccounts = $derived(
+		((JSON.parse(editor.saved) as ServerSettings).Accounts ?? []) as ServerAccountSettings[]
+	);
+	let accountSaveError = $derived(engine.error ? ownWords(engine.error) : null);
+	let toast = $derived.by(() => {
+		const t = engine.toast;
+		if (!t) return null;
+		const own = ownWords(t.text);
+		if (own !== null && openAccount !== null) {
+			// The account's page shows its connection (checked as the address or key is committed)
+			// at the fields themselves.
+			// Its key row says how a new key went (Checking…, then Saved or Not Accepted): a toast
+			// saying "API key replaced" there could contradict it, and has no Undo to offer.
+			const keyWords = /^(API key replaced|Key file saved|Server address and API key changed)$/;
+			if (t.tone === 'warn')
+				return t.plain && !keyWords.test(local(t.plain))
+					? { ...t, tone: undefined, text: local(t.plain) }
+					: null;
+			if (!t.tone && keyWords.test(own)) return null;
+		}
+		return own === null ? t : { ...t, text: own };
+	});
+	let toastHeld = $state(false);
 	$effect(() => {
-		if (!toast || toastHeld || toast.tone === 'error') return;
-		const timer = setTimeout(() => (toast = null), toast.tone === 'warn' ? 9_000 : 5_000);
+		const t = engine.toast;
+		if (!t || toastHeld) return;
+		const timer = setTimeout(() => engine.dismiss(), t.tone === 'warn' ? 9_000 : 5_000);
 		return () => clearTimeout(timer);
 	});
 	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
 	$effect(() => {
-		if (editor.dirty) untrack(() => toast?.tone !== 'error' && (toast = null));
+		if (editor.dirty) untrack(() => engine.dismiss());
 	});
+	// The bar only appears while a change can't be saved: it says why and offers Revert (or, when
+	// the settings changed somewhere else and the alert was cancelled, Reload and Keep Mine).
 
-	// The bar only appears while a change can't be saved: it says why and offers Revert.
-	let barVisible = $derived.by(() => editor.dirty && barProblems.length > 0);
 	// When the bar first appears, the focused control must not end up under it: scroll it up.
 	$effect(() => {
 		if (!barVisible) return;
@@ -693,30 +602,6 @@
 		}, 250);
 		return () => clearTimeout(timer);
 	});
-	let accountNames = $derived(
-		(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
-	);
-	// One phrase for the unsaved changes when there is one ("Grandpa added"); otherwise the bar
-	// counts them, and so does Discard.
-	// The live value behind a flat key ("General.showClock", "Accounts.0.showVideos").
-	const valueAt = (key: string): unknown => {
-		const [scope, a, b] = key.split('.');
-		if (scope === 'General') return (editor.settings.General as Record<string, unknown>)?.[a];
-		return (editor.settings.Accounts?.[Number(a)] as Record<string, unknown> | undefined)?.[b];
-	};
-	let unsavedPhrase = $derived(
-		editor.dirty
-			? describeUnsavedChanges(
-					editor.changedKeys,
-					(JSON.parse(editor.saved).Accounts ?? []).length,
-					(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a))),
-					valueAt,
-					((JSON.parse(editor.saved).Accounts ?? []) as ServerAccountSettings[]).map((a, i) =>
-						accountLabel(a, i, peekLibrary(a))
-					)
-				)
-			: null
-	);
 	// While the bar floats over the bottom of the page, keyboard focus must not land under it
 	// (WCAG 2.4.11): scrolling keeps a bar's height clear, and a control tabbed to behind it is
 	// scrolled up into view.
@@ -758,6 +643,64 @@
 			};
 		})
 	]);
+	let paused = $derived(engine.conflict === 'paused');
+	// A save that failed or was refused: said in the bar on every page (the open account's own
+	// page included, where the field says it too), with Revert, and Try Again when it may work.
+	let saveFailed = $derived(!paused && barProblems.length === 0 && !!engine.error);
+	let barVisible = $derived(editor.dirty && (barProblems.length > 0 || paused || saveFailed));
+	let barText = $derived(
+		paused
+			? 'These settings were changed somewhere else.'
+			: barProblems.length
+				? local(barProblems[0].text)
+				: local(engine.error)
+	);
+	// What VoiceOver reads: one live region that's always there (a region added along with its
+	// text is often not read), emptied first so the same words twice are read twice.
+	let spoken = $state('');
+	// Keyed on what is said, not on the toast object: the derived toast is a new object whenever
+	// anything it reads changes (another account's name, the page opened), which would read the
+	// same words again. Only a toast on screen is read: while the bar shows, the bar speaks.
+	let toastSaid = $derived(toast && !barVisible ? `${toast.id}\n${toast.text}` : '');
+	$effect(() => {
+		const said = toastSaid;
+		if (!said) return;
+		const text = said.slice(said.indexOf('\n') + 1);
+		untrack(() => (spoken = ''));
+		const frame = requestAnimationFrame(() => (spoken = text));
+		return () => cancelAnimationFrame(frame);
+	});
+	// The bar's message, from regions always in the page (the account's own page included, where
+	// the bar can come up with the first refusal): read once each time the message itself changes,
+	// not when the same save is refused again, not when only the count of changes moves, and not
+	// when moving to another page words it differently. A failed save is an alert; a problem to
+	// fix (or the paused conflict) is polite. Emptied when the bar goes: nothing stale is left.
+	let barSpoken = $state('');
+	let barSpokenAlert = $state('');
+	let barSaid = $derived(
+		!barVisible
+			? ''
+			: paused
+				? 'paused'
+				: barProblems.length
+					? `problem\n${barProblems[0].text}`
+					: `failed\n${engine.error}`
+	);
+	$effect(() => {
+		const said = barSaid;
+		untrack(() => {
+			barSpoken = '';
+			barSpokenAlert = '';
+		});
+		if (!said) return;
+		const text = `Not saved. ${untrack(() => barText)}`;
+		const frame = requestAnimationFrame(() => {
+			if (said.startsWith('failed')) barSpokenAlert = text;
+			else barSpoken = text;
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
 	let statusText = $derived(
 		liveScreens === null
 			? ''
@@ -793,94 +736,12 @@
 	<!-- Phone: the root list, then each page pushed with a back button. On a page this wrapper
 	     holds only the nav bar, so it is what sticks (a sticky child of a box its own height
 	     scrolled away with it). -->
-	<div class="md:hidden {hashPage === null ? '' : 'sticky top-0 z-30'}">
-		{#if hashPage === null}
-			<div class="px-4 pt-10 pb-28" in:fade={{ duration: 150 }}>
-				<!-- iOS collapses the large title while the search field is in use. -->
-				{#if !phoneSearchEngaged}
-					<h1
-						data-page-title
-						tabindex="-1"
-						class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em] outline-none"
-						transition:slide={{ duration: 180 }}
-					>
-						ImmichFrame
-					</h1>
-				{/if}
-				<SettingsSearch
-					onpick={jumpTo}
-					general={editor.settings.General ?? {}}
-					accounts={accountNames}
-					variant="list"
-					bind:searching={phoneSearching}
-					bind:query={phoneQuery}
-					bind:engaged={phoneSearchEngaged}
-				/>
-				{#if !phoneSearching}
-					<div class="mt-5">
-						<FrameStatus
-							{broken}
-							accounts={editor.settings.Accounts ?? []}
-							{liveScreens}
-							{preview}
-							onfix={editAccount}
-							onaddaccount={addAccount}
-							onaddscreen={() => go('screens')}
-						/>
-					</div>
-					<nav class="bg-group rounded-group mt-6 px-4" aria-label="Sections">
-						{#each pages as p (p.id)}
-							<!-- iOS insets the separator to where the text starts, not under the icon. -->
-							<a
-								href="#{p.id}"
-								id="nav-{p.id}"
-								class="group flex min-h-11 items-center gap-3"
-								onclick={(e) => {
-									e.preventDefault();
-									go(p.id);
-								}}
-							>
-								{@render tile(p, 29)}
-								<span
-									class="border-sep flex min-h-11 flex-1 items-center border-t py-2 group-first:border-t-0"
-								>
-									<span class="flex-1 text-[1.0625rem]">{p.title}</span>
-									{#if p.id === 'photos' && broken.length}
-										{@render badge(broken.length)}
-									{/if}
-									<Glyph name="chevronRight" size={16} class="text-label-3" />
-								</span>
-							</a>
-						{/each}
-					</nav>
-					<div class="bg-group rounded-group mt-6 px-4">
-						<a
-							href={resolve('/')}
-							target="_blank"
-							class="flex min-h-11 items-center justify-between py-2 text-[1.0625rem] text-primary"
-						>
-							Open Frame <Glyph name="externalLink" size={16} />
-						</a>
-						<button
-							type="button"
-							class="border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] text-primary"
-							onclick={lock}
-						>
-							Lock <Glyph name="lock" size={16} />
-						</button>
-					</div>
-					<p class="text-label-2 mt-3 px-4 text-[0.8125rem]">
-						{statusText}{statusText && frameVersion ? ' · ' : ''}{frameVersion
-							? `ImmichFrame ${frameVersion}`
-							: ''}
-					</p>
-				{/if}
-			</div>
-		{:else}
+	{#if hashPage !== null}
+		<div class="sticky top-0 z-30 md:hidden">
 			<!-- Transparent at the top; the small title, material and hairline fade in once the
 			     large title scrolls under the bar, as in iOS. -->
-			<!-- The title is centred on the screen, as in iOS, but never wider than the room left
-			     after the back button on both sides: a long name truncates instead of overlapping. -->
+			<!-- The title is centred on the screen, as in iOS, and never cut off: the back button
+			     gives way to it (see backText). -->
 			<header
 				class="sticky top-0 z-30 flex min-h-11 items-center border-b px-2 transition-[background-color,border-color] duration-200 {scrolled
 					? 'border-sep bg-[rgb(249_249_249/0.92)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(22_22_22/0.92)]'
@@ -889,25 +750,41 @@
 				<button
 					type="button"
 					bind:clientWidth={backWidth}
-					class="relative z-10 flex min-h-11 max-w-[45%] min-w-11 items-center gap-0.5 rounded-md px-1 text-[1.0625rem] whitespace-nowrap text-primary"
+					class="relative z-10 flex min-h-11 min-w-11 shrink-0 items-center gap-0.5 rounded-md px-1 text-[1.0625rem] whitespace-nowrap text-primary"
 					aria-label="Back to {backLabel}"
 					onclick={back}
 				>
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
-					<!-- The parent's name, as iOS does; "Back" once the centred title shows and both
-					     won't fit. -->
-					<span class="truncate">{backText}</span>
+					<!-- The parent's name, as iOS does; "Back", or the chevron alone, when the centred
+					     title leaves too little room. -->
+					{#if backText}<span>{backText}</span>{/if}
 				</button>
 				<span
-					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
+					bind:this={labelMeasure}
+					class="pointer-events-none invisible absolute text-[1.0625rem] whitespace-nowrap"
+					aria-hidden="true">{backLabel}</span
+				>
+				<span
+					bind:this={backWordMeasure}
+					class="pointer-events-none invisible absolute text-[1.0625rem] whitespace-nowrap"
+					aria-hidden="true">Back</span
+				>
+				<span
+					bind:this={titleMeasure}
+					class="pointer-events-none invisible absolute text-[1.0625rem] font-semibold whitespace-nowrap"
+					aria-hidden="true">{title}</span
+				>
+				<!-- A title longer than the room beside the chevron wraps rather than being cut off. -->
+				<span
+					class="pointer-events-none absolute left-1/2 -translate-x-1/2 text-center text-[1.0625rem] leading-tight font-semibold text-balance transition-opacity duration-200 {scrolled
 						? 'opacity-100'
 						: 'opacity-0'}"
-					style="max-width: calc(100% - {2 * backWidth + 24}px)"
+					style="width: max-content; max-width: calc(100% - {2 * backWidth + 16}px)"
 					aria-hidden={!scrolled}>{title}</span
 				>
 			</header>
-		{/if}
-	</div>
+		</div>
+	{/if}
 
 	<div class="flex">
 		<!-- Desktop sidebar: its own surface, flush left. Brand, search, sections; status and
@@ -935,6 +812,9 @@
 										? 'bg-accent'
 										: 'hover:bg-black/5 dark:hover:bg-white/10'}"
 									aria-current={selected ? 'page' : undefined}
+									id="sidebar-{p.id}"
+									tabindex={selected ? 0 : -1}
+									onkeydown={sidebarKey}
 									onclick={(e) => {
 										e.preventDefault();
 										go(p.id);
@@ -973,170 +853,267 @@
 					</button>
 					<!-- Status as small print, like the version: Screens in the list above has the details. -->
 					<div class="mt-2 px-2 text-[0.75rem] leading-relaxed text-[#58585d] dark:text-[#a1a1a6]">
-						{#if statusText}
-							<p class="flex items-center gap-1.5">
+						<!-- Both lines keep their room before they're known: Open Frame and Lock never move. -->
+						<p class="flex min-h-[1lh] items-center gap-1.5">
+							{#if statusText}
 								<span
 									class="h-1.5 w-1.5 rounded-full {liveScreens ? 'bg-[#30d158]' : 'bg-[#8e8e93]'}"
 								></span>
 								{statusText}
-							</p>
-						{/if}
-						{#if frameVersion}<p>ImmichFrame {frameVersion}</p>{/if}
+							{/if}
+						</p>
+						<p class="min-h-[1lh]">{frameVersion ? `ImmichFrame ${frameVersion}` : ''}</p>
 					</div>
 				</div>
 			</aside>
 		</div>
 
+		<!-- One main landmark: on a phone's top level it holds the list of pages (iOS Settings'
+		     root); on a computer, and on a phone's pages, the page itself. -->
 		<main
-			class="relative min-w-0 flex-1 px-4 pb-36 md:px-10 md:pt-10 {hashPage === null
-				? 'hidden md:block'
-				: 'pt-4'}"
+			class="relative min-w-0 flex-1 pb-36 md:px-10 md:pt-10 {hashPage === null ? '' : 'px-4 pt-4'}"
 		>
-			<!-- A Mac: the pane's title in a toolbar with back and forward, as System Settings has it
-			     (the large title stays for phones and touch iPads). -->
-			<div
-				class="if-mac-only sticky top-0 z-20 -mx-10 -mt-10 mb-6 h-[52px] items-center gap-1 border-b px-5 transition-[background-color,border-color] {scrolled
-					? 'border-sep bg-[rgb(245_245_247/0.85)] backdrop-blur-[20px] dark:bg-[rgb(30_30_30/0.85)]'
-					: 'border-transparent'}"
-			>
-				<button
-					type="button"
-					class="flex h-7 w-7 items-center justify-center rounded-md text-[#6e6e73] hover:bg-black/5 disabled:opacity-30 dark:text-[#a1a1a6] dark:hover:bg-white/10"
-					aria-label={drill ? `Back to ${drill.back}` : 'Back'}
-					disabled={!drill && histDepth <= 0}
-					onclick={() => {
-						if (history.state?.immichFrameAdmin) {
-							forwardSteps++;
-							histDepth--;
-							history.back();
-						} else back();
-					}}><Glyph name="chevronLeft" size={18} stroke={2.2} /></button
-				>
-				<button
-					type="button"
-					class="flex h-7 w-7 items-center justify-center rounded-md text-[#6e6e73] hover:bg-black/5 disabled:opacity-30 dark:text-[#a1a1a6] dark:hover:bg-white/10"
-					aria-label="Forward"
-					disabled={forwardSteps <= 0}
-					onclick={() => {
-						forwardSteps--;
-						histDepth++;
-						history.forward();
-					}}><Glyph name="chevronRight" size={18} stroke={2.2} /></button
-				>
-				<span class="ml-2 truncate text-[0.9375rem] font-semibold" aria-hidden="true">{title}</span>
-			</div>
-			<div class="mx-auto max-w-[44rem]">
-				{#key page}
-					<div in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
-						{#if drill}
-							<!-- Desktop only: the phone's nav bar already carries the back button. -->
-							<button
-								type="button"
-								class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] text-primary focus-visible:outline-2 focus-visible:outline-primary md:inline-flex"
-								onclick={back}
-							>
-								<Glyph name="chevronLeft" size={18} stroke={2.2} />
-								{drill.back}
-							</button>
-						{/if}
+			{#if hashPage === null}
+				<div class="px-4 pt-10 md:hidden" in:fade={{ duration: 150 }}>
+					<!-- iOS collapses the large title while the search field is in use. -->
+					{#if !phoneSearchEngaged}
 						<h1
 							data-page-title
 							tabindex="-1"
-							class="text-[2.125rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[2rem] md:tracking-[-0.025em]"
+							class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em] outline-none"
+							transition:slide={{ duration: 180 }}
 						>
-							{title}
+							ImmichFrame
 						</h1>
-						<!-- No subtitle under the title, as in System Settings and iOS Settings. -->
-						<div class="mb-7"></div>
+					{/if}
+					<SettingsSearch
+						onpick={jumpTo}
+						general={editor.settings.General ?? {}}
+						accounts={accountNames}
+						variant="list"
+						bind:searching={phoneSearching}
+						bind:query={phoneQuery}
+						bind:engaged={phoneSearchEngaged}
+					/>
+					{#if !phoneSearching}
+						<div class="mt-5">
+							<FrameStatus
+								{broken}
+								accounts={editor.settings.Accounts ?? []}
+								{liveScreens}
+								{screensUnknown}
+								{preview}
+								onfix={editAccount}
+								onaddaccount={addAccount}
+								onaddscreen={() => go('screens')}
+							/>
+						</div>
+						<nav class="bg-group rounded-group mt-6 px-4" aria-label="Sections">
+							{#each pages as p (p.id)}
+								<!-- iOS insets the separator to where the text starts, not under the icon. -->
+								<a
+									href="#{p.id}"
+									id="nav-{p.id}"
+									class="group flex min-h-11 items-center gap-3"
+									onclick={(e) => {
+										e.preventDefault();
+										go(p.id);
+									}}
+								>
+									{@render tile(p, 29)}
+									<span
+										class="border-sep flex min-h-11 flex-1 items-center border-t py-2 group-first:border-t-0"
+									>
+										<span class="flex-1 text-[1.0625rem]">{p.title}</span>
+										{#if p.id === 'photos' && broken.length}
+											{@render badge(broken.length)}
+										{/if}
+										<Glyph name="chevronRight" size={16} class="text-label-3" />
+									</span>
+								</a>
+							{/each}
+						</nav>
+						<div class="bg-group rounded-group mt-6 px-4">
+							<a
+								href={resolve('/')}
+								target="_blank"
+								class="flex min-h-11 items-center justify-between py-2 text-[1.0625rem] text-primary"
+							>
+								Open Frame <Glyph name="externalLink" size={16} />
+							</a>
+							<button
+								type="button"
+								class="border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] text-primary"
+								onclick={lock}
+							>
+								Lock <Glyph name="lock" size={16} />
+							</button>
+						</div>
+						<p class="text-label-2 mt-3 px-4 text-[0.8125rem]">
+							{statusText}{statusText && frameVersion ? ' · ' : ''}{frameVersion
+								? `ImmichFrame ${frameVersion}`
+								: ''}
+						</p>
+					{/if}
+				</div>
+			{/if}
+			<div class={hashPage === null ? 'hidden md:block' : ''}>
+				<!-- A Mac: the pane's title in a toolbar with back and forward, as System Settings has it
+			     (the large title stays for phones and touch iPads). -->
+				<div
+					class="if-mac-only sticky top-0 z-20 -mx-10 -mt-10 mb-6 h-[52px] items-center gap-1 border-b px-5 transition-[background-color,border-color] {scrolled
+						? 'border-sep bg-[rgb(245_245_247/0.85)] backdrop-blur-[20px] dark:bg-[rgb(30_30_30/0.85)]'
+						: 'border-transparent'}"
+				>
+					<button
+						type="button"
+						class="flex h-7 w-7 items-center justify-center rounded-md text-[#6e6e73] hover:bg-black/5 disabled:opacity-30 dark:text-[#a1a1a6] dark:hover:bg-white/10"
+						aria-label={drill ? `Back to ${drill.back}` : 'Back'}
+						disabled={!drill && histDepth <= 0}
+						onclick={() => {
+							if (history.state?.immichFrameAdmin) {
+								forwardSteps++;
+								histDepth--;
+								history.back();
+							} else back();
+						}}><Glyph name="chevronLeft" size={18} stroke={2.2} /></button
+					>
+					<button
+						type="button"
+						class="flex h-7 w-7 items-center justify-center rounded-md text-[#6e6e73] hover:bg-black/5 disabled:opacity-30 dark:text-[#a1a1a6] dark:hover:bg-white/10"
+						aria-label="Forward"
+						disabled={forwardSteps <= 0}
+						onclick={() => {
+							forwardSteps--;
+							histDepth++;
+							history.forward();
+						}}><Glyph name="chevronRight" size={18} stroke={2.2} /></button
+					>
+					<span class="ml-2 truncate text-[0.9375rem] font-semibold" aria-hidden="true"
+						>{title}</span
+					>
+				</div>
+				<div class="mx-auto max-w-[44rem]">
+					{#key page}
+						<div in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
+							{#if drill}
+								<!-- Desktop only: the phone's nav bar already carries the back button. -->
+								<button
+									type="button"
+									class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] text-primary focus-visible:outline-2 focus-visible:outline-primary md:inline-flex"
+									onclick={back}
+								>
+									<Glyph name="chevronLeft" size={18} stroke={2.2} />
+									{drill.back}
+								</button>
+							{/if}
+							<h1
+								data-page-title
+								tabindex="-1"
+								class="text-[2.125rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[2rem] md:tracking-[-0.025em]"
+							>
+								{title}
+							</h1>
+							<!-- No subtitle under the title, as in System Settings and iOS Settings. -->
+							<div class="mb-7"></div>
 
-						<div class="flex flex-col gap-7">
-							{#if page === 'photos'}
-								{#if photosAccount === null && (editor.settings.Accounts ?? []).length > 0}
-									<FrameStatus
-										accountsBelow
-										{broken}
+							<div class="flex flex-col gap-7">
+								{#if page === 'photos'}
+									{#if photosAccount === null && (editor.settings.Accounts ?? []).length > 0}
+										<FrameStatus
+											accountsBelow
+											{broken}
+											accounts={editor.settings.Accounts ?? []}
+											{liveScreens}
+											{screensUnknown}
+											{preview}
+											onfix={editAccount}
+											onaddaccount={addAccount}
+											onaddscreen={() => go('screens')}
+										/>
+									{/if}
+									{#key editor.version}
+										<PagePhotos
+											settings={editor.settings}
+											version={editor.version}
+											onaddaccount={(account) =>
+												(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
+											onremoveaccount={removeAccount}
+											saveError={accountSaveError}
+											{savedAccounts}
+											oneditaccount={(i, patch) => {
+												const account = editor.settings.Accounts?.[i];
+												if (account) Object.assign(account, patch);
+											}}
+											bind:selected={photosAccount}
+											startNew={startNewAccount}
+											onstartednew={() => (startNewAccount = false)}
+											openIndex={editAccountIndex}
+											onopened={() => (editAccountIndex = null)}
+										/>
+									{/key}
+									{#if photosAccount === null && broken.length < (editor.settings.Accounts ?? []).length}<UpNext
+											{preview}
+										/>{/if}
+								{:else if page === 'look'}
+									<div class="flex flex-col gap-7">
+										<!-- The preview, as wide as the groups under it on every Look screen; none on
+										     Weather while it's off. -->
+										{#if !(lookWeather && !editor.settings.General?.weatherApiKey)}
+											<LivePreview general={editor.settings.General ?? {}} {preview} />
+										{/if}
+										<div class="flex min-w-0 flex-col gap-7">
+											{#key editor.version}
+												<PageLook
+													general={editor.settings.General ?? (editor.settings.General = {})}
+													accounts={editor.settings.Accounts ?? []}
+													bind:captions={lookCaptions}
+													bind:weather={lookWeather}
+													onweatheroff={() => engine.noteNext('Turned off weather')}
+												/>
+											{/key}
+										</div>
+									</div>
+								{:else if page === 'screens'}
+									<PageScreens
+										secret={savedSettings.General?.authenticationSecret}
+										ongotoaccess={() => go('security')}
+										onscreens={countLive}
+									/>
+								{:else if page === 'security'}
+									{#key editor.version}
+										<PageSecurity settings={editor.settings} {passwordFromEnvironment} />
+									{/key}
+								{:else if page === 'advanced'}
+									{#key editor.version}
+										<PageAdvanced settings={editor.settings} />
+									{/key}
+								{:else}
+									<RecentActivity
+										refreshKey={engine.savedAt}
+										dirty={editor.dirty}
 										accounts={editor.settings.Accounts ?? []}
-										{liveScreens}
-										{preview}
-										onfix={editAccount}
-										onaddaccount={addAccount}
-										onaddscreen={() => go('screens')}
+										onrestored={async (when) => {
+											const before = editor.saved;
+											await onreload();
+											engine.restored(
+												before,
+												`Restored the settings from ${when
+													.replace(/^(Today|Yesterday), /, (_, d) => `${d.toLowerCase()} at `)
+													.replace(/, /, ' at ')}`
+											);
+										}}
+									/>
+									<SettingsBackup
+										saved={savedSettings}
+										onrestore={restoreFromFile}
+										unsaved={editor.dirty ? editor.changeCount : 0}
 									/>
 								{/if}
-								{#key editor.version}
-									<PagePhotos
-										settings={editor.settings}
-										version={editor.version}
-										onaddaccount={(account) =>
-											(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
-										onremoveaccount={removeAccount}
-										bind:selected={photosAccount}
-										startNew={startNewAccount}
-										onstartednew={() => (startNewAccount = false)}
-										openIndex={editAccountIndex}
-										onopened={() => (editAccountIndex = null)}
-									/>
-								{/key}
-								{#if photosAccount === null && broken.length < (editor.settings.Accounts ?? []).length}<UpNext
-										{preview}
-									/>{/if}
-							{:else if page === 'look'}
-								<div class="flex flex-col gap-7">
-									<!-- The preview, as wide as the groups under it on every Look screen; none on
-									     Weather while it's off. -->
-									{#if !(lookWeather && !editor.settings.General?.weatherApiKey)}
-										<LivePreview general={editor.settings.General ?? {}} {preview} />
-									{/if}
-									<div class="flex min-w-0 flex-col gap-7">
-										{#key editor.version}
-											<PageLook
-												general={editor.settings.General ?? (editor.settings.General = {})}
-												accounts={editor.settings.Accounts ?? []}
-												bind:captions={lookCaptions}
-												bind:weather={lookWeather}
-											/>
-										{/key}
-									</div>
-								</div>
-							{:else if page === 'screens'}
-								<PageScreens
-									secret={savedSettings.General?.authenticationSecret}
-									ongotoaccess={() => go('security')}
-									onscreens={countLive}
-								/>
-							{:else if page === 'security'}
-								{#key editor.version}
-									<PageSecurity settings={editor.settings} {passwordFromEnvironment} />
-								{/key}
-							{:else if page === 'advanced'}
-								{#key editor.version}
-									<PageAdvanced settings={editor.settings} />
-								{/key}
-							{:else}
-								<RecentActivity
-									refreshKey={savedAt}
-									dirty={editor.dirty}
-									accounts={editor.settings.Accounts ?? []}
-									onrestored={(when) => {
-										undoStack.push({ saved: editor.saved, what: 'Restore' });
-										onreload();
-										showToast({
-											text: `Restored the settings from ${when
-												.replace(/^(Today|Yesterday), /, (_, d) => `${d.toLowerCase()} at `)
-												.replace(/, /, ' at ')}`,
-											undo: true
-										});
-									}}
-								/>
-								<SettingsBackup
-									saved={savedSettings}
-									onrestore={restoreFromFile}
-									unsaved={editor.dirty ? editor.changeCount : 0}
-								/>
-							{/if}
+							</div>
 						</div>
-					</div>
-				{/key}
+					{/key}
+				</div>
 			</div>
 		</main>
 	</div>
@@ -1153,11 +1130,21 @@
 					class="pointer-events-auto mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-3 rounded-2xl if-material bg-white/97 px-4 py-3 shadow-[0_8px_24px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(30_30_30/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 					role="region"
 					aria-label="Change not saved"
-					aria-live="polite"
 				>
-					<div class="min-w-0 flex-1">
-						<p class="text-[0.8125rem] font-semibold">Not saved</p>
-						{#if barProblems[0]?.at}
+					<!-- On a phone the paused bar's words (and a server's message) take the whole width,
+					     its buttons a row below. -->
+					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-md:basis-full' : ''}">
+						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
+						<p class="text-[0.8125rem] font-semibold">
+							{editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'}
+						</p>
+						{#if paused}
+							<p
+								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+							>
+								{barText}
+							</p>
+						{:else if barProblems[0]?.at}
 							<button
 								type="button"
 								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
@@ -1166,27 +1153,67 @@
 									jumpTo({ ...at, pageTitle: at.page });
 								}}
 								>{barProblems.length > 1
-									? `${barProblems[0].text.replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
-									: barProblems[0].text}</button
+									? `${local(barProblems[0].text).replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
+									: local(barProblems[0].text)}</button
 							>
 						{:else}
 							<p
 								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 							>
-								{barProblems[0]?.text}
+								{barText}
 							</p>
 						{/if}
 					</div>
-					<Btn
-						variant="outline"
-						color="secondary"
-						size="small"
-						disabled={saving}
-						class="if-hit"
-						onclick={revert}
-					>
-						Revert
-					</Btn>
+					{#if paused}
+						<span class="flex gap-2 max-md:w-full max-md:justify-end">
+							<Btn
+								variant="outline"
+								color="secondary"
+								size="small"
+								disabled={engine.saving}
+								class="if-hit"
+								onclick={onreloadtheirs}
+							>
+								Reload
+							</Btn>
+							<Btn
+								variant="outline"
+								color="secondary"
+								size="small"
+								disabled={engine.saving}
+								class="if-hit"
+								onclick={() => engine.keepMine()}
+							>
+								Keep Mine
+							</Btn>
+						</span>
+					{:else}
+						<span class="flex gap-2 {saveFailed ? 'max-md:w-full max-md:justify-end' : ''}">
+							{#if saveFailed && engine.errorRetry}
+								<Btn
+									variant="outline"
+									color="secondary"
+									size="small"
+									disabled={engine.saving}
+									class="if-hit"
+									title="Try Again (⌘S)"
+									onclick={() => engine.flush()}
+								>
+									Try Again
+								</Btn>
+							{/if}
+							<Btn
+								variant="outline"
+								color="secondary"
+								size="small"
+								disabled={engine.saving}
+								class="if-hit"
+								onclick={revert}
+							>
+								Revert
+							</Btn>
+						</span>
+					{/if}
 				</div>
 			</div>
 		</div>
@@ -1194,69 +1221,64 @@
 
 	<!-- What was just saved, with Undo: a small pill at the bottom, over the content column. -->
 	{#if toast && !barVisible}
+		<!-- A warning or anything long is a rounded banner; on a phone its words get the
+		     whole width and its buttons a row of their own, so nothing is cut off. -->
+		{@const banner = !!toast.tone || toast.text.length > 40}
 		{#key toast.id}
 			<div
 				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
 				transition:fly={{ y: 12, duration: 200 }}
 			>
 				<div
-					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 rounded-full if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {toast.tone ===
-					'warn'
-						? 'rounded-2xl'
-						: ''}"
-					role={toast.tone === 'error' ? 'alert' : 'status'}
-					aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
+					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {banner
+						? 'rounded-2xl max-md:flex-wrap max-md:gap-y-1 max-md:pr-3'
+						: 'rounded-full'}"
+					role="group"
+					aria-label="Notification"
 					onpointerenter={() => (toastHeld = true)}
 					onpointerleave={() => (toastHeld = false)}
 					onfocusin={() => (toastHeld = true)}
 					onfocusout={() => (toastHeld = false)}
 				>
-					<span
-						class="shrink-0 {toast.tone === 'error'
-							? 'text-[#ff3b30]'
-							: toast.tone === 'warn'
-								? 'text-[#ff9f0a]'
-								: 'text-[#30d158]'}"
-					>
+					<span class="shrink-0 {toast.tone === 'warn' ? 'text-[#ff9f0a]' : 'text-[#30d158]'}">
 						<Glyph name={toast.tone ? 'triangleAlert' : 'circleCheck'} size={17} stroke={2} />
 					</span>
-					<p class="line-clamp-3 min-w-0 py-1 text-[0.875rem]" title={toast.text}>
+					<p
+						class="min-w-0 flex-1 py-1 text-[0.875rem] [overflow-wrap:anywhere] {banner
+							? 'md:line-clamp-3 max-md:basis-[calc(100%-2.5rem)]'
+							: 'line-clamp-3'}"
+						title={toast.text}
+					>
 						{toast.text}
 					</p>
-					{#if toast.tone === 'error'}
-						<button
-							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
-							onclick={() => {
-								toast = null;
-								autosave(true);
-							}}>Try Again</button
-						>
-						<button
-							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-medium text-primary hover:bg-primary/10"
-							onclick={() => {
-								toast = null;
-								revert();
-							}}>Revert</button
-						>
-					{:else if toast.undo && undoStack.length}
-						<button
-							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
-							title="Undo (⌘Z)"
-							onclick={() => {
-								toast = null;
-								undo();
-							}}>Undo</button
-						>
-					{:else}
-						<span class="w-2"></span>
-					{/if}
+					<span
+						class="flex shrink-0 items-center gap-1 {banner
+							? 'max-md:ml-auto max-md:w-full max-md:justify-end'
+							: ''}"
+					>
+						{#if toast.undo && engine.undoDepth}
+							<button
+								type="button"
+								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+								title="Undo (⌘Z)"
+								onclick={() => {
+									engine.dismiss();
+									engine.undo();
+								}}>Undo</button
+							>
+						{:else}
+							<span class="w-2"></span>
+						{/if}
+					</span>
 				</div>
 			</div>
 		{/key}
 	{/if}
+	<!-- What the toasts and the bar say, for VoiceOver: always in the page, so each new message
+	     is read. -->
+	<p class="sr-only" role="status" aria-live="polite">{spoken}</p>
+	<p class="sr-only" role="status" aria-live="polite">{barSpoken}</p>
+	<p class="sr-only" role="alert" aria-live="assertive">{barSpokenAlert}</p>
 </div>
 
 {#if alert}

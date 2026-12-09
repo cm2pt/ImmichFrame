@@ -4,6 +4,7 @@
 	import * as adminApi from '$lib/services/admin';
 	import { accountDefaults, effective } from './admin-defaults';
 	import {
+		accountKey,
 		accountLabel,
 		connectionOf,
 		current as stillCurrent,
@@ -11,9 +12,13 @@
 		hasConnection,
 		isWebAddress,
 		libraryFor,
+		loadLibraries,
 		monogramOf,
+		refreshLibrary,
+		refusal,
 		withScheme
 	} from './admin-library.svelte';
+	import { SAVED_KEY, pairAccounts } from './admin-save-words';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import Sheet from './sheet.svelte';
@@ -28,6 +33,13 @@
 		/** Appends a finished account (from the Add sheet). */
 		onaddaccount: (account: ServerAccountSettings) => void;
 		onremoveaccount: (index: number) => void;
+		/** Changes a saved account: the shell owns the settings and applies it. */
+		oneditaccount: (index: number, patch: Partial<ServerAccountSettings>) => void;
+		/** Why the last save of the open account was refused, without its name: shown at the
+		 * field it's about. */
+		saveError?: string | null;
+		/** The accounts as last saved (switching back from a key file restores the key). */
+		savedAccounts?: ServerAccountSettings[];
 		/** The account drilled into, or null for the list. The shell titles the page with it. */
 		selected?: number | null;
 		/** Opens the Add sheet straight away (the status card's "Add Account"). */
@@ -43,6 +55,9 @@
 		version,
 		onaddaccount,
 		onremoveaccount,
+		oneditaccount,
+		saveError = null,
+		savedAccounts = [],
 		selected = $bindable(null),
 		startNew = false,
 		onstartednew,
@@ -51,6 +66,9 @@
 	}: Props = $props();
 
 	let accounts = $derived(settings.Accounts ?? []);
+	// Each account's saved copy, matched by who it is, not by place: with an earlier account
+	// removed and not saved yet, place i in the saved list is another account (and its key).
+	let savedPair = $derived(pairAccounts(savedAccounts, accounts));
 	// "immich.example.com" or "immich:2283", as people say it.
 	const hostOf = (url: string | null | undefined) => {
 		if (!url || !isWebAddress(url)) return url ?? '';
@@ -75,7 +93,8 @@
 						version: res.data.version,
 						for: checked
 					}
-				: { testing: false, success: false, message: 'The test request failed.', for: checked };
+				: // The server's own words when it refused the request (a value it can't take).
+					{ testing: false, success: false, message: refusal(res), for: checked };
 		} catch {
 			return {
 				testing: false,
@@ -85,11 +104,23 @@
 			};
 		}
 	}
+	// Each check is numbered per account: an answer older than the latest one asked is dropped
+	// (a slow first check mustn't overwrite the one after a fix).
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+	const latestCheck = new Map<number, number>();
+	let checks = 0;
 	async function test(i: number) {
 		const account = settings.Accounts?.[i];
 		if (!account) return;
+		const id = accountKey(account);
+		const n = ++checks;
+		latestCheck.set(id, n);
 		statuses[i] = { testing: true };
-		statuses[i] = await check(account);
+		const status = await check(account);
+		if (latestCheck.get(id) !== n) return;
+		// The account may have moved meanwhile (one before it removed).
+		const at = (settings.Accounts ?? []).findIndex((a) => accountKey(a) === id);
+		if (at >= 0) statuses[at] = status;
 	}
 
 	// The account whose removal is being confirmed.
@@ -118,16 +149,27 @@
 	let verifying = $state(false);
 	let verifiedFor: string | null = $state(null);
 	let failedFor: string | null = $state(null);
+	// The new account's checks are numbered too: only the latest one's answer is shown.
+	let draftChecks = 0;
+	/** False when a later check (or closing the sheet) made this answer stale. */
+	async function checkDraft(): Promise<boolean> {
+		if (!draft) return false;
+		const n = ++draftChecks;
+		draftStatus = { testing: true };
+		const status = await check(draft);
+		if (n !== draftChecks || !draft) return false;
+		draftStatus = status;
+		return true;
+	}
 	async function addDraft() {
 		if (!draft || !draftReady || verifying) return;
 		const key = connectionOf(draft);
 		if (verifiedFor !== key && failedFor !== key) {
 			verifying = true;
-			draftStatus = { testing: true };
-			draftStatus = await check(draft);
+			const answered = await checkDraft();
 			verifying = false;
-			if (!draft) return;
-			if (!draftStatus.success) {
+			if (!answered || !draft) return;
+			if (!draftStatus?.success) {
 				failedFor = key;
 				return;
 			}
@@ -148,6 +190,8 @@
 		(settings.Accounts ?? []).forEach((account, i) => {
 			if (hasConnection(account)) test(i);
 		});
+		// Opening Photos asks again for an account that couldn't be reached a moment ago.
+		loadLibraries(settings.Accounts ?? [], { retryFailed: true });
 	});
 	// The status card's Add Account and Check Account arrive while this page may already be on
 	// screen: each opens its sheet once, then is cleared by the shell.
@@ -175,12 +219,10 @@
 			);
 		});
 	});
-	// Bumped by Try Again: libraryFor fetches again for an account whose last try failed.
+	// Bumped by Try Again, so the counts are asked for again too.
 	let retries = $state(0);
-	let libraries = $derived.by(() => {
-		void retries;
-		return accounts.map((account) => libraryFor(account));
-	});
+	// Lookups only: the shell loads each account's library when its connection is committed.
+	let libraries = $derived(accounts.map((account) => libraryFor(account)));
 	// Immich couldn't be reached at all (not just one part of it): say so plainly.
 	const unreachable = (i: number) => {
 		const library = libraries[i];
@@ -202,20 +244,26 @@
 	// While a change is being counted the old number stays, dimmed, so it's clear a new one is
 	// on its way (instead of a number that seems not to react).
 	let recounting = $state(false);
+	// Asked for once the choices settle (not per keystroke), and only with what changes the count:
+	// a rename doesn't, and neither does an address that isn't a complete web address yet.
+	const counted = (account: ServerAccountSettings) =>
+		hasConnection(account) && isWebAddress(account.immichServerUrl);
+	let countKey = $derived(
+		JSON.stringify(accounts.map((account) => ({ ...account, name: undefined })))
+	);
 	$effect(() => {
 		void retries;
-		const snapshot = JSON.stringify(accounts);
-		const list: ServerAccountSettings[] = JSON.parse(snapshot);
+		const list: ServerAccountSettings[] = JSON.parse(countKey);
 		// Only this run may write the counts: an older, slower answer must not overwrite a newer
 		// one. Removed or disconnected accounts lose their old number at once.
 		let current = true;
 		const previous = untrack(() => matching);
-		matching = list.map((account, i) => (hasConnection(account) ? (previous[i] ?? null) : null));
-		recounting = list.some(hasConnection);
+		matching = list.map((account, i) => (counted(account) ? (previous[i] ?? null) : null));
+		recounting = list.some(counted);
 		const timer = setTimeout(async () => {
 			await Promise.all(
 				list.map(async (account, i) => {
-					if (!hasConnection(account)) return;
+					if (!counted(account)) return;
 					let count: number | null = null;
 					try {
 						const res = await adminApi.countMatchingAssets(account);
@@ -227,7 +275,7 @@
 				})
 			);
 			if (current) recounting = false;
-		}, 500);
+		}, 600);
 		return () => {
 			current = false;
 			clearTimeout(timer);
@@ -291,15 +339,15 @@
 			type="button"
 			id="photos-add-account"
 			class="mt-5 min-h-11 rounded-full bg-[var(--if-accent-fill)] px-6 text-[1.0625rem] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			onclick={startNewAccount}>Add Account</button
+			onclick={startNewAccount}>Add Immich Account…</button
 		>
 	</div>
 {:else if !single && (selected === null || !accounts[selected])}
 	<PageCard
 		title="Accounts"
-		footer={total != null ? inRotation(total, accounts.some(memoriesOn)) : undefined}
+		footer={total != null ? inRotation(total, accounts.some(memoriesOn)) : '\u00a0'}
 	>
-		{#each accounts as account, i (i)}
+		{#each accounts as account, i (accountKey(account))}
 			<button
 				type="button"
 				class="border-sep flex min-h-14 w-full items-center gap-3 border-t py-2 text-left first:border-t-0 focus-visible:outline-2 focus-visible:outline-primary"
@@ -383,6 +431,9 @@
 				otherNames={accounts.filter((_, j) => j !== i).map((a) => a.name ?? '')}
 				name={accountLabel(accounts[i], i, libraries[i])}
 				index={i}
+				onedit={(patch) => oneditaccount(i, patch)}
+				{saveError}
+				savedAccount={savedPair[i] >= 0 ? savedAccounts[savedPair[i]] : null}
 				immichName={libraries[i]?.userName}
 				{status}
 				problem={unreachable(i)
@@ -393,7 +444,7 @@
 						? status.message
 						: null}
 				ontest={() => {
-					libraryFor(accounts[i], true);
+					refreshLibrary(accounts[i]);
 					retries++;
 					test(i);
 				}}
@@ -401,7 +452,11 @@
 		{/key}
 	</section>
 	{#key `${version}-${i}`}
-		<AccountPhotos account={accounts[i]} accountIndex={i} />
+		<AccountPhotos
+			account={accounts[i]}
+			accountIndex={i}
+			onedit={(patch) => oneditaccount(i, patch)}
+		/>
 	{/key}
 	<PageCard>
 		<button
@@ -421,7 +476,7 @@
 				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary md:text-[0.875rem]"
 				onclick={startNewAccount}
 			>
-				Add Another Immich Account…
+				Add Immich Account…
 			</button>
 		</PageCard>
 	{/if}
@@ -430,7 +485,10 @@
 {#if confirmRemove !== null && accounts[confirmRemove]}
 	<AlertDialog
 		title={`Remove ${accountLabel(accounts[confirmRemove], confirmRemove, libraries[confirmRemove])}?`}
-		message="Its photos leave the frame. You can undo this right after."
+		message={accounts[confirmRemove].apiKey?.startsWith(SAVED_KEY)
+			? // Its saved key goes with it, and can't be brought back from here: no Undo is offered.
+				'Its photos leave the frame. To add it again, you’ll need its API key.'
+			: 'Its photos leave the frame. You can undo this right after.'}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmRemove = null) },
 			{
@@ -467,13 +525,10 @@
 			account={draft}
 			otherNames={accounts.map((a) => a.name ?? '')}
 			name="New Account"
+			onedit={(patch) => draft && Object.assign(draft, patch)}
 			testButton={false}
 			status={stillCurrent(draftStatus, draft)}
-			ontest={async () => {
-				if (!draft) return;
-				draftStatus = { testing: true };
-				draftStatus = await check(draft);
-			}}
+			ontest={() => checkDraft()}
 		/>
 	</Sheet>
 	{#if confirmDiscardDraft}

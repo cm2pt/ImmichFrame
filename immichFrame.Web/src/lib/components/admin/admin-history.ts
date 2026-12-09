@@ -122,7 +122,7 @@ function spelledDuration(s: number): string {
  * A saved value in the words of the control that sets it, with units spelled out ("45" →
  * "45 seconds", "splitview" → "Two Portraits", "metric" → "°C", "7" days → "1 Week").
  */
-export function value(key: string, raw: string): string {
+export function valueLabel(key: string, raw: string): string {
 	const named = values[key]?.[raw.toLowerCase()] ?? values[key]?.[raw];
 	if (named) return named;
 	if (key === 'Interval' && /^\d+$/.test(raw)) return spelledDuration(Number(raw));
@@ -141,7 +141,7 @@ export function value(key: string, raw: string): string {
 			(accountDefaults as Record<string, unknown>)[camel];
 		if (fallback === undefined || fallback === null || fallback === '') return 'not set';
 		if (Array.isArray(fallback)) return fallback.length ? fallback.join(', ') : 'none';
-		return value(key, String(fallback));
+		return valueLabel(key, String(fallback));
 	}
 	const mapped = values[key]?.[raw];
 	if (mapped) return mapped;
@@ -214,7 +214,7 @@ export function describeUnsavedChange(
 		typeof current === 'number' ||
 		(typeof current === 'string' && !!values[field]?.[current]);
 	return plain
-		? `${account}${label}: ${value(field, String(current))}`
+		? `${account}${label}: ${valueLabel(field, String(current))}`
 		: `${account}${label} changed`;
 }
 

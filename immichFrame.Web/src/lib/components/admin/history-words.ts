@@ -1,4 +1,4 @@
-import { labels, value } from './admin-history';
+import { labels, valueLabel } from './admin-history';
 
 /**
  * One change in History & Backup, from the server's summary line ("Account 1 "Family":
@@ -135,8 +135,8 @@ function describeLine(line: string, accountNames: string[]): HistoryChange | nul
 	const arrow = /^(\w+): (.*) → (.*)$/.exec(rest);
 	if (arrow) {
 		const [, key, rawFrom, rawTo] = arrow;
-		const from = value(key, rawFrom);
-		const to = value(key, rawTo);
+		const from = valueLabel(key, rawFrom);
+		const to = valueLabel(key, rawTo);
 		if (from === to) return null;
 		const about = aboutOf(key, who, owner);
 		if (key === 'Name' && from !== 'not set')
