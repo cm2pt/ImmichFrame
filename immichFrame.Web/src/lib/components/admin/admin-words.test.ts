@@ -100,7 +100,7 @@ describe('the words each moment uses', () => {
 	it('REGRESSION: signing in goes by signInAnswer, and counts a lockout down', () => {
 		// The page dropped the 429's Retry-After, and the lockout never counted down.
 		expect(source('admin-page.svelte')).toMatch(
-			/const answer = signInAnswer\(res\);[\s\S]{0,300}countDownLockout\(answer\.lockout,/
+			/const answer = signInAnswer\(res\);[\s\S]{0,300}countDownLockout\(\s*answer\.lockout,/
 		);
 	});
 

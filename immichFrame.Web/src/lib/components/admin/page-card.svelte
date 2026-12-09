@@ -34,6 +34,9 @@
 		hidden = false
 	}: Props = $props();
 	let note = $derived(footer ?? description);
+	let noteClass = $derived(
+		`if-group-footer mt-1.5 ${footerError ? 'text-[#d70015] dark:text-[#ff6961]' : 'text-label-2'} px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]`
+	);
 </script>
 
 <section class="scroll-mt-24" {id} aria-label={title} {hidden}>
@@ -57,14 +60,11 @@
 	<div class="bg-group rounded-group px-4">
 		{@render children?.()}
 	</div>
-	{#if note}
-		<p
-			id={footerId}
-			class="if-group-footer mt-1.5 {footerError
-				? 'text-[#d70015] dark:text-[#ff6961]'
-				: 'text-label-2'} px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]"
-		>
-			{#if typeof note === 'function'}{@render note()}{:else}{note}{/if}
+	{#if typeof note === 'function'}
+		<p id={footerId} class={noteClass}>{@render note()}</p>
+	{:else if note}
+		<p id={footerId} class={noteClass}>
+			{note}
 		</p>
 	{/if}
 	{@render after?.()}
