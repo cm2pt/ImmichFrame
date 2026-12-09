@@ -12,11 +12,24 @@ const fields = (props: Record<string, unknown>) => {
 };
 
 describe('the first-run password fields', () => {
-	it('point both fields at the message under them', () => {
+	it('point both fields at the message under them, and at the rule while nothing is wrong', () => {
 		const { password, repeat, messageId } = fields({});
-		expect(password).toContain(`aria-describedby="${messageId}"`);
-		expect(repeat).toContain(`aria-describedby="${messageId}"`);
+		const note = messageId.replace(/-message$/, '-note');
+		expect(password).toContain(`aria-describedby="${messageId} ${note}"`);
+		expect(repeat).toContain(`aria-describedby="${messageId} ${note}"`);
 		expect(password).not.toContain('aria-invalid');
+	});
+
+	// REGRESSION: the rule was only the placeholder, which goes once you type: with a 5-character
+	// password Continue stayed off and nothing said why.
+	it('keep “At least 8 characters.” under the group until something is wrong', () => {
+		const quiet = render(AdminSetup, { props: { onsetup: () => {} } }).body;
+		expect(quiet).toMatch(/<p id="[^"]+-note"[^>]*>\s*At least 8 characters\.\s*<\/p>/);
+		expect(quiet).not.toContain('placeholder="At least 8 characters"');
+		const wrong = render(AdminSetup, {
+			props: { onsetup: () => {}, error: 'Use at least 8 characters.', refused: '' }
+		}).body;
+		expect(wrong).not.toMatch(/<p id="[^"]+-note"/);
 	});
 
 	// REGRESSION: the server's "Use at least 8 characters." showed under the fields, but only
