@@ -78,6 +78,25 @@ describe('thumbnails', () => {
 		expect(created).toBe(0);
 	});
 
+	// REGRESSION: a just-added account showed its monogram until the page was reloaded: its
+	// picture was asked for before the add was saved, and nothing asked again after.
+	it('a save tells whoever asked that the account now has a picture to fetch', async () => {
+		const added = { name: 'Rosa', immichServerUrl: 'http://e', apiKey: 'demo-key' };
+		adminApi.trackEditedAccounts(() => [family, added]);
+		adminApi.setSavedAccounts([family]);
+		expect(await adminApi.getAvatarUrl(1)).toBeNull();
+
+		const saved = vi.fn();
+		const stop = adminApi.onSavedAccounts(saved);
+		adminApi.setSavedAccounts([family, added]);
+		expect(saved).toHaveBeenCalledTimes(1);
+		expect(await adminApi.getAvatarUrl(1)).toMatch(/^blob:/);
+
+		stop();
+		adminApi.setSavedAccounts([family, added]);
+		expect(saved).toHaveBeenCalledTimes(1);
+	});
+
 	it('an unsaved account gets no image', async () => {
 		adminApi.trackEditedAccounts(() => [{ name: 'New', immichServerUrl: 'http://c', apiKey: 'k' }]);
 		adminApi.setSavedAccounts([family]);
