@@ -359,13 +359,13 @@ namespace ImmichFrame.WebApi.Controllers
             var key = SettingsService.NameKey(name);
             if (key == "unnamed" || key.StartsWith("unnamed "))
             {
-                return Problem(detail: "“Unnamed …” is how screens without a name are listed. Choose another name.", statusCode: StatusCodes.Status409Conflict);
+                return Problem(detail: "Names starting with “Unnamed” are reserved. Choose a different name.", statusCode: StatusCodes.Status409Conflict);
             }
             var taken = key.Length == 0 ? null : (await _screenRegistry.GetScreensAsync()).FirstOrDefault(s =>
                 s.ClientIdentifier != clientIdentifier && SettingsService.NameKey(s.Name) == key);
             if (taken != null)
             {
-                return Problem(detail: $"Another screen is already called {SettingsService.CleanName(taken.Name)}.", statusCode: StatusCodes.Status409Conflict);
+                return Problem(detail: $"“{SettingsService.CleanName(taken.Name)}” is already used by another screen. Choose a different name.", statusCode: StatusCodes.Status409Conflict);
             }
             return await _screenRegistry.RenameAsync(clientIdentifier, name) ? NoContent() : NotFound();
         }
