@@ -254,3 +254,55 @@ describe('dark mode on a Mac or iPad', () => {
 		);
 	});
 });
+
+describe('Reduce Motion', () => {
+	const reduced = block(/@media \(prefers-reduced-motion: reduce\) \{\s*\.if-admin \* \{/);
+	/** The duration Reduce Motion leaves an element with these classes, in seconds. */
+	function duration(classes: string[]): number {
+		let seconds: number | null = null;
+		for (const [, selector, body] of reduced.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+			const set = /animation-duration:\s*([\d.]+)s/.exec(body);
+			if (!set) continue;
+			const sel = selector.trim();
+			const not = /^\.if-admin \*:not\(([^)]*)\)$/.exec(sel);
+			const applies = not
+				? !not[1].split(/,\s*/).some((c) => classes.includes(c.slice(1)))
+				: sel === '.if-admin *' || classes.some((c) => sel === `.if-admin .${c}`);
+			if (applies) seconds = +set[1];
+		}
+		return seconds ?? Infinity;
+	}
+
+	// REGRESSION: the arc spinners (a button's, sign-in's, first-run's, and the page-load one from
+	// @immich/ui) stopped dead under Reduce Motion: only the spokes were spared, so a frozen arc
+	// looked like nothing was happening.
+	it('keeps every activity indicator turning, slowly', () => {
+		const spinners = new Set<string>();
+		for (const [file, text] of components) {
+			for (const m of text.matchAll(/\b(animate-spin|if-spokes)\b/g)) spinners.add(m[1]);
+			if (text.includes('LoadingSpinner')) {
+				const ui = readFileSync(
+					new URL(
+						'../../../../node_modules/@immich/ui/dist/components/LoadingSpinner/LoadingSpinner.svelte',
+						import.meta.url
+					),
+					'utf8'
+				);
+				expect(ui, file).toContain('animate-spin');
+				spinners.add('animate-spin');
+			}
+		}
+		expect([...spinners].sort()).toEqual(['animate-spin', 'if-spokes']);
+		const spin = duration(['animate-spin']);
+		expect(spin).toBeGreaterThanOrEqual(1.5);
+		expect(spin).toBeLessThan(Infinity);
+		// The spokes keep their own slowed rule (2.4 s, in activity-spinner.svelte).
+		expect(duration(['if-spokes'])).toBe(Infinity);
+		expect(duration(['other'])).toBe(0);
+	});
+
+	it('says so where the rule is', () => {
+		const comment = css.slice(0, css.indexOf('@media (prefers-reduced-motion: reduce)'));
+		expect(comment.slice(comment.lastIndexOf('/*'))).toMatch(/animate-spin/);
+	});
+});

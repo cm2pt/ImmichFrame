@@ -203,14 +203,19 @@ img.icon-weather {
 }
 /* Reduce Motion: CSS transitions and animations stop. Svelte's transitions run as Web Animations,
    which this can't reach: they go through motion.ts, which turns their movement into a short
-   cross-fade. The activity indicator keeps turning, slowly (its own rule), as iOS's does: frozen,
-   it would look like nothing is happening. */
+   cross-fade. Activity indicators keep turning, slowly, as iOS's and macOS's do: frozen, they
+   would look like nothing is happening. That is the spokes (activity-spinner.svelte, its own
+   rule) and the arcs, Tailwind's animate-spin: the buttons' and sign-in's, and the page-load
+   spinner from @immich/ui. */
 @media (prefers-reduced-motion: reduce) {
 	.if-admin * {
 		transition-duration: 0s !important;
 	}
-	.if-admin *:not(.if-spokes) {
+	.if-admin *:not(.if-spokes, .animate-spin) {
 		animation-duration: 0s !important;
+	}
+	.if-admin .animate-spin {
+		animation-duration: 3s !important;
 	}
 }
 /* Search result: briefly highlight the row the admin jumped to. */
