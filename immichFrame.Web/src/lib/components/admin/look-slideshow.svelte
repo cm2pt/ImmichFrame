@@ -143,13 +143,20 @@
 				style="--fill:{(stepIndex / (steps.length - 1)) * 100}%"
 				oninput={(e) => (general.interval = steps[Number(e.currentTarget.value)])}
 			/>
-			<!-- Right after the track, as a Mac's slider labels sit; the fixed width keeps the track
-			     still as the value changes ("45 s", "1 min 30 s"). -->
+			<!-- Its column is as wide as the longest step's label (hidden copies of every label in one
+			     grid cell), so the track stays still as the value changes ("45 s", "1 min 30 s"), and
+			     the value ends on the row's trailing edge, where every other control ends. -->
 			<span
 				data-slider-value
-				class="text-label-2 shrink-0 text-start text-[0.875rem] split:text-[15px] mac:text-[13px] tabular-nums sm:w-20"
-				>{shortDuration(interval)}</span
+				class="text-label-2 grid shrink-0 justify-items-end text-[0.875rem] split:text-[15px] mac:text-[13px] tabular-nums"
 			>
+				{#each steps as step (step)}
+					<span class="invisible col-start-1 row-start-1" aria-hidden="true"
+						>{shortDuration(step)}</span
+					>
+				{/each}
+				<span class="col-start-1 row-start-1">{shortDuration(interval)}</span>
+			</span>
 		{/snippet}
 	</SettingRow>
 	<SettingRow title="Change between photos">
