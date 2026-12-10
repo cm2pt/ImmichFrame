@@ -69,7 +69,7 @@ export function nextRequired<T extends { value: string }>(fields: T[], current: 
 
 /** The field Return was pressed in. */
 export interface ReturnField {
-	blur(): void;
+	dispatchEvent(event: Event): boolean;
 	focus(): void;
 	isConnected: boolean;
 }
@@ -86,11 +86,12 @@ export function focusLost(
 }
 
 /**
- * Presses the default button from a field, exactly as a click would: the field is left first,
- * so its change is committed while the sheet's content still exists (and may still change
- * whether the button can be pressed); then the button acts. If the sheet stays open and focus
- * was lost meanwhile, it goes back to the field once the page has caught up; focus something
- * else took on purpose (the API key field after a failed check) is left there.
+ * Presses the default button from a field, as a click would: the field's change is committed
+ * first, while the sheet's content still exists (it may change whether the button can be
+ * pressed), then the button acts. Focus stays in the field throughout, so the iPhone keyboard
+ * doesn't drop and come back. If the sheet stays open and focus was lost meanwhile, it goes
+ * back to the field once the page has caught up; focus something else took on purpose (the API
+ * key field after a failed check) is left there.
  */
 export async function pressFromField(
 	field: ReturnField,
@@ -98,7 +99,7 @@ export async function pressFromField(
 	settle: () => Promise<void>,
 	lost: () => boolean
 ): Promise<boolean> {
-	field.blur();
+	field.dispatchEvent(new Event('change', { bubbles: true }));
 	const now = button();
 	if (!now || now.disabled || now.busy || now.plain) {
 		if (lost()) field.focus();

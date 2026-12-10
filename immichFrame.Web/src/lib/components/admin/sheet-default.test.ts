@@ -106,6 +106,7 @@ describe('nextRequired', () => {
 
 describe('pressFromField', () => {
 	const fieldLog = (log: string[], connected = () => true) => ({
+		dispatchEvent: (e: Event) => log.push(`${e.type}${e.bubbles ? '' : ' (not bubbling)'}`) > 0,
 		blur: () => log.push('blur'),
 		focus: () => log.push('focus'),
 		get isConnected() {
@@ -115,17 +116,30 @@ describe('pressFromField', () => {
 
 	// REGRESSION: in Chromium, Return in Server address added the account, then the field's own
 	// change event fired on its way out of the closed sheet and read the account that was gone
-	// (a TypeError). The field is now left first, as a click on Add leaves it.
-	it('leaves the field before the button acts, then comes back to it', async () => {
+	// (a TypeError). The change is now committed before the button acts, as a click commits it.
+	// REGRESSION: leaving the field to commit it (blur, then focus again) made the iPhone
+	// keyboard drop and come back; the field keeps focus now.
+	it('commits the field’s change before the button acts, without leaving the field', async () => {
 		const log: string[] = [];
 		const ok = await pressFromField(
 			fieldLog(log),
 			() => button({ onconfirm: () => log.push('confirm') }),
 			async () => void log.push('settle'),
-			() => true
+			() => false
 		);
 		expect(ok).toBe(true);
-		expect(log).toEqual(['blur', 'confirm', 'settle', 'focus']);
+		expect(log).toEqual(['change', 'confirm', 'settle']);
+	});
+
+	it('focus lost while the button acted goes back to the field', async () => {
+		const log: string[] = [];
+		await pressFromField(
+			fieldLog(log),
+			() => button({ onconfirm: () => log.push('confirm') }),
+			async () => void log.push('settle'),
+			() => true
+		);
+		expect(log).toEqual(['change', 'confirm', 'settle', 'focus']);
 	});
 
 	// REGRESSION: after a failed check the page moves focus to the API key field; putting it back
@@ -138,7 +152,7 @@ describe('pressFromField', () => {
 			async () => {},
 			() => false
 		);
-		expect(log).toEqual(['blur', 'confirm']);
+		expect(log).toEqual(['change', 'confirm']);
 	});
 
 	it('the sheet closed: focus isn’t put back', async () => {
@@ -149,20 +163,33 @@ describe('pressFromField', () => {
 			async () => {},
 			() => true
 		);
-		expect(log).toEqual(['blur', 'confirm']);
+		expect(log).toEqual(['change', 'confirm']);
 	});
 
 	it('the committed change turned the button off: it isn’t pressed', async () => {
 		const log: string[] = [];
 		let committed = false;
 		const ok = await pressFromField(
-			{ ...fieldLog(log), blur: () => (committed = true) },
+			{ ...fieldLog(log), dispatchEvent: () => (committed = true) },
 			() => button({ disabled: committed, onconfirm: () => log.push('confirm') }),
 			async () => {},
 			() => true
 		);
 		expect(ok).toBe(false);
 		expect(log).toEqual(['focus']);
+	});
+
+	it('the button turned off and focus still in the field: nothing moves', async () => {
+		const log: string[] = [];
+		let committed = false;
+		const ok = await pressFromField(
+			{ ...fieldLog(log), dispatchEvent: () => (committed = true) },
+			() => button({ disabled: committed, onconfirm: () => log.push('confirm') }),
+			async () => {},
+			() => false
+		);
+		expect(ok).toBe(false);
+		expect(log).toEqual([]);
 	});
 });
 
