@@ -493,7 +493,7 @@
 					<!-- On the sidebar's grey, the secondary label is a step darker, so it keeps 4.5:1. -->
 					<p
 						class="mb-1 px-2 {variant === 'list'
-							? 'text-label-2 px-4 text-[0.8125rem] split:text-[13px] uppercase'
+							? 'text-label-2 px-4 text-[13px] uppercase'
 							: `text-[0.6875rem] split:text-[11px] font-semibold ${sidebarLabel}`}"
 					>
 						{group.title}

@@ -31,14 +31,12 @@
 				<!-- iOS and iPadOS: small capitals in secondary gray. macOS: sentence case, semibold, label
 				     color. -->
 				<h2
-					class="if-group-header text-label-2 text-[0.8125rem] tracking-[0.02em] uppercase split:text-[13px] mac:font-semibold mac:tracking-normal mac:!text-current mac:normal-case"
+					class="if-group-header text-label-2 text-[13px] tracking-[0.02em] uppercase mac:font-semibold mac:tracking-normal mac:!text-current mac:normal-case"
 				>
 					{title}
 				</h2>
 			{/if}
-			{#if actions}<div
-					class="if-group-header flex items-baseline gap-3 text-[0.8125rem] split:text-[13px]"
-				>
+			{#if actions}<div class="if-group-header flex items-baseline gap-3 text-[13px]">
 					{@render actions()}
 				</div>{/if}
 		</div>

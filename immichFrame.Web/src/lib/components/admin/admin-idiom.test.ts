@@ -80,14 +80,28 @@ describe('which idiom a window gets', () => {
 		// From 640 px they took the Mac's sentence case, semibold, in the label colour, at 13.8 px.
 		const card = components.find(([f]) => f === 'page-card.svelte')![1];
 		const header = /<h2\s+class="if-group-header ([^"]*)"/.exec(card)![1].split(/\s+/);
-		expect(header).toEqual(
-			expect.arrayContaining(['uppercase', 'text-label-2', 'split:text-[13px]'])
-		);
-		expect(
-			header.filter((c) => /^(sm|md|split|ipad):/.test(c) && c !== 'split:text-[13px]')
-		).toEqual([]);
+		expect(header).toEqual(expect.arrayContaining(['uppercase', 'text-label-2', 'text-[13px]']));
+		expect(header.filter((c) => /^(sm|md|split|ipad):/.test(c))).toEqual([]);
 		expect(header).toEqual(expect.arrayContaining(['mac:normal-case', 'mac:font-semibold']));
 		expect(header.some((c) => /^font-(semibold|bold|medium)$/.test(c))).toBe(false);
+	});
+
+	it('REGRESSION: an iPhone’s group headers are 13 pt too, not 0.8125 rem', () => {
+		// On the 17 px root text-[0.8125rem] came out at 13.81 px on a phone.
+		const card = components.find(([f]) => f === 'page-card.svelte')![1];
+		const headers = [...card.matchAll(/class="if-group-header ([^"]*)"/g)].map((m) =>
+			m[1].split(/\s+/)
+		);
+		expect(headers).toHaveLength(2);
+		for (const header of headers) {
+			expect(header).toContain('text-[13px]');
+			expect(header.filter((c) => /text-\[[\d.]+rem\]/.test(c))).toEqual([]);
+		}
+		// The phone's search results are grouped the same way.
+		const search = components.find(([f]) => f === 'settings-search.svelte')![1];
+		const results = /'(text-label-2 [^']*uppercase[^']*)'/.exec(search)![1].split(/\s+/);
+		expect(results).toContain('text-[13px]');
+		expect(results.filter((c) => /text-\[[\d.]+rem\]/.test(c))).toEqual([]);
 	});
 
 	it('REGRESSION: pop-up buttons and the status card’s action keep 44 pt touch targets on an iPad', () => {
