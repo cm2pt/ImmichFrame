@@ -128,8 +128,9 @@ describe('counting in fewer words', () => {
 		expect(troubleCount(['key', 'connect'])).toBe('2 accounts need attention.');
 	});
 
-	// Three lines on a 390-point iPhone hold 85 characters of the card's text (measured).
-	it('the shortest count keeps to three lines on a 390-point iPhone', () => {
+	// Measured on an iPhone 375 and 390 points wide: every one of these keeps to three lines, and
+	// the longest is 74 characters.
+	it('the shortest count keeps to three lines on an iPhone', () => {
 		for (const trouble of ['key', 'keyFile', 'setup', 'connect'] as const) {
 			for (const broken of [1, 2, 12]) {
 				const text = frameStatus({
@@ -138,7 +139,7 @@ describe('counting in fewer words', () => {
 					troubles: Array(broken).fill(trouble),
 					liveScreens: 0
 				}).text;
-				expect(text.length, text).toBeLessThanOrEqual(85);
+				expect(text.length, text).toBeLessThanOrEqual(74);
 			}
 		}
 	});

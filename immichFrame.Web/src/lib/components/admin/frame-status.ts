@@ -95,7 +95,7 @@ export function namedTrouble(trouble: AccountTrouble, names: string[]): string {
  * The longest status text, in characters, that keeps the card to three lines: `text` on a phone
  * 375 points wide (and so anywhere wider), `short` on one 320 points wide. Measured with the
  * card's own type; past them the card counts the accounts instead of naming them, and past
- * that counts them in fewer words (which still keeps to three lines 390 points wide).
+ * that counts them in fewer words (which still keeps to three lines on a phone 375 points wide).
  */
 export const TEXT_MAX = 70;
 export const SHORT_MAX = 42;
