@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { glyphs, type GlyphName } from './glyphs';
 import screensSource from './page-screens.svelte?raw';
+import addScreenSource from './add-screen.svelte?raw';
 
 /** The glyph the Screens list draws for a kind of screen. */
 const glyphFor = (kind: string) =>
@@ -26,5 +27,19 @@ describe('the Screens list’s device glyphs', () => {
 		expect(glyphs[glyphFor('tablet')]).not.toBe(glyphs[glyphFor('tv')]);
 		expect(glyphs[glyphFor('tv')]).toContain('<polyline');
 		expect(glyphs[glyphFor('tablet')]).not.toContain('<polyline');
+	});
+
+	it('draws the same phone in Add a Screen as in the list', () => {
+		// The tiles and the list drew different phones: an upright rectangle with a home dot
+		// beside the list's narrow one with a speaker slot.
+		const android = /value: 'android', label: 'Android', glyph: '(\w+)'/.exec(addScreenSource)![1];
+		expect(android).toBe(glyphFor('phone'));
+		const apple = /value: 'ios', label: 'iPad or iPhone', glyph: '(\w+)'/.exec(addScreenSource)![1];
+		const phone = glyphs[glyphFor('phone')];
+		// Each phone has a slot at the top (a short horizontal line), not a dot at the bottom.
+		for (const svg of [phone, glyphs[apple as GlyphName]]) {
+			expect(svg).toMatch(/<path d="M[\d.]+ [\d.]+h[\d.]+" \/>/);
+			expect(svg).not.toMatch(/h\.01/);
+		}
 	});
 });
