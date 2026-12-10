@@ -200,16 +200,18 @@
 	let keyHelpId = $derived(
 		inline ? undefined : sheetProblem ? `${uid}-check-why` : `${uid}-key-help`
 	);
-	// A check that failed (Add, in the new account's sheet) moves focus to the key, which reads
-	// why: focus can't stay on the button, now Add Anyway, where a second Return would add the
-	// account with the key just refused.
-	const keyControl = () =>
-		document.querySelector<HTMLElement>(
+	/** Puts focus on the key (its field, or Replace… for a saved key), which reads why the check
+	 * failed: called once by whoever ran the check, right after it came back failed. Focus can't
+	 * stay where it was (the button, now Add Anyway, where a second Return would add the account
+	 * with the key just refused), and nothing else moves it (an edit that brings the same answer
+	 * back leaves focus where the typing is). */
+	export async function focusKey() {
+		await tick();
+		const field = document.querySelector<HTMLElement>(
 			['keyfile', 'keyagain', 'newkey', 'key'].map((f) => `[id="${uid}-${f}"] input`).join()
-		) ?? document.getElementById(`${uid}-replace`);
-	$effect(() => {
-		if (sheetProblem) untrack(() => tick().then(() => keyControl()?.focus()));
-	});
+		);
+		(field ?? document.getElementById(`${uid}-replace`))?.focus();
+	}
 </script>
 
 <!-- The header follows what's typed. An account being added has no initials to show until it

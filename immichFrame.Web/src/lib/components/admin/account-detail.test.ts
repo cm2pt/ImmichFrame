@@ -50,11 +50,31 @@ const source = (
 	}) as Record<string, string>
 )['./account-detail.svelte'];
 
+const photos = (
+	import.meta.glob('./page-photos.svelte', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	}) as Record<string, string>
+)['./page-photos.svelte'];
+
 describe('focus after a failed check', () => {
-	it('moves to the key, never staying on Add Anyway', () => {
-		expect(source).toMatch(
-			/\$effect\(\(\) => \{\s*if \(sheetProblem\) untrack\(\(\) => tick\(\)\.then\(\(\) => keyControl\(\)\?\.focus\(\)\)\);/
+	// REGRESSION: an effect moved focus whenever the failed answer showed, so putting the address
+	// back to the same value sent the typing into the key field; and a check started from Return
+	// in a field left focus there, with nothing said.
+	it('is moved once, by Add’s check, whatever started it', () => {
+		expect(photos).toMatch(
+			/if \(!draftStatus\?\.success\) \{\s*failedFor = key;[^}]*await draftDetail\?\.focusKey\(\);\s*return;/
 		);
+		expect(photos).toMatch(/<AccountDetail\s+bind:this=\{draftDetail\}/);
+		expect(photos).toMatch(/onconfirm: addDraft/);
+	});
+
+	it('is never moved by the answer showing (an edit can bring the same one back)', () => {
+		expect(source).toMatch(/export async function focusKey\(\)/);
+		const effects = source.match(/\$effect(\.pre)?\(\(\) => \{[\s\S]*?\n\t\}\);/g) ?? [];
+		expect(effects.length).toBeGreaterThan(0);
+		for (const effect of effects) expect(effect).not.toMatch(/sheetProblem|keyControl|-key/);
 		expect(source).toMatch(/title="API key"\s+id="\{uid\}-key"/);
 	});
 });

@@ -130,6 +130,7 @@
 	// A new account lives in this draft until Add: Cancel (or Escape) leaves nothing behind.
 	let draft = $state<ServerAccountSettings | null>(null);
 	let draftStatus: AccountStatus | undefined = $state();
+	let draftDetail: { focusKey: () => Promise<void> } | undefined = $state();
 	let draftReady = $derived(
 		isWebAddress(draft?.immichServerUrl) && !!(draft?.apiKey?.trim() || draft?.apiKeyFile?.trim())
 	);
@@ -173,6 +174,8 @@
 			if (!answered || !draft) return;
 			if (!draftStatus?.success) {
 				failedFor = key;
+				// Whatever started it (Add, Return in a field), focus goes to the key, said by why.
+				await draftDetail?.focusKey();
 				return;
 			}
 			verifiedFor = key;
@@ -520,6 +523,7 @@
 		}}
 	>
 		<AccountDetail
+			bind:this={draftDetail}
 			account={draft}
 			otherNames={accounts.map((a) => a.name ?? '')}
 			onedit={(patch) => draft && Object.assign(draft, patch)}
