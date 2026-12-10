@@ -162,6 +162,9 @@ public class OccurrencesTests
 
         Assert.That(events.Select(e => e.StartTime), Is.EqualTo(new[] { Today, Today.AddDays(1), Today.AddDays(2) }));
         Assert.That(events.Select(e => e.EndTime), Is.EqualTo(new[] { Today.AddDays(1), Today.AddDays(2), Today.AddDays(3) }));
+        // Sent with the server's offset, as the other events are, not as a time without a zone.
+        Assert.That(events.SelectMany(e => new[] { e.StartTime.Kind, e.EndTime.Kind }),
+            Is.All.EqualTo(DateTimeKind.Local));
     }
 
     [Test]
