@@ -137,6 +137,8 @@
 	function startNewAccount() {
 		draft = {};
 		draftStatus = undefined;
+		// A check from an earlier sheet doesn't count: the same key is checked again.
+		failedFor = verifiedFor = null;
 	}
 	// Leaving a new account with something typed in asks first, as iOS does for a sheet with edits.
 	let confirmDiscardDraft = $state(false);

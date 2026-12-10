@@ -51,3 +51,13 @@ describe('Add Immich Account while it checks', () => {
 		expect(photos).toMatch(/disabled: !draftReady,\s*busy: verifying,/);
 	});
 });
+
+describe('a new Add Immich Account sheet', () => {
+	// REGRESSION: a key refused in an earlier sheet was remembered: typing it again showed Add
+	// Anyway with no reason, and it added the account without a check.
+	it('forgets the checks of earlier sheets', () => {
+		expect(photos).toMatch(
+			/function startNewAccount\(\) \{[^}]*draft = \{\};[^}]*failedFor = verifiedFor = null;\s*\}/
+		);
+	});
+});
