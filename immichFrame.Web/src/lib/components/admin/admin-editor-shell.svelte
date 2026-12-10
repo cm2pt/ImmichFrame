@@ -510,10 +510,12 @@
 		};
 		// Where the keyboard is, so an undo can bring focus back to where a change came from.
 		const onFocusIn = (e: FocusEvent) => e.target instanceof Element && keeper.focused(e.target);
+		const onPress = (e: PointerEvent) => e.target instanceof Element && keeper.pressed(e.target);
 		window.addEventListener('popstate', onHash);
 		window.addEventListener('beforeunload', onBeforeUnload);
 		window.addEventListener('keydown', onKey);
 		document.addEventListener('focusin', onFocusIn);
+		document.addEventListener('pointerdown', onPress, true);
 		adminApi
 			.getAdminInfo()
 			.then((res) => {
@@ -529,6 +531,7 @@
 			window.removeEventListener('beforeunload', onBeforeUnload);
 			window.removeEventListener('keydown', onKey);
 			document.removeEventListener('focusin', onFocusIn);
+			document.removeEventListener('pointerdown', onPress, true);
 		};
 	});
 

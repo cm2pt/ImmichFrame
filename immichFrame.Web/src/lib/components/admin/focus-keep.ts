@@ -154,6 +154,12 @@ export class FocusKeeper {
 	focused(el: Element) {
 		if (!el.closest(OFF_PAGE)) this.page = markFocus(el, this.doc().body);
 	}
+	/** Something was pressed (a pointerdown): Safari doesn't focus a clicked button, so focusin
+	 * doesn't say which control a change came from. */
+	pressed(target: Element) {
+		const control = target.closest(CONTROLS);
+		if (control) this.focused(control);
+	}
 	/** An edit was made: it came from the control the keyboard was last on. */
 	edited() {
 		this.edit = this.page;

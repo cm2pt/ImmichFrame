@@ -336,6 +336,30 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 		expect(doc.activeElement).toBe(other);
 	});
 
+	// REGRESSION: Safari doesn't focus a clicked button, so focusin never named the control a
+	// change came from, and the toast's Undo put focus on the page title.
+	it('takes a pressed control as where a change comes from, though it took no focus', () => {
+		const heading = title();
+		let card = securityCard(true);
+		const doc = new FakeDocument(heading, card);
+		const keeper = keeperFor(doc);
+		const off = card.querySelector('[id=secret-off]')!;
+		off.append(el('span', { text: 'Turn Off Secret…' }));
+		keeper.pressed(asElement(off.querySelector('span')));
+		keeper.pressed(asElement(heading));
+		keeper.edited();
+		doc.remove(card);
+		card = doc.add(securityCard(false));
+		keeper.undoable(1);
+		heading.focus();
+		keeper.undoing(false);
+		keeper.undoable(0);
+		keeper.replacing(0);
+		doc.remove(card);
+		card = doc.add(securityCard(true));
+		expect(keeper.settle()).toBe(card.querySelector('[id=secret-off]'));
+	});
+
 	it('keeps the first place the save bar was about, and Revert goes there over the last edit', () => {
 		const field = (name: string) =>
 			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);
@@ -431,6 +455,8 @@ describe('the shell keeps focus', () => {
 		expect(shell).toMatch(/if \(untrack\(\(\) => editor\.dirty\)\) keeper\.edited\(\)/);
 		expect(shell).toMatch(/keeper\.undoable\(engine\.undoDepth\)/);
 		expect(shell).toMatch(/keeper\.barShown\(barVisible\)/);
+		expect(shell).toMatch(/addEventListener\('pointerdown', onPress, true\)/);
+		expect(shell).toMatch(/onPress = \(e: PointerEvent\) => [^;]*keeper\.pressed\(e\.target\)/);
 		expect(shell).toMatch(
 			/function undo\(\) \{\s*const version = editor\.version;\s*const undoing = keeper\.undoing\(editor\.dirty\);\s*engine\.dismiss\(\);\s*void engine\.undo\(\)\.then\(\(\) => keeper\.undone\(undoing, editor\.version !== version\)\);/
 		);
