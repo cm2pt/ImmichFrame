@@ -195,8 +195,21 @@
 	let sheetProblem = $derived(
 		!inline && status && !status.testing && !status.success ? (status.message ?? null) : null
 	);
-	// The fields for the key are described by its note, while the note is shown.
-	let keyHelpId = $derived(inline || sheetProblem ? undefined : `${uid}-key-help`);
+	// The fields for the key are described by what's said under the group: why the check failed,
+	// or else the key's note.
+	let keyHelpId = $derived(
+		inline ? undefined : sheetProblem ? `${uid}-check-why` : `${uid}-key-help`
+	);
+	// A check that failed (Add, in the new account's sheet) moves focus to the key, which reads
+	// why: focus can't stay on the button, now Add Anyway, where a second Return would add the
+	// account with the key just refused.
+	const keyControl = () =>
+		document.querySelector<HTMLElement>(
+			['keyfile', 'keyagain', 'newkey', 'key'].map((f) => `[id="${uid}-${f}"] input`).join()
+		) ?? document.getElementById(`${uid}-replace`);
+	$effect(() => {
+		if (sheetProblem) untrack(() => tick().then(() => keyControl()?.focus()));
+	});
 </script>
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
@@ -204,9 +217,11 @@
 <PageCard footer={inline || sheetProblem ? undefined : keyHelp} footerId="{uid}-key-help">
 	{#snippet after()}
 		{#if sheetProblem}
+			<!-- Read with the key field, where focus goes (not a live region as well, which would
+			     say it twice). -->
 			<p
+				id="{uid}-check-why"
 				class="mt-1.5 px-4 text-[0.8125rem] mac:text-[13px] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
-				aria-live="polite"
 			>
 				{sheetProblem}
 			</p>
@@ -245,7 +260,7 @@
 			else committed();
 		}}
 		invalid={badAddress}
-		describedby={badAddress ? `${uid}-address` : undefined}
+		describedby={badAddress ? `${uid}-address` : sheetProblem ? `${uid}-check-why` : undefined}
 	/>
 	{#if badAddress}
 		<!-- Right under the field it's about, in red, and read out with it. -->
@@ -377,6 +392,7 @@
 	{:else}
 		<FieldRow
 			title="API key"
+			id="{uid}-key"
 			type="password"
 			placeholder="Required"
 			describedby={keyHelpId}
