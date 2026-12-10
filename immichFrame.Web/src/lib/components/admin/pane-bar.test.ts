@@ -50,17 +50,31 @@ describe('a touch iPad’s nav bar', () => {
 	it('centres the title in 17 pt semibold, in px', () => {
 		const body = bar({ title: 'Clock & Captions' });
 		expect(body).toMatch(
-			/<span class="[^"]*left-1\/2 -translate-x-1\/2[^"]*text-\[17px\] font-semibold[^"]*"[^>]*>Clock &amp; Captions<\/span>/
+			/<span class="[^"]*left-1\/2 -translate-x-1\/2[^"]*text-\[17px\][^"]*font-semibold[^"]*"[^>]*>Clock &amp; Captions<\/span>/
 		);
 	});
 
 	it('goes back to the parent by name on a pushed page', () => {
 		const body = bar({ title: 'Clock & Captions', back: 'Slideshow & Look' });
 		expect(body).toMatch(
-			/<button type="button" class="[^"]*text-\[17px\] text-primary[^"]*" aria-label="Back to Slideshow &amp; Look"/
+			/<button type="button" class="[^"]*text-\[17px\][^"]*text-primary[^"]*" aria-label="Back to Slideshow &amp; Look"/
 		);
-		expect(body).toContain('<span class="truncate">Slideshow &amp; Look</span>');
+		// Server-side nothing is measured yet, so the words wait for the room to be known.
+		expect(body).toContain('aria-hidden="true">Slideshow &amp; Look</span>');
 		expect(body).toMatch(/min-h-11/);
+	});
+
+	it('REGRESSION: never cuts the title off; the back button gives way to it', () => {
+		// On an iPad mini held upright the title was truncated to "Weath…" beside a back button
+		// allowed 40% of the bar.
+		const body = bar({ title: 'Weather & Calendars', back: 'Slideshow & Look' });
+		const shown =
+			/<span class="([^"]*)" style="width: max-content; max-width: calc\(100% - \d+px\)"/.exec(
+				body
+			)!;
+		expect(shown[1]).not.toMatch(/\btruncate\b/);
+		expect(shown[1]).toMatch(/\btext-balance\b/);
+		expect(body).not.toMatch(/max-w-\[40%\]/);
 	});
 
 	it('has no back button at a section’s top level', () => {
