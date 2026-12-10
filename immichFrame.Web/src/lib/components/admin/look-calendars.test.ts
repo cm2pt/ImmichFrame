@@ -69,6 +69,21 @@ describe('the calendar link field on a phone', () => {
 		expect(input).toMatch(/\bsm:basis-0\b/);
 		expect(source).toMatch(/<form\b[^>]*class="[^"]*\bflex-wrap\b/);
 	});
+
+	// REGRESSION: after a failed check the red reason came under Cancel / Add Anyway, away from
+	// the link it is about.
+	it('puts the reason between the link and Cancel / Add Anyway, and under the row when wider', () => {
+		const form = /<form\b[\s\S]*?<\/form>/.exec(source)![0];
+		const link = form.indexOf('id="calendar-link"');
+		const reason = form.indexOf('id="calendar-problem"');
+		const cancel = form.indexOf('>Cancel</button');
+		expect(link).toBeGreaterThan(-1);
+		expect(reason).toBeGreaterThan(link);
+		expect(cancel).toBeGreaterThan(reason);
+		const p = /<p\s+id="calendar-problem"[^>]*>/.exec(form)![0];
+		expect(p).toMatch(/\bbasis-full\b/);
+		expect(p).toMatch(/\bsm:order-last\b/);
+	});
 });
 
 describe('the preview’s events', () => {

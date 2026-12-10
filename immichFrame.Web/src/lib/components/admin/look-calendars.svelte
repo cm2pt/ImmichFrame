@@ -211,6 +211,18 @@
 					class="min-w-0 flex-1 basis-full bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] sm:basis-0 md:text-[0.875rem]"
 					onkeydown={(e) => e.key === 'Escape' && cancelCalendar()}
 				/>
+				{#if calendarProblem || failedNow}
+					<!-- A typing mistake is announced as it shows; a failed check is read with the link,
+					     where focus goes (announcing it too would say it twice). On a phone it sits
+					     between the link and Cancel / Add Anyway; on a wider screen, under the row. -->
+					<p
+						id="calendar-problem"
+						class="basis-full pb-2 text-[0.8125rem] mac:text-[13px] text-[#d70015] sm:order-last dark:text-[#ff6961]"
+						aria-live={calendarProblem ? 'polite' : undefined}
+					>
+						{calendarProblem || failedNow?.message}
+					</p>
+				{/if}
 				<div class="ml-auto flex items-center gap-3">
 					<button
 						type="button"
@@ -228,17 +240,6 @@
 					>
 				</div>
 			</form>
-			{#if calendarProblem || failedNow}
-				<!-- A typing mistake is announced as it shows; a failed check is read with the link,
-				     where focus goes (announcing it too would say it twice). -->
-				<p
-					id="calendar-problem"
-					class="pb-2 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
-					aria-live={calendarProblem ? 'polite' : undefined}
-				>
-					{calendarProblem || failedNow?.message}
-				</p>
-			{/if}
 		{:else}
 			<button
 				id="add-calendar"
