@@ -43,7 +43,7 @@
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
-	import { lockWords, toastMs, toastSpoken, waitingWords } from './save-bar-words';
+	import { lockWords, offersUndo, toastMs, toastSpoken, waitingWords } from './save-bar-words';
 
 	interface Props {
 		editor: AdminEditor;
@@ -669,7 +669,7 @@
 	$effect(() => {
 		const t = engine.toast;
 		if (!t || toastHeld) return;
-		const timer = setTimeout(() => engine.dismiss(), toastMs(t));
+		const timer = setTimeout(() => engine.dismiss(), toastMs(t, engine.undoDepth));
 		return () => clearTimeout(timer);
 	});
 	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
@@ -775,7 +775,9 @@
 	// Keyed on what is said, not on the toast object: the derived toast is a new object whenever
 	// anything it reads changes (another account's name, the page opened), which would read the
 	// same words again. Only a toast on screen is read: while the bar shows, the bar speaks.
-	let toastSaid = $derived(toast && !barVisible ? `${toast.id}\n${toastSpoken(toast)}` : '');
+	let toastSaid = $derived(
+		toast && !barVisible ? `${toast.id}\n${toastSpoken(toast, engine.undoDepth)}` : ''
+	);
 	$effect(() => {
 		const said = toastSaid;
 		if (!said) return;
@@ -1405,7 +1407,7 @@
 							? 'max-md:ml-auto max-md:w-full max-md:justify-end'
 							: ''}"
 					>
-						{#if toast.undo && engine.undoDepth}
+						{#if offersUndo(toast, engine.undoDepth)}
 							<button
 								type="button"
 								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"

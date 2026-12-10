@@ -4,22 +4,31 @@ import { AdminEditor } from './admin-editor.svelte';
 import { SaveEngine } from './admin-save.svelte';
 import { UNREACHABLE } from './admin-library.svelte';
 import AdminEditorShell from './admin-editor-shell.svelte';
-import { lockWords, toastMs, toastSpoken, waitingWords } from './save-bar-words';
+import { lockWords, offersUndo, toastMs, toastSpoken, waitingWords } from './save-bar-words';
 
 describe('toasts', () => {
 	// REGRESSION: a toast with Undo went after 5 seconds, too soon to reach its button.
 	it('one with Undo stays 10 seconds, a plain confirmation 5', () => {
-		expect(toastMs({ undo: true })).toBe(10_000);
-		expect(toastMs({ undo: true, tone: 'warn' })).toBe(10_000);
-		expect(toastMs({})).toBe(5_000);
-		expect(toastMs({ tone: 'warn' })).toBe(9_000);
+		expect(toastMs({ undo: true }, 1)).toBe(10_000);
+		expect(toastMs({ undo: true, tone: 'warn' }, 1)).toBe(10_000);
+		expect(toastMs({}, 1)).toBe(5_000);
+		expect(toastMs({ tone: 'warn' }, 1)).toBe(9_000);
 	});
 
 	it('says Undo is available when it is, so it can be found by name', () => {
-		expect(toastSpoken({ text: 'Changes saved', undo: true })).toBe(
+		expect(toastSpoken({ text: 'Changes saved', undo: true }, 1)).toBe(
 			'Changes saved, Undo available'
 		);
-		expect(toastSpoken({ text: 'Settings changed again' })).toBe('Settings changed again');
+		expect(toastSpoken({ text: 'Settings changed again' }, 1)).toBe('Settings changed again');
+	});
+
+	// REGRESSION: a toast that offered Undo with nothing left to undo (no button shown) still
+	// stayed 10 seconds and was read with “Undo available”.
+	it('without a save to undo there’s no button, so no Undo time or words either', () => {
+		const toast = { text: 'Changes saved', undo: true };
+		expect(offersUndo(toast, 0)).toBe(false);
+		expect(toastMs(toast, 0)).toBe(5_000);
+		expect(toastSpoken(toast, 0)).toBe('Changes saved');
 	});
 });
 
