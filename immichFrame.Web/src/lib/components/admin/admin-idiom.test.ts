@@ -64,7 +64,7 @@ describe('which idiom a window gets', () => {
 		// Base sizes (text-[0.8125rem], text-sm) came out fractional on an iPad too, on the 17 px
 		// root: 13.8125 px group headers and segmented controls, 14.875 px counts, 12.75 px labels.
 		// Each class string that sets one also sets the iPad's px size, as split: or ipad:.
-		const base = /(?<![\w:\[-])(text-\[[\d.]+rem\]|text-(xs|sm|base|lg|xl))(?![\w-])/g;
+		const base = /(?<![\w:[-])(text-\[[\d.]+rem\]|text-(xs|sm|base|lg|xl))(?![\w-])/g;
 		const quotes = ['"', "'", '`'];
 		const missing: string[] = [];
 		for (const [file, text] of components) {
@@ -101,7 +101,7 @@ describe('which idiom a window gets', () => {
 			['popup-select.svelte', popup],
 			['frame-status.svelte', status]
 		]) {
-			expect(text, file).not.toMatch(/(?<![\w-])(md|split|ipad):(h-[\d\[]|my-0|min-h-0|py-1\b)/);
+			expect(text, file).not.toMatch(/(?<![\w-])(md|split|ipad):(h-[\d[]|my-0|min-h-0|py-1\b)/);
 		}
 		expect(popup).toMatch(/\bh-11 -my-1\.5\b/);
 		expect(popup).toMatch(/mac:my-0/);
