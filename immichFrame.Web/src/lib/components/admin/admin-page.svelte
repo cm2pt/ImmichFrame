@@ -36,7 +36,8 @@
 		// One suffix everywhere, the editor's own ("Photos – ImmichFrame Admin").
 		if (pageState === 'login') document.title = 'Sign In – ImmichFrame Admin';
 		else if (pageState === 'setup') document.title = 'Set Up – ImmichFrame Admin';
-		else if (pageState === 'error') document.title = 'Can’t Connect – ImmichFrame Admin';
+		else if (pageState === 'error')
+			document.title = 'Can’t Connect to ImmichFrame – ImmichFrame Admin';
 		else if (pageState === 'disabled')
 			document.title = 'Admin Page Is Turned Off – ImmichFrame Admin';
 		else if (pageState === 'file')
@@ -217,24 +218,28 @@
 		<AppShell class="bg-transparent px-4">
 			<div class="p-4 pb-24">
 				{#if pageState === 'loading'}
-					<div class="flex justify-center pt-32" role="status" aria-label="Loading">
-						<LoadingSpinner size="large" />
-					</div>
+					<main class="flex justify-center pt-32">
+						<div role="status" aria-label="Loading"><LoadingSpinner size="large" /></div>
+					</main>
 				{:else if pageState === 'error'}
-					<!-- Said plainly, with a way to try again; it also tries by itself every few seconds. -->
-					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center" role="alert">
-						<p class="text-[1.25rem] split:text-[20px] font-semibold">
-							Can’t Connect to ImmichFrame
-						</p>
-						<p class="text-label-2 mt-2 text-[0.9375rem] split:text-[15px]">
-							{UNREACHABLE} This page keeps trying.
-						</p>
-						<button
-							type="button"
-							class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] split:text-[17px] font-semibold"
-							onclick={loadStatus}>Try Again</button
-						>
-					</div>
+					<!-- Said plainly, with a way to try again; it also tries by itself every few seconds.
+					     The page's main landmark and heading, as the other states have (sign-in and
+					     first run have their own). -->
+					<main class="mx-auto max-w-sm pt-24">
+						<div class="flex flex-col items-center text-center" role="alert">
+							<h1 class="text-[1.25rem] split:text-[20px] font-semibold">
+								Can’t Connect to ImmichFrame
+							</h1>
+							<p class="text-label-2 mt-2 text-[0.9375rem] split:text-[15px]">
+								{UNREACHABLE} This page keeps trying.
+							</p>
+							<button
+								type="button"
+								class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] split:text-[17px] font-semibold"
+								onclick={loadStatus}>Try Again</button
+							>
+						</div>
+					</main>
 				{:else if pageState === 'setup'}
 					<AdminSetup
 						error={setupError}
@@ -244,7 +249,7 @@
 					/>
 				{:else if pageState === 'disabled' || pageState === 'file'}
 					<!-- Laid out as Can't Connect: a title and what to do, with no card. -->
-					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center">
+					<main class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center">
 						{#if pageState === 'disabled'}
 							<h1 class="text-[1.25rem] split:text-[20px] font-semibold">
 								Admin Page Is Turned Off
@@ -267,7 +272,7 @@
 								so this page can’t change them. Edit the file and restart ImmichFrame.
 							</p>
 						{/if}
-					</div>
+					</main>
 				{:else if pageState === 'login'}
 					<AdminLogin error={loginError} onlogin={login} />
 				{/if}
