@@ -34,11 +34,9 @@ describe('which idiom a window gets', () => {
 	it('REGRESSION: a Mac gets the Mac idiom wherever the sidebar is, from 768 px', () => {
 		// The Mac sizes started at 1024 px: a half-screen Mac window got iOS switches, 15 px
 		// labels and 53 px rows, with an iPad title instead of the toolbar.
-		expect(MAC_MEDIA).toBe('(min-width: 768px) and (pointer: fine)');
+		expect(MAC_MEDIA).toBe('(width >= 768px) and (pointer: fine)');
 		expect(css).toContain(`@custom-variant mac (@media ${MAC_MEDIA});`);
-		const macBlock = block(
-			/@media \(min-width: 768px\) and \(pointer: fine\) \{\s*\/\* Text sizes/
-		);
+		const macBlock = block(/@media \(width >= 768px\) and \(pointer: fine\) \{\s*\/\* Text sizes/);
 		expect(macBlock).toContain("[role='switch']");
 		expect(macBlock).toContain('.if-mac-only');
 		expect(css).not.toMatch(/min-width:\s*1024px/);
@@ -46,7 +44,7 @@ describe('which idiom a window gets', () => {
 
 	it('REGRESSION: switches are green everywhere but a Mac, an iPad included', () => {
 		// Only phones had green switches; an iPad's were the Mac's blue.
-		const green = block(/@media not \(\(min-width: 768px\) and \(pointer: fine\)\)/);
+		const green = block(/@media not \(\(width >= 768px\) and \(pointer: fine\)\)/);
 		expect(green).toMatch(/\[role='switch'\]\.bg-accent\s*\{\s*background: #34c759/);
 		expect(css).not.toMatch(/@media \(max-width: 767px\)\s*\{\s*\.if-admin \[role='switch'\]/);
 	});
@@ -117,9 +115,7 @@ describe('which idiom a window gets', () => {
 	it('REGRESSION: a Mac’s bar and toast words are 13 px, not 0.8125–0.875 rem', () => {
 		// On the 17 px root they came out at 13.8 and 14.9 px, the toast's Undo larger than its
 		// message.
-		const macBlock = block(
-			/@media \(min-width: 768px\) and \(pointer: fine\) \{\s*\/\* Text sizes/
-		);
+		const macBlock = block(/@media \(width >= 768px\) and \(pointer: fine\) \{\s*\/\* Text sizes/);
 		expect(macBlock).toMatch(
 			/:is\(\.if-savebar, \.if-savebar-toast\) :is\(p, button:not\(\[data-size\]\)\)\s*\{\s*font-size: 13px/
 		);
@@ -178,17 +174,26 @@ describe('which windows get the sidebar', () => {
 	/** Whether a window of this size and pointer matches a media list (width, height, pointer). */
 	const query = (media: string, width: number, height: number, pointer: Pointer) =>
 		media.split(/,\s*/).some((part) =>
-			[...part.matchAll(/\((min|max)-(width|height): ([\d.]+)px\)|\(pointer: (\w+)\)/g)].every(
-				(m) => {
-					if (m[4]) return m[4] === pointer;
-					const size = m[2] === 'width' ? width : height;
-					return m[1] === 'min' ? size >= +m[3] : size <= +m[3];
+			[
+				...part.matchAll(
+					/\((min|max)-(width|height): ([\d.]+)px\)|\((width|height) (>=|<) ([\d.]+)px\)|\(pointer: (\w+)\)/g
+				)
+			].every((m) => {
+				if (m[7]) return m[7] === pointer;
+				if (m[4]) {
+					const size = m[4] === 'width' ? width : height;
+					return m[5] === '>=' ? size >= +m[6] : size < +m[6];
 				}
-			)
+				const size = m[2] === 'width' ? width : height;
+				return m[1] === 'min' ? size >= +m[3] : size <= +m[3];
+			})
 		);
 	const pointers = ['fine', 'coarse', 'none'] as const;
-	const widths = [320, 390, 699, 700, 744, 750, 767, 768, 814, 834, 932, 1024, 1133, 1194, 1440];
-	const heights = [340, 380, 430, 599, 600, 744, 834, 900, 1133, 1194];
+	// Fractional sizes too: a zoomed window is measured in fractions of a CSS pixel.
+	const widths = [
+		320, 390, 699, 699.99, 700, 744, 750, 767, 767.99, 768, 814, 834, 932, 1024, 1133, 1194, 1440
+	];
+	const heights = [340, 380, 430, 599, 599.99, 600, 744, 834, 900, 1133, 1194];
 
 	it('REGRESSION: an iPad mini held upright (744 pt) keeps the sidebar', () => {
 		// The split view started at 768 px for every pointer, so an iPad mini held upright got the
@@ -224,7 +229,9 @@ describe('which windows get the sidebar', () => {
 	});
 
 	it('REGRESSION: every window is exactly one of a Mac, an iPad or a phone', () => {
-		// The iPad sizes asked for a coarse pointer: a wide window with no pointer got neither.
+		// The iPad sizes asked for a coarse pointer: a wide window with no pointer got neither. And
+		// the phone's question stopped at 767.98 px (699.98, 599.98): a window 767.99 px wide, as
+		// a zoomed one can be, was neither a Mac nor a phone.
 		for (const pointer of pointers) {
 			for (const width of widths) {
 				for (const height of heights) {
@@ -254,7 +261,8 @@ describe('which windows get the sidebar', () => {
 		const preludes = [...css.matchAll(/^\s*@media ([^{;]+) \{/gm)].map((m) =>
 			m[1].replace(/,\s+/g, ', ')
 		);
-		const sized = preludes.filter((m) => /(min|max)-(width|height): 7\d\d|600px|599/.test(m));
+		const sized = preludes.filter((m) => /\b(width|height)\b/.test(m));
+		expect(sized.length).toBeGreaterThan(5);
 		for (const m of sized) {
 			expect([SPLIT_MEDIA, PHONE_MEDIA, IPAD_MEDIA, MAC_MEDIA, `not (${MAC_MEDIA})`], m).toContain(
 				m
@@ -271,7 +279,7 @@ describe('which windows get the sidebar', () => {
 describe('dark mode on a Mac or iPad', () => {
 	it('REGRESSION: a Mac’s bar fade ends in the window’s own grey, not black', () => {
 		// It faded to #000 over a #1e1e1e window: a black band behind "Not saved".
-		const mac = blocks(/@media \(min-width: 768px\) and \(pointer: fine\) \{/).join('');
+		const mac = blocks(new RegExp(`@media ${mediaPattern(MAC_MEDIA)} \\{`)).join('');
 		const fade = mac.match(/\.dark \.if-admin \.if-savebar-fade\s*\{([^}]*)\}/)![1];
 		const window = mac.match(/\.dark \.if-admin,\s*html\.dark\.if-admin-root\s*\{([^}]*)\}/)![1];
 		const grey = /background:\s*(#[0-9a-f]{6})/i.exec(window)![1];
