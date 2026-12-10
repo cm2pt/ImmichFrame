@@ -32,7 +32,7 @@
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
-	import { markFocus, pageTitle, restoreFocus, type FocusMark } from './focus-keep';
+	import { FocusKeeper, pageTitle } from './focus-keep';
 	import { errorSubject, problemSubject, revertedWords, waitingWords } from './save-bar-words';
 
 	interface Props {
@@ -93,37 +93,47 @@
 			]
 		};
 	}
-	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
-	// the bar goes, so focus lands on the page title rather than on nothing, and a short toast
-	// says it happened (VoiceOver reads it).
-	function revert() {
-		const count = editor.changeCount;
-		editor.discard();
-		pageTitle(document)?.focus({ preventScroll: true });
-		engine.show({ text: revertedWords(count) });
-	}
-
 	// Replacing the document (an undo, Revert, a restore) re-renders every page's controls, and
-	// focus on one of them would fall to <body>: it goes back to the same control in its new
-	// form, or to the page title. Read before the page re-renders, put back after.
-	let focusBefore: FocusMark | null = null;
+	// focus on one of them would fall to <body>. After an undo or Revert it goes to the control
+	// the change came from; after anything else, back to the same control in its new form; when
+	// that control is gone, to the page title (focus-keep.ts).
+	const keeper = new FocusKeeper(() => document);
+	$effect.pre(() => {
+		void editor.changedKeys;
+		if (untrack(() => editor.dirty)) keeper.edited();
+	});
+	$effect.pre(() => keeper.undoable(engine.undoDepth));
+	$effect.pre(() => keeper.barShown(barVisible));
 	$effect.pre(() => {
 		void editor.version;
-		focusBefore = untrack(() => markFocus(document.activeElement, document.body));
+		untrack(() => keeper.replacing(engine.undoDepth));
 	});
 	$effect(() => {
 		void editor.version;
-		const mark = focusBefore;
-		if (!mark) return;
-		const frame = requestAnimationFrame(() => restoreFocus(mark, document));
+		const frame = requestAnimationFrame(() => keeper.settle());
 		return () => cancelAnimationFrame(frame);
 	});
-	// Undo in the toast: the toast goes, so focus moves to the page title first (where Revert
-	// leaves it too) rather than staying on a button that is about to disappear.
-	function undoFromToast() {
-		pageTitle(document)?.focus({ preventScroll: true });
+	// Undo (⌘Z, or the toast's): steps back one save, and focus follows the change back.
+	function undo() {
+		keeper.undoing(editor.dirty);
 		engine.dismiss();
 		engine.undo();
+	}
+	// Undo in the toast: the toast goes, so focus waits on the page title (rather than on a
+	// button that is about to disappear) until the change's control is back.
+	function undoFromToast() {
+		pageTitle(document)?.focus({ preventScroll: true });
+		undo();
+	}
+	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
+	// the bar goes, so focus waits on the page title, then goes back to the setting, and a short
+	// toast says it happened (VoiceOver reads it).
+	function revert() {
+		const count = editor.changeCount;
+		keeper.reverting();
+		editor.discard();
+		pageTitle(document)?.focus({ preventScroll: true });
+		engine.show({ text: revertedWords(count) });
 	}
 
 	// Where you are lives in the URL hash, one level per segment: "#look/captions",
@@ -486,8 +496,7 @@
 				// ⌘Z steps back one save, as in any Mac app (a text field keeps its own undo);
 				// pressed during a save, it waits for it, then undoes it.
 				e.preventDefault();
-				engine.dismiss();
-				engine.undo();
+				undo();
 			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
 				const field = [
 					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
@@ -499,9 +508,12 @@
 				}
 			}
 		};
+		// Where the keyboard is, so an undo can bring focus back to where a change came from.
+		const onFocusIn = (e: FocusEvent) => e.target instanceof Element && keeper.focused(e.target);
 		window.addEventListener('popstate', onHash);
 		window.addEventListener('beforeunload', onBeforeUnload);
 		window.addEventListener('keydown', onKey);
+		document.addEventListener('focusin', onFocusIn);
 		adminApi
 			.getAdminInfo()
 			.then((res) => {
@@ -516,6 +528,7 @@
 			window.removeEventListener('popstate', onHash);
 			window.removeEventListener('beforeunload', onBeforeUnload);
 			window.removeEventListener('keydown', onKey);
+			document.removeEventListener('focusin', onFocusIn);
 		};
 	});
 

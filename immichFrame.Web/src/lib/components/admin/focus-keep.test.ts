@@ -4,6 +4,7 @@ import {
 	findMarked,
 	firstShown,
 	focusMarked,
+	FocusKeeper,
 	focusLost,
 	initialFocusIn,
 	markFocus,
@@ -193,5 +194,134 @@ describe('the stand-in DOM', () => {
 			target.focus();
 			expect(doc.activeElement).toBe(doc.body);
 		}
+	});
+});
+
+describe('FocusKeeper: focus after an undo or Revert', () => {
+	const securityCard = (secret: boolean) =>
+		el(
+			'div',
+			{},
+			secret
+				? [
+						el('button', { id: 'secret-new', text: 'Create New Secret…' }),
+						el('button', { id: 'secret-off', text: 'Turn Off Secret…' })
+					]
+				: [el('button', { id: 'secret-new', text: 'Create Secret…' })]
+		);
+	const keeperFor = (doc: FakeDocument) => new FocusKeeper(() => asDocument<FocusDocument>(doc));
+	const focusOn = (keeper: FocusKeeper, target: FakeElement) => {
+		target.focus();
+		keeper.focused(asElement(target));
+	};
+
+	// REGRESSION: after Turn Off Secret, ⌘Z (or the toast's Undo) put focus on Create New Secret…
+	// or the page title, not back on Turn Off Secret…, where the change came from.
+	it('brings focus back to the control a saved change came from', () => {
+		let card = securityCard(true);
+		const doc = new FakeDocument(title(), card);
+		const keeper = keeperFor(doc);
+		focusOn(keeper, card.querySelector('[id=secret-off]')!);
+		// The alert's own button has focus while the change is made: not where it came from.
+		const alert = doc.add(el('div', { role: 'alertdialog' }, [el('button', { text: 'Turn Off' })]));
+		focusOn(keeper, alert.querySelector('button')!);
+		keeper.edited();
+		doc.remove(alert);
+		doc.remove(card);
+		card = doc.add(securityCard(false));
+		focusOn(keeper, card.querySelector('[id=secret-new]')!);
+		keeper.undoable(1);
+		// ⌘Z: the old document comes back and the page re-renders.
+		keeper.undoing(false);
+		keeper.undoable(0);
+		keeper.replacing(0);
+		doc.remove(card);
+		card = doc.add(securityCard(true));
+		expect(keeper.settle()).toBe(card.querySelector('[id=secret-off]'));
+		expect(doc.activeElement).toBe(card.querySelector('[id=secret-off]'));
+	});
+
+	// REGRESSION: Revert left focus on the page title, not on the Webhook field it set back.
+	it('brings focus back to the setting the save bar was about after Revert', () => {
+		const webhookRow = () =>
+			el('div', { 'data-setting': 'Webhook' }, [el('label', { text: 'Webhook' }), el('input')]);
+		let row = webhookRow();
+		const heading = title();
+		const doc = new FakeDocument(heading, row, el('button', { text: 'Clear Cache' }));
+		const keeper = keeperFor(doc);
+		focusOn(keeper, row.querySelector('input')!);
+		keeper.edited();
+		keeper.barShown(true);
+		// The keyboard moves on, then to the bar's Revert (the bar isn't on the page).
+		focusOn(keeper, doc.querySelectorAll('button')[0]);
+		const bar = doc.add(el('div', { class: 'if-savebar' }, [el('button', { text: 'Revert' })]));
+		focusOn(keeper, bar.querySelector('button')!);
+		keeper.reverting();
+		keeper.replacing(0);
+		heading.focus();
+		doc.remove(row);
+		row = doc.add(webhookRow());
+		expect(keeper.settle()).toBe(row.querySelector('input'));
+	});
+
+	it('goes to the page title when the change’s control is gone, or came from elsewhere', () => {
+		const heading = title();
+		const doc = new FakeDocument(heading);
+		const keeper = keeperFor(doc);
+		// A restore from History: the document is replaced from elsewhere, with one Undo.
+		keeper.replacing(1);
+		keeper.settle();
+		keeper.undoing(false);
+		keeper.replacing(0);
+		expect(keeper.settle()).toBe(heading);
+	});
+
+	it('takes nothing on the first render, with nothing focused before', () => {
+		const doc = new FakeDocument(title());
+		const keeper = keeperFor(doc);
+		keeper.replacing(0);
+		expect(keeper.settle()).toBeNull();
+		expect(doc.activeElement).toBe(doc.body);
+	});
+});
+
+// The shell does the wiring: read from its source, since rendering it needs the whole app.
+const shell = (
+	import.meta.glob('./admin-editor-shell.svelte', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	}) as Record<string, string>
+)['./admin-editor-shell.svelte'];
+
+describe('the shell keeps focus', () => {
+	it('settles focus a frame after every document replacement', () => {
+		expect(shell).toMatch(
+			/void editor\.version;\s*const frame = requestAnimationFrame\(\(\) => keeper\.settle\(\)\);/
+		);
+		expect(shell).toMatch(
+			/void editor\.version;\s*untrack\(\(\) => keeper\.replacing\(engine\.undoDepth\)\)/
+		);
+	});
+
+	it('tells the keeper about focus, edits, saves, the bar, undos and Revert', () => {
+		expect(shell).toMatch(/addEventListener\('focusin', onFocusIn\)/);
+		expect(shell).toMatch(/if \(untrack\(\(\) => editor\.dirty\)\) keeper\.edited\(\)/);
+		expect(shell).toMatch(/keeper\.undoable\(engine\.undoDepth\)/);
+		expect(shell).toMatch(/keeper\.barShown\(barVisible\)/);
+		expect(shell).toMatch(/function undo\(\) \{\s*keeper\.undoing\(editor\.dirty\);/);
+		expect(shell).toMatch(
+			/function revert\(\) \{[^}]*keeper\.reverting\(\);[^}]*editor\.discard\(\)/
+		);
+		// ⌘Z and the toast's Undo both go through undo().
+		expect(shell).toMatch(/e\.preventDefault\(\);\s*undo\(\);/);
+		expect(shell).toMatch(/onclick=\{undoFromToast\}/);
+	});
+
+	// REGRESSION: Revert made the bar disappear with nothing said, on screen or to VoiceOver.
+	it('says what Revert did in a toast', () => {
+		expect(shell).toMatch(
+			/function revert\(\) \{[\s\S]*?engine\.show\(\{ text: revertedWords\(count\) \}\);\s*\}/
+		);
 	});
 });

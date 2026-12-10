@@ -113,3 +113,75 @@ export function initialFocusIn(doc: FocusDocument, id: string): HTMLElement | nu
 	if (el.matches('input, select, textarea, button, [tabindex]')) return el;
 	return el.querySelector<HTMLElement>('input, select, textarea') ?? el.querySelector(CONTROLS);
 }
+
+// Focus on these isn't where a change comes from: a sheet, an alert or a popover (its opener
+// is), the save bar and the toast, and the page title (where focus waits during an undo).
+const OFF_PAGE =
+	'[role=dialog], [role=alertdialog], .if-savebar, .if-savebar-toast, [data-page-title]';
+
+/**
+ * Where focus goes when the document is replaced. After an undo (⌘Z, or the toast's Undo) or
+ * Revert, to the control the change came from (Turn Off Secret…, the Webhook field); after any
+ * other replacement, back to the control that had focus, in its new form; when that control is
+ * gone, to the page title.
+ */
+export class FocusKeeper {
+	private readonly doc: () => FocusDocument;
+	/** The page control the keyboard was last on. */
+	private page: FocusMark | null = null;
+	/** Where the latest edit came from. */
+	private edit: FocusMark | null = null;
+	/** Where each save that can be undone came from, oldest first. */
+	private origins: (FocusMark | null)[] = [];
+	/** Where the change the save bar is about came from, while the bar is up. */
+	private bar: FocusMark | null = null;
+	private before: FocusMark | null = null;
+	/** Set by an undo or Revert: where focus goes once the page has re-rendered. */
+	private next: { to: FocusMark | null } | null = null;
+
+	constructor(doc: () => FocusDocument) {
+		this.doc = doc;
+	}
+
+	/** Focus moved to `el` (a focusin anywhere in the document). */
+	focused(el: Element) {
+		if (!el.closest(OFF_PAGE)) this.page = markFocus(el, this.doc().body);
+	}
+	/** An edit was made: it came from the control the keyboard was last on. */
+	edited() {
+		this.edit = this.page;
+	}
+	/** How many saves can be undone now (a save adds one, an undo takes one). */
+	undoable(depth: number) {
+		this.origins =
+			depth > this.origins.length
+				? [...this.origins, ...Array<FocusMark | null>(depth - this.origins.length).fill(this.edit)]
+				: this.origins.slice(0, depth);
+	}
+	/** The save bar came up, or went. */
+	barShown(shown: boolean) {
+		this.bar = shown ? (this.bar ?? this.page) : null;
+	}
+	/** An undo is about to run: of the edits not saved yet (`unsaved`), else of the last save. */
+	undoing(unsaved: boolean) {
+		this.next = { to: unsaved ? this.edit : (this.origins.at(-1) ?? null) };
+	}
+	/** Revert is about to put back the saved settings. */
+	reverting() {
+		this.next = { to: this.bar ?? this.edit };
+	}
+	/** The document is being replaced, before the page re-renders. Replaced from elsewhere (a
+	 * restore, Reload), it brings no changes of this page's to go back to. */
+	replacing(depth: number) {
+		const doc = this.doc();
+		this.before = markFocus(doc.activeElement, doc.body);
+		if (!this.next) this.origins = Array<FocusMark | null>(depth).fill(null);
+	}
+	/** Once the page has re-rendered: puts focus where it belongs, and returns that element. */
+	settle(): HTMLElement | null {
+		const next = this.next;
+		this.next = null;
+		if (next?.to) return focusMarked(next.to, this.doc());
+		return this.before || next ? restoreFocus(this.before, this.doc()) : null;
+	}
+}

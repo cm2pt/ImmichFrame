@@ -1,6 +1,6 @@
 /**
  * A very small stand-in for the DOM, for testing helpers that look elements up and move focus
- * without a browser. Selectors: comma lists of a tag name or attribute tests ([a], [a=b], [a="b"]);
+ * without a browser. Selectors: comma lists of a tag name, classes (.a) and attribute tests ([a], [a=b], [a="b"]);
  * anything else (pseudo-classes, combinators, a comma inside quotes) throws, so a test can't pass
  * on a selector it only half understood.
  */
@@ -89,10 +89,20 @@ export class FakeElement {
 }
 
 function matchOne(el: FakeElement, part: string) {
-	const m = /^([a-z][a-z0-9]*)?((?:\[[^\]]+\])*)$/i.exec(part);
-	if (!m || (!m[1] && !m[2])) throw new Error(`FakeElement can't match the selector: ${part}`);
+	const m = /^([a-z][a-z0-9]*)?((?:\.[\w-]+)*)((?:\[[^\]]+\])*)$/i.exec(part);
+	if (!m || (!m[1] && !m[2] && !m[3]))
+		throw new Error(`FakeElement can't match the selector: ${part}`);
 	if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
-	for (const test of m[2].match(/\[[^\]]+\]/g) ?? []) {
+	const classes = (el.getAttribute('class') ?? '').split(/\s+/);
+	if (
+		m[2] &&
+		!m[2]
+			.slice(1)
+			.split('.')
+			.every((c) => classes.includes(c))
+	)
+		return false;
+	for (const test of m[3].match(/\[[^\]]+\]/g) ?? []) {
 		const [, name, value] = /^\[([\w-]+)(?:=["']?(.*?)["']?)?\]$/.exec(test) ?? [];
 		const actual = el.getAttribute(name);
 		if (actual === null || (value !== undefined && actual !== value.replace(/\\(.)/g, '$1')))
