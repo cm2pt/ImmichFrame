@@ -80,14 +80,40 @@ describe('admin colours', () => {
 
 	it('REGRESSION: a Mac alert’s destructive button label reaches 4.5:1 in both appearances', () => {
 		// Red on the push button's grey was 4.1:1 in light and 3.4:1 in dark. The grey is the
-		// alert's own (rgb 242 242 247 / 44 44 46) under the button's 6% black / 12% white tint,
-		// as the browser draws it.
+		// alert's own (rgb 242 242 247 / 44 44 46) under the button's black / white tint, as the
+		// browser draws it.
 		const mac =
-			/'(bg-black\/\[0\.06\] text-\[(#[0-9a-f]{6})\] dark:bg-white\/\[0\.12\] dark:text-\[(#[0-9a-f]{6})\])'/i.exec(
+			/'bg-black\/\[([\d.]+)\] text-\[(#[0-9a-f]{6})\] dark:bg-white\/\[([\d.]+)\] dark:text-\[(#[0-9a-f]{6})\]'/i.exec(
 				source('alert-dialog.svelte')
 			)!;
-		expect(contrast(mac[2], '#e1e1e6')).toBeGreaterThanOrEqual(4.5);
-		expect(contrast(mac[3], '#454547')).toBeGreaterThanOrEqual(4.5);
+		const over = (base: number[], ink: number, alpha: number) =>
+			'#' +
+			base
+				.map((c) =>
+					Math.round(c + (ink - c) * alpha)
+						.toString(16)
+						.padStart(2, '0')
+				)
+				.join('');
+		expect(contrast(mac[2], over([242, 242, 247], 0, +mac[1]))).toBeGreaterThanOrEqual(4.5);
+		expect(contrast(mac[4], over([44, 44, 46], 255, +mac[3]))).toBeGreaterThanOrEqual(4.5);
+	});
+
+	it('REGRESSION: a Mac alert’s dark destructive label still reads as the system red', () => {
+		// Lightened to #ff9b96 to reach 4.5:1 on a 12% white fill, it read as pink, not red.
+		const dark = /dark:text-\[(#[0-9a-f]{6})\]'/i.exec(
+			/'bg-black\/\[[\d.]+\] text-\[#[0-9a-f]{6}\] dark:[^']*'/.exec(
+				source('alert-dialog.svelte')
+			)![0]
+		)![1];
+		const [r, g, b] = [1, 3, 5].map((i) => parseInt(dark.slice(i, i + 2), 16));
+		const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+		const lightness = (max + min) / 2 / 255;
+		const hue = ((g - b) / (max - min)) * 60;
+		// systemRed (dark) is #ff453a: hue 3°, lightness 61%.
+		expect(r).toBe(255);
+		expect(hue).toBeLessThanOrEqual(8);
+		expect(lightness).toBeLessThanOrEqual(0.75);
 	});
 
 	it('REGRESSION: the sidebar’s small print reaches 4.5:1 on its own grey', () => {
