@@ -35,7 +35,7 @@
      material and hairline come in once the page scrolls under it. -->
 <div
 	bind:clientWidth={barWidth}
-	class="if-pane-bar sticky top-0 z-20 -mx-10 -mt-10 mb-6 hidden h-[50px] items-center border-b px-2 transition-[background-color,border-color] duration-200 ipad:flex {scrolled
+	class="if-pane-bar sticky top-0 z-20 -mx-10 -mt-10 ipad:-mx-[20px] mb-6 hidden h-[50px] items-center border-b px-2 transition-[background-color,border-color] duration-200 ipad:flex {scrolled
 		? 'border-sep bg-[rgb(249_249_249/0.92)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(22_22_22/0.92)]'
 		: 'border-transparent'}"
 >

@@ -914,10 +914,11 @@
 
 		<!-- One main landmark: on a phone's top level it holds the list of pages (iOS Settings'
 		     root); on a computer, and on a phone's pages, the page itself. -->
+		<!-- Its sides: a Mac's window margins; an iPad's 20 pt, as iPadOS gives a detail pane. -->
 		<!-- Its bottom padding clears the bar or toast at its measured height (--if-savebar-h);
 		     with neither, a little room below the last group, as in iOS Settings. -->
 		<main
-			class="relative min-w-0 flex-1 pb-[max(calc(2.5rem_+_env(safe-area-inset-bottom)),var(--if-savebar-h))] split:px-10 split:pt-10 {hashPage ===
+			class="relative min-w-0 flex-1 pb-[max(calc(2.5rem_+_env(safe-area-inset-bottom)),var(--if-savebar-h))] split:px-10 split:pt-10 ipad:px-[20px] {hashPage ===
 			null
 				? ''
 				: 'px-4 pt-4'} {shrinkMs

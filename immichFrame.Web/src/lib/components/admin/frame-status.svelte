@@ -95,7 +95,9 @@
 </script>
 
 <section class="bg-group rounded-group px-4" aria-label="Frame status" data-setting="Frame status">
-	<div class="flex items-center gap-3.5 py-3.5">
+	<!-- A container: in a narrow card (an iPad mini's pane) the action moves under the status,
+	     so the status doesn't wrap word by word beside it. -->
+	<div class="@container flex items-center gap-3.5 py-3.5">
 		<!-- What the screens show, small: a photo once there's one, the frame's mark until then. -->
 		<span
 			class="relative flex h-12 w-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-[8px] {photo &&
@@ -144,10 +146,14 @@
 					Checking…
 				</p>
 			{/if}
+			{#if status.action}
+				{@render action('-ml-3 mt-1 hidden split:@max-[439.98px]:inline-flex')}
+			{/if}
 		</div>
 		{#if status.action}
-			<!-- On a Mac the action sits at the end of the row; on a phone it is the row below. -->
-			{@render action('hidden split:inline-flex')}
+			<!-- Beside the sidebar the action sits at the end of the row (under the status in a narrow
+			     card); on a phone it is the row below. -->
+			{@render action('hidden split:@min-[440px]:inline-flex')}
 		{/if}
 	</div>
 	{#if status.action && !wide.current}

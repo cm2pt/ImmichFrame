@@ -77,6 +77,15 @@ describe('a touch iPad’s nav bar', () => {
 		expect(body).not.toMatch(/max-w-\[40%\]/);
 	});
 
+	it('REGRESSION: spans an iPad pane with 20 pt margins, as iPadOS gives one', () => {
+		// The pane kept a Mac's 2.5 rem (42.5 px) margins: on an iPad mini held upright "No screens online"
+		// wrapped word by word and account summaries were cut short.
+		expect(/<main\b[^>]*class="([^"]*)"/.exec(shell())![1]).toMatch(/(\s|^)ipad:px-\[20px\](\s|$)/);
+		expect(/<div class="if-pane-bar ([^"]*)"/.exec(bar({ title: 'Photos' }))![1]).toMatch(
+			/(\s|^)ipad:-mx-\[20px\](\s|$)/
+		);
+	});
+
 	it('has no back button at a section’s top level', () => {
 		expect(bar({ title: 'Photos' })).not.toContain('<button');
 	});

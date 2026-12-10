@@ -48,7 +48,20 @@ describe('the frame status’s action', () => {
 		layout.wide = true;
 		const body = drawn();
 		expect(body).not.toMatch(actionRow);
-		expect(body).toContain('hidden split:inline-flex');
+		expect(body).toContain('hidden split:@min-[440px]:inline-flex');
+	});
+
+	// REGRESSION: in an iPad mini's narrow pane the action at the end of the row left "No screens
+	// online" a column a word wide.
+	it('moves under the status in a narrow card, beside the sidebar', () => {
+		layout.wide = true;
+		const body = drawn();
+		expect(body).toMatch(/<div class="@container flex items-center/);
+		const under = body.indexOf('split:@max-[439.98px]:inline-flex');
+		const status = body.indexOf('role="status"');
+		expect(status).toBeGreaterThan(-1);
+		expect(under).toBeGreaterThan(status);
+		expect(under).toBeLessThan(body.indexOf('hidden split:@min-[440px]:inline-flex'));
 	});
 });
 
