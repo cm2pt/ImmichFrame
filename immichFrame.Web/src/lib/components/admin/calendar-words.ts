@@ -69,9 +69,9 @@ export function calendarNames(links: string[], seen: (CalendarSeen | undefined)[
 }
 
 /**
- * What the live preview shows of the calendars: their real events, first ones first (three at
- * most, as there's room for), or, once every calendar has loaded, that there are none. Nothing
- * while they load, or when none of them can be loaded (their rows say so).
+ * What the live preview shows of the calendars: all their real events, first ones first (the
+ * preview draws as many as fit), or, once every calendar has loaded, that there are none.
+ * Nothing while they load, or when none of them can be loaded (their rows say so).
  */
 export function previewEvents(
 	seen: (CalendarSeen | undefined)[],
@@ -81,8 +81,7 @@ export function previewEvents(
 	const ok = loaded.filter((s) => s.ok);
 	const events = ok
 		.flatMap((s) => s.events ?? [])
-		.sort((a, b) => Date.parse(a.startTime ?? '') - Date.parse(b.startTime ?? ''))
-		.slice(0, 3);
+		.sort((a, b) => Date.parse(a.startTime ?? '') - Date.parse(b.startTime ?? ''));
 	if (events.length || !ok.length || loaded.length < seen.length) return { events, empty: null };
 	return {
 		events,

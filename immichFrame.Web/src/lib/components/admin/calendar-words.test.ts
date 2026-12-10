@@ -74,6 +74,32 @@ describe('previewEvents', () => {
 		expect(shown.empty).toBeNull();
 	});
 
+	// REGRESSION: the preview stopped at three events, where the frame (and a Mac or the Larger
+	// preview) has room for more.
+	it('gives every event, for the preview to draw as many as fit', () => {
+		const five = ['A', 'B', 'C', 'D', 'E'].map((s, i) => at(9 + i, s));
+		expect(previewEvents([{ ok: true, events: five }], 1).events).toHaveLength(5);
+	});
+
+	// An event without an offset (a floating time or a date in the calendar) reads as written, in
+	// the browser's own time, as the frame reads it.
+	it('reads a time without an offset as the browser’s own time', () => {
+		const card = eventCard(
+			{ startTime: '2026-12-10T15:00:00', endTime: '2026-12-10T16:00:00', summary: 'Lesson' },
+			new Date(2026, 11, 10, 9),
+			(d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`,
+			() => 'day'
+		);
+		expect(card.when).toBe('15:00 - 16:00');
+		const allDay = eventCard(
+			{ startTime: '2026-12-11T00:00:00', endTime: '2026-12-12T00:00:00', summary: 'Trip' },
+			new Date(2026, 11, 10, 9),
+			(d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`,
+			(d) => `${d.getDate()}`
+		);
+		expect(allDay.when).toBe('11 0:00 - 12 0:00');
+	});
+
 	it('says when there are no events, and nothing for a calendar that can’t be loaded', () => {
 		expect(previewEvents([{ ok: true, events: [] }], 1).empty).toBe('No events today');
 		expect(previewEvents([{ ok: true, events: [] }], 7).empty).toBe('No events in the next 7 days');
@@ -117,5 +143,8 @@ describe('cardsThatFit', () => {
 		expect(cardsThatFit([200, 420, 640], 600)).toBe(2);
 		expect(cardsThatFit([200, 420, 640], 100)).toBe(0);
 		expect(cardsThatFit([], 100)).toBe(0);
+		// A card that ends right at the limit still fits.
+		expect(cardsThatFit([200, 420, 600], 600)).toBe(3);
+		expect(cardsThatFit([200, 420, 601], 600)).toBe(2);
 	});
 });
