@@ -525,3 +525,51 @@ describe('where a sheet or an alert sends focus', () => {
 		expect(location).toMatch(/id="place-search"/);
 	});
 });
+
+/** The script's top-level `let` and `const` names, with where each is declared. */
+function declarations(script: string): Map<string, number> {
+	const names = new Map<string, number>();
+	for (const m of script.matchAll(/^\t(?:let|const) (\{[^}]*\}|\w+)/gm)) {
+		for (const name of m[1].replace(/[{}]/g, '').split(',')) {
+			const id = name.split(/[:=]/).pop()!.trim().split(/\s/)[0];
+			if (id && !names.has(id)) names.set(id, m.index);
+		}
+	}
+	return names;
+}
+
+/** Each top-level $effect.pre, with where it starts. */
+function preEffects(script: string): { at: number; body: string }[] {
+	return [...script.matchAll(/^\t\$effect\.pre\(\(\) => (?:\{[\s\S]*?^\t\}\);|.*;$)/gm)].map(
+		(m) => ({ at: m.index, body: m[0] })
+	);
+}
+
+const svelteSources = import.meta.glob('./*.svelte', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+}) as Record<string, string>;
+
+describe('effects that run as a component starts', () => {
+	// REGRESSION: the shell's $effect.pre read barVisible before its declaration: it runs as the
+	// shell starts, so the admin threw and stopped at the sign-in page (no test caught it).
+	it('read only what is declared above them', () => {
+		const late: string[] = [];
+		for (const [file, source] of Object.entries(svelteSources)) {
+			const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(source)?.[1] ?? '';
+			const declared = declarations(script);
+			for (const effect of preEffects(script))
+				for (const id of new Set(effect.body.match(/\b[A-Za-z_$][\w$]*\b/g)))
+					if ((declared.get(id) ?? -1) > effect.at) late.push(`${file}: ${id}`);
+		}
+		expect(late).toEqual([]);
+	});
+
+	it('finds the shell’s, and what they read', () => {
+		const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(shell)![1];
+		expect(preEffects(script).length).toBeGreaterThanOrEqual(5);
+		expect(declarations(script).has('barVisible')).toBe(true);
+		expect(declarations(script).has('keeper')).toBe(true);
+	});
+});
