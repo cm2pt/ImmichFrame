@@ -7,19 +7,23 @@
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import { radioGroup } from './radio-group';
-	import { screenNameSender } from './screen-expect';
+	import { screenNameProblem, screenNameSender, screenWait } from './screen-expect';
 	import { expectScreen } from '$lib/services/admin';
+	import type { ScreenDto } from '$lib/immichFrameApi';
 	import { onDestroy } from 'svelte';
 
 	interface Props {
 		/** The saved frame secret (screens use the saved one, not an unsaved edit). */
 		secret: string | null | undefined;
 		ongotoaccess: () => void;
-		/** No screen has connected yet: the steps end with "Waiting for the screen…". */
-		waiting?: boolean;
+		/** The listed screens (null until loaded): the steps end with "Waiting for …" until the
+		 * screen named here is listed, or while there's none. */
+		screens: ScreenDto[] | null;
+		/** The screen it's waiting for, named here, so the list refreshes every few seconds. */
+		onexpecting?: (name: string | null) => void;
 	}
 
-	let { secret, ongotoaccess, waiting = false }: Props = $props();
+	let { secret, ongotoaccess, screens, onexpecting }: Props = $props();
 
 	type Device = 'appletv' | 'ios' | 'android' | 'browser';
 	let device = $state<Device>('appletv');
@@ -32,8 +36,17 @@
 	let screenName = $state('');
 	// The name goes into the link as the screen's identifier; the server is told too, so the
 	// screen is listed by that name (not "Unnamed …") once it opens the link.
-	const nameSender = screenNameSender((name) => expectScreen(name).catch(() => {}));
-	onDestroy(() => nameSender.stop());
+	let sentName = $state('');
+	const nameSender = screenNameSender((name) => {
+		sentName = name;
+		expectScreen(name).catch(() => {});
+	});
+	onDestroy(() => {
+		nameSender.stop();
+		onexpecting?.(null);
+	});
+	// Said under the field, as Rename says it: a name that won't be the screen's.
+	const nameProblem = $derived(screenNameProblem(screenName, screens ?? []));
 
 	const origin = typeof window === 'undefined' ? '' : window.location.origin;
 	const isLocal = /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(origin);
@@ -49,6 +62,12 @@
 	});
 
 	let usesApp = $derived(device === 'appletv' || device === 'android');
+	// Waiting for the named screen once the server knows its name (not while it's being typed).
+	const expected = $derived(
+		!usesApp && sentName && sentName === screenName.trim() ? sentName : null
+	);
+	$effect(() => onexpecting?.(expected));
+	const waiting = $derived(screenWait(screens, expected));
 	// The name's example fits the device being added (only the web devices have a Name field).
 	let nameExample = $derived(device === 'ios' ? 'Kitchen iPad' : 'Hallway Display');
 	let note = $derived(
@@ -105,12 +124,23 @@
 			placeholder={`Optional, like ${nameExample}`}
 			value={screenName}
 			maxlength={40}
+			invalid={!!nameProblem}
+			describedby={nameProblem ? 'screen-name-problem' : undefined}
 			oninput={(v) => {
 				screenName = v;
 				nameSender.typed(v);
 			}}
 			onchange={(v) => nameSender.now(v)}
 		/>
+		{#if nameProblem}
+			<p
+				id="screen-name-problem"
+				class="pb-2 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+				aria-live="polite"
+			>
+				{nameProblem}
+			</p>
+		{/if}
 	{/if}
 	<div class="border-sep border-t py-3">
 		<div class="flex gap-5">
@@ -162,7 +192,7 @@
 			role="status"
 		>
 			<ActivitySpinner />
-			Waiting for the screen to open the frame…
+			{waiting}
 		</p>
 	{/if}
 	{#if usesApp}

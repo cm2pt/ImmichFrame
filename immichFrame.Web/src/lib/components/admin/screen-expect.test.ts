@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screenNameSender } from './screen-expect';
+import { screenNameProblem, screenNameSender, screenWait } from './screen-expect';
 
 // REGRESSION: the name typed in Add a Screen only went into the link, so the screen that opened
 // it was listed as "Unnamed Mac 2".
@@ -36,5 +36,45 @@ describe('screenNameSender', () => {
 		sender.stop();
 		vi.advanceTimersByTime(1000);
 		expect(send).not.toHaveBeenCalled();
+	});
+});
+
+describe('screenNameProblem', () => {
+	const screens = [
+		{ clientIdentifier: 'ipad-1', name: 'Kitchen' },
+		{ clientIdentifier: 'Hallway', name: null }
+	];
+
+	// REGRESSION: a name another screen already had went into the link without a word, and the
+	// new screen came up as "Unnamed …".
+	it('warns when another screen has the name, as Rename does, ignoring case', () => {
+		expect(screenNameProblem(' kitchen ', screens)).toBe(
+			'Another screen is already called Kitchen, so this one would be listed without a name.'
+		);
+		expect(screenNameProblem('Unnamed Mac 2', screens)).toMatch(/^“Unnamed …” is how/);
+		expect(screenNameProblem('Den', screens)).toBe('');
+		expect(screenNameProblem('', screens)).toBe('');
+	});
+
+	it('doesn’t count the screen the link already opens', () => {
+		expect(screenNameProblem('Kitchen', [{ clientIdentifier: 'Kitchen', name: 'Kitchen' }])).toBe(
+			''
+		);
+	});
+});
+
+describe('screenWait', () => {
+	// REGRESSION: with a screen already listed, adding another showed no "Waiting…", and the
+	// list only refreshed every 30 seconds.
+	it('waits for the named screen until it’s listed, even when there are others', () => {
+		const listed = [{ clientIdentifier: 'ipad-1', name: 'Kitchen' }];
+		expect(screenWait(listed, 'Den iPad')).toBe('Waiting for Den iPad to open the frame…');
+		expect(screenWait([...listed, { clientIdentifier: 'Den iPad' }], 'Den iPad')).toBeNull();
+		expect(screenWait(listed, null)).toBeNull();
+	});
+
+	it('waits for any screen while there’s none, and says nothing before the list loads', () => {
+		expect(screenWait([], null)).toBe('Waiting for the screen to open the frame…');
+		expect(screenWait(null, 'Den iPad')).toBeNull();
 	});
 });
