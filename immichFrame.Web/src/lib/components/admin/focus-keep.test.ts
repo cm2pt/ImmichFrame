@@ -9,7 +9,8 @@ import {
 	initialFocusIn,
 	markFocus,
 	restoreFocus,
-	type FocusDocument
+	type FocusDocument,
+	WAITING
 } from './focus-keep';
 
 const el = (tag: string, attrs: Record<string, string> = {}, children: FakeElement[] = []) =>
@@ -360,6 +361,20 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 		expect(keeper.settle()).toBe(card.querySelector('[id=secret-off]'));
 	});
 
+	// REGRESSION: Reload in “Settings changed somewhere else” settled focus while the alert still
+	// kept the page inert, and focus stayed on <body>.
+	it('waits for an open alert to close, then settles', () => {
+		const { doc, keeper, heading } = afterTurnOff();
+		const alert = doc.add(
+			el('div', { role: 'alertdialog', 'data-if-modal': '' }, [el('button', { text: 'Reload' })])
+		);
+		alert.querySelector('button')!.focus();
+		keeper.replacing(0);
+		expect(keeper.settle()).toBe(WAITING);
+		doc.remove(alert);
+		expect(keeper.settle()).toBe(heading);
+	});
+
 	it('keeps the first place the save bar was about, and Revert goes there over the last edit', () => {
 		const field = (name: string) =>
 			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);
@@ -443,7 +458,7 @@ const shell = (
 describe('the shell keeps focus', () => {
 	it('settles focus a frame after every document replacement', () => {
 		expect(shell).toMatch(
-			/void editor\.version;\s*const frame = requestAnimationFrame\(\(\) => keeper\.settle\(\)\);/
+			/void editor\.version;[^}]*let frame = requestAnimationFrame\(function settle\(\) \{\s*if \(keeper\.settle\(\) === WAITING\) frame = requestAnimationFrame\(settle\);/
 		);
 		expect(shell).toMatch(
 			/void editor\.version;\s*untrack\(\(\) => keeper\.replacing\(engine\.undoDepth\)\)/

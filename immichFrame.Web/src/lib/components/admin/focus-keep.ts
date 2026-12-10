@@ -120,6 +120,9 @@ export interface Undoing {
 	from: Element | null;
 }
 
+/** What settle() returns while a sheet or an alert keeps the page from taking focus. */
+export const WAITING = 'waiting';
+
 // Focus on these isn't where a change comes from: a sheet, an alert or a popover (its opener
 // is), the save bar and the toast, and the page title (where focus waits during an undo).
 const OFF_PAGE =
@@ -199,9 +202,12 @@ export class FocusKeeper {
 		this.before = markFocus(doc.activeElement, doc.body);
 		if (!this.next) this.origins = Array<FocusMark | null>(depth).fill(null);
 	}
-	/** Once the page has re-rendered: puts focus where it belongs, and returns that element. */
-	settle(): HTMLElement | null {
+	/** Once the page has re-rendered: puts focus where it belongs, and returns that element.
+	 * While a sheet or an alert is open the page is inert and can't take focus: it returns
+	 * WAITING, and is asked again. */
+	settle(): HTMLElement | null | typeof WAITING {
 		const doc = this.doc();
+		if (doc.querySelectorAll('[data-if-modal]').length) return WAITING;
 		const next = this.next;
 		this.next = null;
 		if (next?.to) {

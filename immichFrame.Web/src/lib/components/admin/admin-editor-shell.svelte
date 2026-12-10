@@ -32,7 +32,7 @@
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
-	import { FocusKeeper, pageTitle } from './focus-keep';
+	import { FocusKeeper, pageTitle, WAITING } from './focus-keep';
 	import { errorSubject, problemSubject, revertedWords, waitingWords } from './save-bar-words';
 
 	interface Props {
@@ -109,7 +109,10 @@
 	});
 	$effect(() => {
 		void editor.version;
-		const frame = requestAnimationFrame(() => keeper.settle());
+		// Asked again each frame while a sheet or an alert (Reload's) keeps the page inert.
+		let frame = requestAnimationFrame(function settle() {
+			if (keeper.settle() === WAITING) frame = requestAnimationFrame(settle);
+		});
 		return () => cancelAnimationFrame(frame);
 	});
 	// Undo (⌘Z, or the toast's): steps back one save, and focus follows the change back.
