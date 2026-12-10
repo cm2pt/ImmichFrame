@@ -57,11 +57,36 @@ describe('the frame status’s action', () => {
 		layout.wide = true;
 		const body = drawn();
 		expect(body).toMatch(/<div class="@container flex items-center/);
-		const under = body.indexOf('split:@max-[439.98px]:inline-flex');
+		const under = body.indexOf('split:@max-[440px]:inline-flex');
 		const status = body.indexOf('role="status"');
 		expect(status).toBeGreaterThan(-1);
 		expect(under).toBeGreaterThan(status);
 		expect(under).toBeLessThan(body.indexOf('hidden split:@min-[440px]:inline-flex'));
+	});
+
+	// REGRESSION: the narrow card's question stopped at 439.98 px and the wide card's started at
+	// 440: in a card 439.99 px wide the action showed nowhere.
+	it('shows in exactly one place at every card width', async () => {
+		layout.wide = true;
+		const body = drawn();
+		const sizes = [...body.matchAll(/split:(@(?:min|max)-\[[\d.]+px\]):inline-flex/g)].map(
+			(m) => m[1]
+		);
+		expect(sizes).toHaveLength(2);
+		const { compile } = await import('tailwindcss');
+		const out = (await compile('@tailwind utilities;')).build(sizes.map((s) => `${s}:flex`));
+		const queries = [...out.matchAll(/@container \(width (>=|<) ([\d.]+)px\)/g)].map(
+			([, op, px]) =>
+				(w: number) =>
+					op === '>=' ? w >= +px : w < +px
+		);
+		expect(queries).toHaveLength(2);
+		for (const width of [300, 439, 439.98, 439.99, 439.999, 440, 600]) {
+			expect(
+				queries.filter((q) => q(width)),
+				`${width} px`
+			).toHaveLength(1);
+		}
 	});
 });
 

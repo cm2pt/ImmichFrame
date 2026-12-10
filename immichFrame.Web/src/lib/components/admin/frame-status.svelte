@@ -66,7 +66,7 @@
 		onaddscreen,
 		accountsBelow = false
 	}: Props = $props();
-	// The Mac layout (md and up), where the action sits at the end of the row instead.
+	// The split view, a Mac's or an iPad's (SPLIT_MEDIA), where the action sits in the status row.
 	const wide = new MediaQuery(SPLIT_MEDIA);
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
 	let status = $derived(
@@ -147,7 +147,7 @@
 				</p>
 			{/if}
 			{#if status.action}
-				{@render action('-ml-3 mt-1 hidden split:@max-[439.98px]:inline-flex')}
+				{@render action('-ml-3 mt-1 hidden split:@max-[440px]:inline-flex')}
 			{/if}
 		</div>
 		{#if status.action}
