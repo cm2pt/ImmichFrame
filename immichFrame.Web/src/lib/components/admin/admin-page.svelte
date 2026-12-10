@@ -183,7 +183,7 @@
 				adminPasswordStore.set(sent.General.adminPassword);
 			}
 			adminApi.setSavedAccounts(sent.Accounts ?? []);
-			return { kind: 'saved', warnings: res.data.warnings ?? [] };
+			return { kind: 'saved', warnings: res.data.warnings ?? [], forAdmin: res.data.settings };
 		}
 		if (res.status == 401) {
 			draftBeforeSignIn = editor.snapshot();

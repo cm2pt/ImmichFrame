@@ -9,16 +9,20 @@ import {
 	letsGoOfKey,
 	pairAccounts,
 	redoWords,
+	SAVED_KEY,
 	saveWords,
 	undoWords
 } from './admin-save-words';
+import { serverKey } from './admin-rules';
 import { keyRefused } from './account-messages';
 import { keepMineWords, mergeSettings } from './settings-merge';
 import { fitsKeepalive } from '$lib/services/admin';
 
 /** How the server answered a save. */
 export type PutResult =
-	| { kind: 'saved'; warnings?: string[] }
+	/** `forAdmin`: the settings as saved, as the server would now send them (keys as
+	 * placeholders), when it said. */
+	| { kind: 'saved'; warnings?: string[]; forAdmin?: ServerSettings | null }
 	/** Changed somewhere else since this page loaded them; `theirs` is what the server holds now
 	 * and `version` its version (when they could be read): this page's changes are merged into
 	 * it and saved as based on that version, and undoing that brings theirs back. */
@@ -209,9 +213,18 @@ export class SaveEngine {
 	 * leave event, a field's commit as it blurs) until it's back or edited again. */
 	private closingSent: string | null = null;
 	private closingOk = true;
-	/** The merges made during the undo or redo being sent: what it pushes onto the other stack
-	 * is moved onto them too (see rebaseHistory). */
-	private rebases: { from: string; onto: string }[] = [];
+	/** The step the undo or redo being sent will push onto the Redo stack (or back onto it, if
+	 * it fails): a merge during that send moves it with the rest (see rebaseHistory). */
+	private pending: UndoEntry | null = null;
+	/** Why Undo or Redo has nothing left when a merge took its steps ("Order was changed on
+	 * another device."), said by ⌘Z or ⇧⌘Z instead of nothing; null when it simply has none. */
+	private cantUndo: string | null = null;
+	private cantRedo: string | null = null;
+	/** Set by a merge that took steps, until the save it happened in has gone through: that save
+	 * isn't the new change that makes the reason stale. */
+	private tookSteps = false;
+	/** The placeholders that stand for keys this page typed (see KeyMasks). */
+	private readonly keys = new KeyMasks();
 	/** The edits as they were when saving paused (Cancel): saving resumes once they change. */
 	private pausedAt: string | null = null;
 	private toastId = 0;
@@ -236,7 +249,8 @@ export class SaveEngine {
 
 	/** Undo has something to do now, or will once the save in flight is back. */
 	get canUndo() {
-		return this.undoDepth > 0 || this.saving || this.editor.dirty;
+		// Nothing left because a merge took the older steps: ⌘Z says so (see cantUndo).
+		return this.undoDepth > 0 || this.saving || this.editor.dirty || !!this.cantUndo;
 	}
 
 	/** The last save failed because the server didn't answer, and is waiting for it. */
@@ -247,7 +261,7 @@ export class SaveEngine {
 	/** Redo has something to do now, or will once the undo waiting is done. A new change, even
 	 * one not saved yet, ends what could be done again. */
 	get canRedo() {
-		return !this.editor.dirty && (this.redoDepth > 0 || this.waitingUndos > 0);
+		return !this.editor.dirty && (this.redoDepth > 0 || this.waitingUndos > 0 || !!this.cantRedo);
 	}
 
 	/** An edit was made: save a moment after the last one. */
@@ -397,18 +411,22 @@ export class SaveEngine {
 			}
 			const last = this.undoStack.pop();
 			this.undoDepth = this.undoStack.length;
-			if (!last) return;
+			if (!last) {
+				if (this.cantUndo) this.show({ text: `Can’t undo further. ${this.cantUndo}` });
+				return;
+			}
 			const now = editor.saved;
 			editor.load(JSON.parse(last.saved));
 			editor.saved = now;
 			const text = last.whole
 				? SETTINGS_BACK
 				: undoWords(JSON.parse(now), editor.snapshot(), names);
-			this.rebases = [];
-			if ((await this.send({ undoText: text })) === 'saved') {
-				const redo = this.carried({ saved: now, whole: last.whole });
-				if (redo) this.redoStack.push(redo);
-				else this.redoStack = [];
+			this.pending = { saved: now, whole: last.whole };
+			const done = (await this.send({ undoText: text })) === 'saved';
+			const redo = this.pending;
+			this.pending = null;
+			if (done && redo) {
+				this.redoStack.push(redo);
 				this.redoDepth = this.redoStack.length;
 			}
 		});
@@ -424,19 +442,23 @@ export class SaveEngine {
 			if (this.conflict !== 'none' || editor.dirty) return;
 			const next = this.redoStack.pop();
 			this.redoDepth = this.redoStack.length;
-			if (!next) return;
+			if (!next) {
+				if (this.cantRedo) this.show({ text: `Can’t redo further. ${this.cantRedo}` });
+				return;
+			}
 			const now = editor.saved;
 			editor.load(JSON.parse(next.saved));
 			editor.saved = now;
 			const text = next.whole
 				? 'Settings changed again'
 				: redoWords(JSON.parse(now), editor.snapshot(), this.env.names);
-			this.rebases = [];
-			if ((await this.send({ redoText: text })) !== 'saved') {
+			this.pending = next;
+			const done = (await this.send({ redoText: text })) === 'saved';
+			const again = this.pending;
+			this.pending = null;
+			if (!done && again) {
 				// Not done (the bar says why): it can be tried again once that's sorted.
-				const again = this.carried(next);
-				if (again) this.redoStack.push(again);
-				else this.redoStack = [];
+				this.redoStack.push(again);
 				this.redoDepth = this.redoStack.length;
 			}
 		});
@@ -456,7 +478,11 @@ export class SaveEngine {
 		this.theirs = null;
 		this.theirsVersion = null;
 		this.merges = 0;
-		this.rebases = [];
+		this.pending = null;
+		this.cantUndo = null;
+		this.cantRedo = null;
+		this.tookSteps = false;
+		this.keys.clear();
 		this.closingSent = null;
 		this.pausedAt = null;
 		this.note = null;
@@ -522,38 +548,45 @@ export class SaveEngine {
 	 * with every older one (or, for Redo, the whole stack), as after Reload.
 	 */
 	private rebaseHistory(from: string, onto: string) {
-		this.rebases.push({ from, onto });
-		const move = (entry: UndoEntry) => rebased(entry, from, onto);
+		const move = (entry: UndoEntry) => rebased(entry, from, onto, this.keys);
 		const undo: UndoEntry[] = [];
 		for (let i = this.undoStack.length - 1; i >= 0; i--) {
 			const moved = move(this.undoStack[i]);
-			if (!moved) break;
-			undo.unshift(moved);
+			if ('both' in moved) {
+				this.cantUndo = changedThere(moved.both);
+				this.tookSteps = true;
+				break;
+			}
+			undo.unshift(moved.entry);
 		}
 		this.undoStack = undo;
 		this.undoDepth = undo.length;
+		// The step this undo or redo will leave for Redo is the next one: it stays if it can move.
+		const next = this.pending && move(this.pending);
 		const redo = this.redoStack.map(move);
-		this.redoStack = redo.every((e) => e !== null) ? (redo as UndoEntry[]) : [];
+		const stuck = [...redo, ...(next ? [next] : [])].find((r) => 'both' in r);
+		if (stuck && 'both' in stuck) {
+			this.cantRedo = changedThere(stuck.both);
+			this.tookSteps = true;
+		}
+		this.redoStack = stuck ? [] : redo.flatMap((r) => ('entry' in r ? [r.entry] : []));
+		this.pending = next && 'entry' in next ? next.entry : null;
 		this.redoDepth = this.redoStack.length;
-	}
-	/** A step taken before the merges made during the undo or redo just sent, moved onto them. */
-	private carried(entry: UndoEntry): UndoEntry | null {
-		let moved: UndoEntry | null = entry;
-		for (const { from, onto } of this.rebases) moved = moved && rebased(moved, from, onto);
-		this.rebases = [];
-		return moved;
 	}
 	/** This page's edits merged into the server's version, when that could be read. */
 	private merge() {
 		if (!this.theirs) return null;
 		const names = this.env.names;
 		const editor = this.editor;
-		return mergeSettings(
-			JSON.parse(editor.saved),
-			editor.snapshot(),
+		const keys = this.keys;
+		const merge = mergeSettings(
+			keys.mask(JSON.parse(editor.saved)),
+			keys.mask(editor.snapshot()),
 			JSON.parse(this.theirs),
 			(account, i) => names([account])[0] || `Account ${i + 1}`
 		);
+		// The keys this page typed stay as typed on the page (the server takes either).
+		return { ...merge, settings: keys.unmask(merge.settings) };
 	}
 	cancelConflict() {
 		this.conflict = 'paused';
@@ -614,13 +647,14 @@ export class SaveEngine {
 						: overwrite
 							? { text: 'Kept your changes', weighty: true }
 							: saveWords(from, sent, this.env.names);
-		const dropsKey = letsGoOfKey(from, sent);
+		// Compared with the keys typed here as their placeholders: theirs (after a merge) has those.
+		const dropsKey = letsGoOfKey(this.keys.mask(from), this.keys.mask(sent));
 		// The accounts whose connection this save changed: only their warnings belong in its toast
 		// (the status card already says when another account can't connect). Accounts are matched
 		// by who they are, so removing one doesn't make the ones after it look reconnected.
 		const names = this.env.names(sent.Accounts ?? []);
-		const old = JSON.parse(normalize(from)) as ServerSettings;
-		const now = JSON.parse(normalize(sent)) as ServerSettings;
+		const old = JSON.parse(normalize(this.keys.mask(from))) as ServerSettings;
+		const now = JSON.parse(normalize(this.keys.mask(sent))) as ServerSettings;
 		const pair = pairAccounts(old.Accounts ?? [], now.Accounts ?? []);
 		const reconnected = (now.Accounts ?? []).flatMap((a, i) => {
 			const was = pair[i] >= 0 ? old.Accounts?.[pair[i]] : undefined;
@@ -683,6 +717,14 @@ export class SaveEngine {
 		this.savedAt = Date.now();
 		this.warnings = result.warnings ?? [];
 		this.theirs = null;
+		this.keys.learn(sent, result.forAdmin);
+		// A new change makes "can't undo further" stale (not the save a merge took steps in); it
+		// ends what could be redone in any case.
+		if (!undoText && !redoText) {
+			if (!this.tookSteps) this.cantUndo = null;
+			this.cantRedo = null;
+		}
+		this.tookSteps = false;
 		// A key the server let go of can't come back from here (nor can any older save, which
 		// would send it): no Undo for this one or those before it.
 		if (dropsKey) this.undoStack = [];
@@ -740,9 +782,84 @@ export class SaveEngine {
 	}
 }
 
-/** An undo or redo step made on `from`, moved onto `onto`: its own changes over theirs. Null
- * when it changes a setting `onto` changed too (moving it would undo theirs). */
-function rebased(entry: UndoEntry, from: string, onto: string): UndoEntry | null {
-	const merge = mergeSettings(JSON.parse(from), JSON.parse(entry.saved), JSON.parse(onto));
-	return merge.both.length ? null : { ...entry, saved: normalize(merge.settings) };
+/** An undo or redo step made on `from`, moved onto `onto`: its own changes over theirs. Not
+ * moved (`both` names why) when it changes a setting `onto` changed too: that would undo theirs. */
+function rebased(
+	entry: UndoEntry,
+	from: string,
+	onto: string,
+	keys: KeyMasks
+): { entry: UndoEntry } | { both: string[] } {
+	const merge = mergeSettings(
+		keys.mask(JSON.parse(from)),
+		keys.mask(JSON.parse(entry.saved)),
+		JSON.parse(onto)
+	);
+	if (merge.both.length) return { both: merge.both };
+	return { entry: { ...entry, saved: normalize(keys.unmask(merge.settings)) } };
 }
+
+/** Why a merge took Undo or Redo's steps, in the words ⌘Z says it with. */
+function changedThere(both: string[]): string {
+	return both.length === 1
+		? `${both[0]} was changed on another device.`
+		: 'Settings were changed on another device.';
+}
+
+/**
+ * Which placeholder ("saved-key:…") stands for each key this page typed, as the server said
+ * when it saved them. The server's version, read after a conflict, has placeholders where this
+ * page still has the keys as typed: a merge compares them as placeholders (so an account isn't
+ * taken for two), then gives the page its keys back.
+ */
+export class KeyMasks {
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+	private readonly masks = new Map<string, string>();
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+	private readonly keys = new Map<string, string>();
+
+	/** What a save sent, and the settings as the server would now send them. */
+	learn(sent: ServerSettings, forAdmin: ServerSettings | null | undefined) {
+		if (!forAdmin) return;
+		const saved = forAdmin.Accounts ?? [];
+		(sent.Accounts ?? []).forEach((account, i) => {
+			const there = saved[i];
+			const where = serverKey(account.immichServerUrl);
+			if (there && serverKey(there.immichServerUrl) === where)
+				this.add(where, account.apiKey, there.apiKey);
+		});
+		this.add(WEATHER, sent.General?.weatherApiKey, forAdmin.General?.weatherApiKey);
+	}
+	mask(settings: ServerSettings): ServerSettings {
+		return this.map(settings, (where, key) => this.masks.get(`${where}\n${key}`));
+	}
+	unmask(settings: ServerSettings): ServerSettings {
+		return this.map(settings, (where, key) => this.keys.get(`${where}\n${key}`));
+	}
+	clear() {
+		this.masks.clear();
+		this.keys.clear();
+	}
+
+	private add(where: string, key: string | null | undefined, mask: string | null | undefined) {
+		if (!key || key.startsWith(SAVED_KEY) || !mask?.startsWith(SAVED_KEY)) return;
+		this.masks.set(`${where}\n${key}`, mask);
+		this.keys.set(`${where}\n${mask}`, key);
+	}
+	private map(
+		settings: ServerSettings,
+		to: (where: string, key: string) => string | undefined
+	): ServerSettings {
+		if (!this.masks.size) return settings;
+		const out = structuredClone(settings);
+		for (const account of out.Accounts ?? []) {
+			if (account.apiKey)
+				account.apiKey = to(serverKey(account.immichServerUrl), account.apiKey) ?? account.apiKey;
+		}
+		const weather = out.General?.weatherApiKey;
+		if (weather) out.General!.weatherApiKey = to(WEATHER, weather) ?? weather;
+		return out;
+	}
+}
+/** Where the weather key's placeholders are kept: a place no server address can name. */
+const WEATHER = '\u0000weather';
