@@ -60,6 +60,14 @@ export function returnAction(
 	return button.disabled ? 'next' : 'confirm';
 }
 
+/**
+ * What the on-screen keyboard's return key says in a sheet's field, given the other required
+ * fields' values: "next" while one of them is still empty (Return goes there), else "done".
+ */
+export function returnKeyHint(others: (string | null | undefined)[]): 'next' | 'done' {
+	return others.some((value) => !value?.trim()) ? 'next' : 'done';
+}
+
 /** The next required field still empty after `current` (else before it), in the order given. */
 export function nextRequired<T extends { value: string }>(fields: T[], current: unknown): T | null {
 	const at = fields.indexOf(current as T);

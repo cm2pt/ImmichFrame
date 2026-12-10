@@ -5,6 +5,7 @@ import {
 	pressesDefault,
 	pressFromField,
 	returnAction,
+	returnKeyHint,
 	type DefaultActionKey,
 	type DefaultButton
 } from './sheet-default';
@@ -101,6 +102,18 @@ describe('nextRequired', () => {
 		// The field itself, still empty, isn't "next".
 		const empty = f(' ');
 		expect(nextRequired([empty], empty)).toBeNull();
+	});
+});
+
+describe('returnKeyHint', () => {
+	// REGRESSION: Server address always said "next", even with the key already entered, where
+	// Return adds the account.
+	it('"next" while another required field is empty, "done" once they’re all filled in', () => {
+		expect(returnKeyHint([''])).toBe('next');
+		expect(returnKeyHint([null, 'demo-key'])).toBe('next');
+		expect(returnKeyHint(['  '])).toBe('next');
+		expect(returnKeyHint(['demo-key'])).toBe('done');
+		expect(returnKeyHint(['http://immich:2283', '/run/secrets/key'])).toBe('done');
 	});
 });
 

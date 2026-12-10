@@ -8,6 +8,7 @@
 	import { SAVED_KEY } from './admin-save-words';
 	import { aboutKeyFile, keyRefused, worthRetrying } from './account-messages';
 	import PageCard from './page-card.svelte';
+	import { returnKeyHint } from './sheet-default';
 
 	export interface AccountStatus {
 		testing: boolean;
@@ -143,6 +144,10 @@
 	let canTest = $derived(
 		isWebAddress(account.immichServerUrl) && !!(account.apiKey || account.apiKeyFile)
 	);
+	// In the Add sheet, the return key says "next" while another required field is empty.
+	let keyValue = $derived(useFile ? account.apiKeyFile : account.apiKey);
+	const hint = (others: (string | null | undefined)[]) =>
+		inline ? undefined : returnKeyHint(others);
 
 	// Switching between a key and a key file only changes which field shows: the account keeps
 	// what it has until the other one is actually entered (then the old one is dropped).
@@ -213,7 +218,7 @@
 			else onedit({ immichServerUrl: v });
 		}}
 		required={!inline}
-		enterkeyhint={inline ? undefined : 'next'}
+		enterkeyhint={hint([keyValue])}
 		onchange={(v) => {
 			// A field left as its sheet closes (Chromium sends its change then) has no account.
 			if (!account) return;
@@ -264,7 +269,7 @@
 			}}
 			onchange={commitKeyFile}
 			required={!inline}
-			enterkeyhint={inline ? undefined : 'done'}
+			enterkeyhint={hint([account.immichServerUrl])}
 			invalid={!!keyFileProblem}
 			describedby={keyFileProblem ? `${uid}-keyfile-why` : undefined}
 		/>
@@ -365,7 +370,7 @@
 			placeholder="Required"
 			value={account.apiKey}
 			required={!inline}
-			enterkeyhint={inline ? undefined : 'done'}
+			enterkeyhint={hint([account.immichServerUrl])}
 			oninput={(v) => {
 				if (!inline) onedit({ apiKey: v });
 			}}
@@ -463,7 +468,7 @@
 		maxlength={40}
 		placeholder={immichName || 'Optional'}
 		value={account.name}
-		enterkeyhint={inline ? undefined : 'done'}
+		enterkeyhint={hint([account.immichServerUrl, keyValue])}
 		oninput={(v) => onedit({ name: v.trim() ? v : null })}
 		invalid={nameTaken}
 		describedby={nameTaken ? `${uid}-name` : undefined}
