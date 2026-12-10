@@ -89,7 +89,7 @@
 					readonly={working}
 					aria-invalid={wrong === 'password' || undefined}
 					aria-describedby="{uid}-message"
-					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] md:-ml-2 md:px-2"
+					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] split:-ml-2 split:px-2"
 				/>
 			</div>
 			<div class="border-sep flex min-h-11 items-center gap-4 border-t">
@@ -108,7 +108,7 @@
 					onkeydown={(e) => {
 						if (e.key === 'Enter') checked = true;
 					}}
-					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] md:-ml-2 md:px-2"
+					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] split:-ml-2 split:px-2"
 				/>
 			</div>
 		</div>

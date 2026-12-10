@@ -206,7 +206,7 @@
 					onchange={selectFormat}
 				/>
 				{#if customFormat}<div use:belowRow class="if-pattern pt-1 pb-0.5 text-left">
-						{@render custom('w-full pl-4 md:pl-6')}
+						{@render custom('w-full pl-4 split:pl-6')}
 					</div>{/if}
 			</div>
 		{/if}
@@ -237,7 +237,7 @@
 			>{name || field.label || 'Format'}: custom pattern</span
 		>
 		<div class="flex flex-col gap-1.5">
-			<span aria-hidden="true" class="text-[0.9375rem] mac:text-[13px] md:text-[17px]"
+			<span aria-hidden="true" class="text-[0.9375rem] mac:text-[13px] split:text-[17px]"
 				>Custom pattern</span
 			>
 			<!-- A Field without a label, for its invalid state: the red ring on a pattern that can't
@@ -256,13 +256,13 @@
 			<div id="{uid}-format-help" aria-live="polite">
 				{#if formatPreview === null}
 					<p
-						class="text-[0.8125rem] mac:text-[11px] text-[#d70015] md:text-[15px] dark:text-[#ff6961]"
+						class="text-[0.8125rem] mac:text-[11px] text-[#d70015] split:text-[15px] dark:text-[#ff6961]"
 					>
 						That pattern can’t be read: letters must be date codes (like HH:mm), other text in
 						'quotes'. It isn’t used until it can be read.
 					</p>
 				{:else}
-					<p class="text-label-2 text-[0.8125rem] mac:text-[11px] md:text-[15px]">
+					<p class="text-label-2 text-[0.8125rem] mac:text-[11px] split:text-[15px]">
 						{formatPreview
 							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
 							: defaultExample

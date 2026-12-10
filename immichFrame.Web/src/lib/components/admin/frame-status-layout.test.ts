@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import FrameStatus, { slideIfShown } from './frame-status.svelte';
 import { AdminPreview } from './admin-preview.svelte';
+import { SPLIT_MEDIA } from './idiom';
 
-// Which layout the page is in (the md breakpoint), as the browser would say; a test sets it.
+// Which layout the page is in (the split view or not), as the browser would say; a test sets it.
 const layout = vi.hoisted(() => ({ wide: false }));
 // slide itself reads the computed style, which a test has no browser for: it says it was asked.
 vi.mock('svelte/transition', async (original) => ({
@@ -15,7 +16,7 @@ vi.mock('svelte/reactivity', async (original) => ({
 	MediaQuery: class {
 		constructor(readonly query: string) {}
 		get current() {
-			return this.query === '(min-width: 48rem)' ? layout.wide : false;
+			return this.query === SPLIT_MEDIA ? layout.wide : false;
 		}
 	}
 }));
@@ -43,11 +44,11 @@ describe('the frame status’s action', () => {
 
 	// REGRESSION: the phone's row was only hidden from md up (display: none), so on a Mac its
 	// slide measured nothing and logged ~30 "Invalid keyframe value … NaNpx" warnings at sign-in.
-	it('has no such row, and so no slide, from md up: it sits at the end of the status row', () => {
+	it('has no such row, and so no slide, from the split view up: it sits at the end of the status row', () => {
 		layout.wide = true;
 		const body = drawn();
 		expect(body).not.toMatch(actionRow);
-		expect(body).toContain('hidden md:inline-flex');
+		expect(body).toContain('hidden split:inline-flex');
 	});
 });
 

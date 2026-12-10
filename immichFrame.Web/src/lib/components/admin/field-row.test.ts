@@ -21,6 +21,6 @@ describe('a text row’s field', () => {
 
 	it('is sized to its text only on a Mac; on a phone or iPad the whole column is the field', () => {
 		expect(field()).toContain('mac:px-2');
-		expect(field()).not.toMatch(/(?<![\w-])md:(px|py|-my)-/);
+		expect(field()).not.toMatch(/(?<![\w-])(md|split):(px|py|-my)-/);
 	});
 });

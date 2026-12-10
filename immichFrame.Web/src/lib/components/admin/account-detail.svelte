@@ -299,19 +299,19 @@
 		{/if}
 	{:else if hasSavedKey && !editingKey}
 		<div class="border-sep flex min-h-11 items-center justify-between gap-4 border-t py-1">
-			<span class="text-[0.9375rem] mac:text-[13px] md:text-[17px]">API key</span>
+			<span class="text-[0.9375rem] mac:text-[13px] split:text-[17px]">API key</span>
 			<span class="flex items-center gap-3">
 				{#if refusedKey}
 					<span
-						class="text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[17px] dark:text-[#ff6961]"
+						class="text-[0.9375rem] mac:text-[13px] text-[#d70015] split:text-[17px] dark:text-[#ff6961]"
 						>Not Accepted</span
 					>
 				{:else}
-					<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[17px]">Saved</span>
+					<span class="text-label-2 text-[0.9375rem] mac:text-[13px] split:text-[17px]">Saved</span>
 				{/if}
 				<button
 					type="button"
-					class="text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
+					class="text-[0.9375rem] mac:text-[13px] text-primary split:text-[17px]"
 					onclick={startReplace}>Replace…</button
 				>
 			</span>
@@ -346,7 +346,7 @@
 			/>
 			<button
 				type="button"
-				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
+				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary split:text-[17px]"
 				onmousedown={(e) => e.preventDefault()}
 				onclick={cancelReplace}>Keep the Saved Key</button
 			>
@@ -369,7 +369,7 @@
 	{/if}
 	{#if inline && checking && status?.testing}
 		<p
-			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] md:text-[15px]"
+			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] split:text-[15px]"
 			role="status"
 		>
 			<ActivitySpinner />
@@ -380,7 +380,7 @@
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
 			<span class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 			<p
-				class="text-label-2 min-w-0 flex-1 text-[0.875rem] mac:text-[11px] leading-snug [overflow-wrap:anywhere] md:text-[15px]"
+				class="text-label-2 min-w-0 flex-1 text-[0.875rem] mac:text-[11px] leading-snug [overflow-wrap:anywhere] split:text-[15px]"
 			>
 				{shownProblem}
 			</p>
@@ -388,7 +388,7 @@
 				<button
 					type="button"
 					id="edit-server-key"
-					class="if-hit shrink-0 text-[0.875rem] mac:text-[13px] text-primary md:text-[15px]"
+					class="if-hit shrink-0 text-[0.875rem] mac:text-[13px] text-primary split:text-[15px]"
 					onclick={ontest}>Try Again</button
 				>
 			{/if}
@@ -399,7 +399,7 @@
      the group, not a row that reads like the main action. -->
 <button
 	type="button"
-	class="-mt-4 self-start px-4 text-left text-[0.8125rem] mac:text-[13px] text-primary md:-mt-5"
+	class="-mt-4 self-start px-4 text-left text-[0.8125rem] mac:text-[13px] text-primary split:-mt-5"
 	onclick={() => setUseFile(!useFile)}
 >
 	{useFile ? 'Use an API key instead' : 'Use a key file instead'}
@@ -409,7 +409,7 @@
 		{#if testButton}
 			<button
 				type="button"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary disabled:text-[#8e8e93] md:text-[17px]"
+				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary disabled:text-[#8e8e93] split:text-[17px]"
 				disabled={status?.testing || !canTest}
 				onclick={ontest}
 			>
@@ -427,7 +427,7 @@
 		{#if testButton && status && !status.testing}
 			<!-- The answer, right under the button that asked. -->
 			<p
-				class="border-sep flex gap-2 py-2.5 text-[0.875rem] mac:text-[13px] leading-snug md:text-[15px] {testButton
+				class="border-sep flex gap-2 py-2.5 text-[0.875rem] mac:text-[13px] leading-snug split:text-[15px] {testButton
 					? 'border-t'
 					: ''}"
 				aria-live="polite"

@@ -5,6 +5,7 @@
 	import { page as route } from '$app/state';
 	import { fade } from 'svelte/transition';
 	import { fly } from './motion';
+	import { SPLIT_MEDIA } from './idiom';
 	import { cubicOut } from 'svelte/easing';
 	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
@@ -284,7 +285,7 @@
 	// The window and tab say where you are, like the title bar of System Settings.
 	$effect(() => {
 		// On a phone the empty hash is the list of pages; on a computer it shows Photos.
-		const onList = hashPage === null && !matchMedia('(min-width: 48rem)').matches;
+		const onList = hashPage === null && !matchMedia(SPLIT_MEDIA).matches;
 		document.title = onList ? 'ImmichFrame Admin' : `${title} – ImmichFrame Admin`;
 	});
 	let backLabel = $derived(drill?.back ?? 'ImmichFrame');
@@ -759,7 +760,7 @@
 	     holds only the nav bar, so it is what sticks (a sticky child of a box its own height
 	     scrolled away with it). -->
 	{#if hashPage !== null}
-		<div class="sticky top-0 z-30 md:hidden">
+		<div class="sticky top-0 z-30 split:hidden">
 			<!-- Transparent at the top; the small title, material and hairline fade in once the
 			     large title scrolls under the bar, as in iOS. -->
 			<!-- The title is centred on the screen, as in iOS, and never cut off: the back button
@@ -811,7 +812,7 @@
 	<div class="flex">
 		<!-- Desktop sidebar: its own surface, flush left. Brand, search, sections; status and
 		     actions at the bottom. -->
-		<div class="bg-sidebar border-sep hidden w-60 shrink-0 border-r backdrop-blur-xl md:block">
+		<div class="bg-sidebar border-sep hidden w-60 shrink-0 border-r backdrop-blur-xl split:block">
 			<aside class="sticky top-0 flex h-dvh flex-col justify-between px-2.5 pt-5 pb-4">
 				<div>
 					<div class="mb-4 flex items-center gap-2.5 px-2">
@@ -895,7 +896,7 @@
 		<!-- Its bottom padding clears the bar or toast at its measured height (--if-savebar-h);
 		     with neither, a little room below the last group, as in iOS Settings. -->
 		<main
-			class="relative min-w-0 flex-1 pb-[max(calc(2.5rem_+_env(safe-area-inset-bottom)),var(--if-savebar-h))] md:px-10 md:pt-10 {hashPage ===
+			class="relative min-w-0 flex-1 pb-[max(calc(2.5rem_+_env(safe-area-inset-bottom)),var(--if-savebar-h))] split:px-10 split:pt-10 {hashPage ===
 			null
 				? ''
 				: 'px-4 pt-4'} {shrinkMs
@@ -905,7 +906,7 @@
 			style:transition-duration={shrinkMs ? `${shrinkMs}ms` : null}
 		>
 			{#if hashPage === null}
-				<div class="px-4 pt-10 md:hidden" in:fade={{ duration: 150 }}>
+				<div class="px-4 pt-10 split:hidden" in:fade={{ duration: 150 }}>
 					<LargeTitle title="ImmichFrame" collapsed={phoneSearchEngaged} />
 					<SettingsSearch
 						onpick={jumpTo}
@@ -977,7 +978,7 @@
 					{/if}
 				</div>
 			{/if}
-			<div class={hashPage === null ? 'hidden md:block' : ''}>
+			<div class={hashPage === null ? 'hidden split:block' : ''}>
 				<!-- A Mac: the pane's title in a toolbar with back and forward, as System Settings has it
 			     (the large title stays for phones and touch iPads). -->
 				<div
@@ -1020,7 +1021,7 @@
 								<!-- Desktop only: the phone's nav bar already carries the back button. -->
 								<button
 									type="button"
-									class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary md:inline-flex"
+									class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary split:inline-flex"
 									onclick={back}
 								>
 									<Glyph name="chevronLeft" size={18} stroke={2.2} />
@@ -1030,7 +1031,7 @@
 							<h1
 								data-page-title
 								tabindex="-1"
-								class="text-[2.125rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none md:text-[34px] md:tracking-[-0.025em]"
+								class="text-[2.125rem] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] outline-none split:text-[34px] split:tracking-[-0.025em]"
 							>
 								{title}
 							</h1>
@@ -1144,7 +1145,7 @@
 			transition:fly={{ y: 16, duration: 200 }}
 			bind:offsetHeight={barHeight}
 		>
-			<div class="if-savebar-fade p-4 md:ml-[15rem]">
+			<div class="if-savebar-fade p-4 split:ml-[15rem]">
 				<!-- Opaque, unlike the toast: it always says what's wrong in red, and the page's own
 				     text showing faintly through would blur those words. -->
 				<div
@@ -1154,7 +1155,7 @@
 				>
 					<!-- On a phone the paused bar's words (and a server's message) take the whole width,
 					     its buttons a row below. -->
-					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-md:basis-full' : ''}">
+					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-split:basis-full' : ''}">
 						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
 						<p class="text-[0.8125rem] font-semibold">
 							{editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'}
@@ -1186,7 +1187,7 @@
 						{/if}
 					</div>
 					{#if paused}
-						<span class="flex gap-2 max-md:w-full max-md:justify-end">
+						<span class="flex gap-2 max-split:w-full max-split:justify-end">
 							<Btn
 								variant="outline"
 								color="secondary"
@@ -1209,7 +1210,7 @@
 							</Btn>
 						</span>
 					{:else}
-						<span class="flex gap-2 {saveFailed ? 'max-md:w-full max-md:justify-end' : ''}">
+						<span class="flex gap-2 {saveFailed ? 'max-split:w-full max-split:justify-end' : ''}">
 							{#if saveFailed && engine.errorRetry}
 								<Btn
 									variant="outline"
@@ -1247,13 +1248,13 @@
 		{@const banner = !!toast.tone || toast.text.length > 40}
 		{#key toast.id}
 			<div
-				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
+				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] split:ml-[15rem]"
 				transition:fly|global={{ y: 12, duration: 200 }}
 				bind:offsetHeight={toastHeight}
 			>
 				<div
 					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {banner
-						? 'rounded-2xl max-md:flex-wrap max-md:gap-y-1 max-md:pr-3'
+						? 'rounded-2xl max-split:flex-wrap max-split:gap-y-1 max-split:pr-3'
 						: 'rounded-full'}"
 					role="group"
 					aria-label="Notification"
@@ -1267,7 +1268,7 @@
 					</span>
 					<p
 						class="min-w-0 flex-1 py-1 text-[0.875rem] [overflow-wrap:anywhere] {banner
-							? 'md:line-clamp-3 max-md:basis-[calc(100%-2.5rem)]'
+							? 'split:line-clamp-3 max-split:basis-[calc(100%-2.5rem)]'
 							: 'line-clamp-3'}"
 						title={toast.text}
 					>
@@ -1275,7 +1276,7 @@
 					</p>
 					<span
 						class="flex shrink-0 items-center gap-1 {banner
-							? 'max-md:ml-auto max-md:w-full max-md:justify-end'
+							? 'max-split:ml-auto max-split:w-full max-split:justify-end'
 							: ''}"
 					>
 						{#if toast.undo && engine.undoDepth}

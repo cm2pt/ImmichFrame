@@ -99,9 +99,9 @@
 	{@const custom = !colors.some((c) => c.value === current.toLowerCase())}
 	<!-- The named swatches are a radio group; the custom colour is a colour well beside it (a
 	     colour input can't be a radio). -->
-	<div class="flex items-center gap-3.5 md:gap-2">
+	<div class="flex items-center gap-3.5 split:gap-2">
 		<div
-			class="flex items-center gap-3.5 md:gap-2"
+			class="flex items-center gap-3.5 split:gap-2"
 			role="radiogroup"
 			aria-label={label}
 			use:radioGroup

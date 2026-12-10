@@ -33,7 +33,7 @@
 	title={id}
 >
 	<Thumbnail name={item?.name ?? '?'} {accountIndex} thumb={item?.thumb} {glyph} />
-	<span class="min-w-0 flex-1 truncate text-[0.9375rem] mac:text-[13px] md:text-[17px]">
+	<span class="min-w-0 flex-1 truncate text-[0.9375rem] mac:text-[13px] split:text-[17px]">
 		{#if loading && !item}
 			<span class="bg-fill inline-block h-3 w-28 animate-pulse rounded" aria-label="Loading"></span>
 		{:else}

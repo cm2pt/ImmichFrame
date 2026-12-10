@@ -36,7 +36,7 @@
 <!-- A dimmed row is a disabled group, so its dimmed title reads as part of a control that can't
      be used (and contrast checks, like WCAG's, leave it out) rather than as faint body text. -->
 <div
-	class="border-sep min-h-11 border-t py-2.5 first:border-t-0 {nested ? 'ml-4 md:ml-6' : ''}"
+	class="border-sep min-h-11 border-t py-2.5 first:border-t-0 {nested ? 'ml-4 split:ml-6' : ''}"
 	{id}
 	data-setting={title}
 	role={disabled ? 'group' : undefined}
@@ -51,7 +51,7 @@
 			<div class="min-w-0">
 				<p
 					id="{uid}-title"
-					class="text-[0.9375rem] mac:text-[13px] leading-snug md:text-[17px] {disabled
+					class="text-[0.9375rem] mac:text-[13px] leading-snug split:text-[17px] {disabled
 						? 'text-label-3'
 						: ''}"
 				>
@@ -59,7 +59,7 @@
 				</p>
 				{#if description}
 					<p
-						class="text-label-2 mt-0.5 text-[0.8125rem] mac:text-[11px] leading-snug md:text-[15px]"
+						class="text-label-2 mt-0.5 text-[0.8125rem] mac:text-[11px] leading-snug split:text-[15px]"
 					>
 						{description}
 					</p>

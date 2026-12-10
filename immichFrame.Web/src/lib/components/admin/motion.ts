@@ -5,10 +5,10 @@ import {
 	type TransitionConfig
 } from 'svelte/transition';
 import { cubicOut, linear } from 'svelte/easing';
+import { MAC_MEDIA } from './idiom';
 
-/** The Mac idiom: a window at least as wide as the sidebar layout, used with a mouse or trackpad.
- * The same media as app.css's `mac` variant. */
-export const MAC_MEDIA = '(min-width: 768px) and (pointer: fine)';
+export { MAC_MEDIA };
+
 export const REDUCED_MOTION_MEDIA = '(prefers-reduced-motion: reduce)';
 
 const matches = (media: string) =>

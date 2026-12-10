@@ -23,7 +23,7 @@ describe('a sheet on each platform', () => {
 	it('hangs from the toolbar only on a Mac; an iPad’s is centred', () => {
 		const body = sheet();
 		const backdrop = tag(body, 'fixed inset-0 z-50');
-		expect(backdrop).toContain('md:items-center');
+		expect(backdrop).toContain('split:items-center');
 		expect(backdrop).toContain('mac:items-start mac:pt-[52px]');
 	});
 });
@@ -39,7 +39,7 @@ describe('an alert on each platform', () => {
 				]
 			}
 		});
-		expect(body).not.toMatch(/(?<![\w-])md:/);
+		expect(body).not.toMatch(/(?<![\w-])(md|split):/);
 		expect(tag(body, 'mb-2\\.5 hidden h-12')).toContain('mac:block');
 	});
 });

@@ -2,6 +2,7 @@
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import type { SlideParams, TransitionConfig } from 'svelte/transition';
 	import { slide } from './motion';
+	import { SPLIT_MEDIA } from './idiom';
 	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
 
 	// On the phone the same card also sits in the pane that isn't showing (the list behind a
@@ -66,7 +67,7 @@
 		accountsBelow = false
 	}: Props = $props();
 	// The Mac layout (md and up), where the action sits at the end of the row instead.
-	const wide = new MediaQuery('(min-width: 48rem)');
+	const wide = new MediaQuery(SPLIT_MEDIA);
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
 	let status = $derived(
 		frameStatus({
@@ -121,11 +122,11 @@
 			<!-- While checking, the two lines keep their room (the card doesn't change height) and
 			     "Checking…" sits centred in it with a small spinner. -->
 			<div class={checking ? 'invisible' : ''} aria-hidden={checking}>
-				<p class="text-[1.0625rem] mac:text-[13px] font-semibold md:text-[17px]">
+				<p class="text-[1.0625rem] mac:text-[13px] font-semibold split:text-[17px]">
 					{status.title}
 				</p>
 				<p
-					class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] mac:text-[11px] leading-snug md:text-[15px]"
+					class="text-label-2 flex items-start gap-1.5 text-[0.9375rem] mac:text-[11px] leading-snug split:text-[15px]"
 				>
 					{#if status.text}
 						<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
@@ -137,7 +138,7 @@
 			</div>
 			{#if checking}
 				<p
-					class="text-label-2 absolute inset-0 flex items-center gap-2 text-[0.9375rem] mac:text-[13px] md:text-[17px]"
+					class="text-label-2 absolute inset-0 flex items-center gap-2 text-[0.9375rem] mac:text-[13px] split:text-[17px]"
 				>
 					<ActivitySpinner />
 					Checking…
@@ -146,7 +147,7 @@
 		</div>
 		{#if status.action}
 			<!-- On a Mac the action sits at the end of the row; on a phone it is the row below. -->
-			{@render action('hidden md:inline-flex')}
+			{@render action('hidden split:inline-flex')}
 		{/if}
 	</div>
 	{#if status.action && !wide.current}
@@ -161,7 +162,7 @@
 {#snippet action(cls: string)}
 	<button
 		type="button"
-		class="{cls} if-hit min-h-11 shrink-0 items-center gap-0.5 text-left text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary md:min-h-0 md:rounded-full md:px-3 md:py-1 md:text-[15px] md:font-medium md:hover:bg-primary/10"
+		class="{cls} if-hit min-h-11 shrink-0 items-center gap-0.5 text-left text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary split:min-h-0 split:rounded-full split:px-3 split:py-1 split:text-[15px] split:font-medium split:hover:bg-primary/10"
 		onclick={act}
 	>
 		<span
@@ -169,6 +170,6 @@
 				>{status.tone === 'bad' || status.tone === 'warn' ? '' : ''}</span
 			></span
 		>
-		<Glyph name="chevronRight" size={14} stroke={2.2} class="text-label-3 md:text-primary" />
+		<Glyph name="chevronRight" size={14} stroke={2.2} class="text-label-3 split:text-primary" />
 	</button>
 {/snippet}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAC_MEDIA } from './motion';
+import { IPAD_MEDIA, MAC_MEDIA, SPLIT_MEDIA } from './idiom';
 
 // Read as files: Vitest hands stylesheets imported with ?raw over empty. (Node's types aren't
 // installed, so the module name isn't a literal.)
@@ -54,15 +54,15 @@ describe('which idiom a window gets', () => {
 	it('REGRESSION: an iPad’s text is set in px at iPadOS sizes, not in rem on the 17 px root', () => {
 		// md:text-[0.875rem] came out at 14.875 px on an iPad, where iPadOS Settings uses 17 pt.
 		for (const [file, text] of components) {
-			expect(text, file).not.toMatch(/(?<![\w-])md:text-\[[\d.]+rem\]/);
+			expect(text, file).not.toMatch(/(?<![\w-])(md|split|ipad):text-\[[\d.]+rem\]/);
 		}
 		const row = components.find(([f]) => f === 'setting-row.svelte')![1];
-		expect(row).toMatch(/text-\[0\.9375rem\] mac:text-\[13px\][^"]*md:text-\[17px\]/);
+		expect(row).toMatch(/text-\[0\.9375rem\] mac:text-\[13px\][^"]*split:text-\[17px\]/);
 	});
 
 	it('the Mac’s compact control heights stay off an iPad, which keeps touch sizes', () => {
 		const btn = components.find(([f]) => f === 'btn.svelte')![1];
-		expect(btn).not.toMatch(/(?<![\w-])md:h-/);
+		expect(btn).not.toMatch(/(?<![\w-])(md|split|ipad):h-/);
 		expect(btn).toMatch(/small:\s*'[^']*mac:h-7/);
 	});
 
@@ -79,16 +79,130 @@ describe('which idiom a window gets', () => {
 	});
 });
 
+/** A media list as a pattern that allows the line breaks Prettier puts after its commas. */
+const mediaPattern = (media: string) => media.replace(/[()]/g, '\\$&').replace(/, /g, ',\\s*');
+/** Every @custom-variant in the stylesheet, one-line or block form, as written. */
+const variantRules = (): string =>
+	[...css.matchAll(/^@custom-variant [\w-]+ /gm)]
+		.map((m) => {
+			const end =
+				css[css.indexOf(' ', m.index + 16) + 1] === '{' ? null : css.indexOf(';', m.index);
+			return end === null
+				? `${css.slice(m.index, css.indexOf('{', m.index))}{${bodyAt(m.index)}}`
+				: css.slice(m.index, end + 1);
+		})
+		.join('\n');
+
+describe('the order Tailwind writes the idiom variants in', () => {
+	// Compiled with Tailwind itself: which utility wins when two apply is the order of the rules
+	// it writes, not the order of the classes in the markup.
+	it('puts split: after md:, and mac: and ipad: after split:, each under its own media', async () => {
+		const { compile } = await import('tailwindcss');
+		const compiler = await compile(
+			`@theme { --spacing: 0.25rem; --breakpoint-md: 48rem; }\n@tailwind utilities;\n${variantRules()}`
+		);
+		const out = compiler.build(['ipad:p-4', 'mac:p-3', 'split:p-2', 'md:p-1', 'max-split:p-5']);
+		const at = (cls: string) => {
+			const i = out.indexOf(`.${cls.replace(':', '\\:')} {`);
+			expect(i, cls).toBeGreaterThan(-1);
+			return i;
+		};
+		expect(at('md:p-1')).toBeLessThan(at('split:p-2'));
+		expect(at('split:p-2')).toBeLessThan(at('mac:p-3'));
+		expect(at('split:p-2')).toBeLessThan(at('ipad:p-4'));
+		// REGRESSION: the one-line form split a media list at its commas, as if it were a list of
+		// selectors, and wrote the coarse-pointer half as a selector that matched nothing.
+		for (const [cls, media] of [
+			['split:p-2', SPLIT_MEDIA],
+			['mac:p-3', MAC_MEDIA],
+			['ipad:p-4', IPAD_MEDIA]
+		]) {
+			expect(out, cls).toMatch(
+				new RegExp(`@media ${mediaPattern(media)} \\{\\s*\\.${cls.replace(':', '\\\\:')} \\{`)
+			);
+		}
+		expect(out).not.toMatch(/\\:p-\d \(/);
+	});
+});
+
+describe('which windows get the sidebar', () => {
+	const query = (media: string, width: number, pointer: 'fine' | 'coarse' | 'none') =>
+		media
+			.split(/,\s*/)
+			.some((part) =>
+				[...part.matchAll(/\((min|max)-width: ([\d.]+)px\)|\(pointer: (\w+)\)/g)].every((m) =>
+					m[3] ? m[3] === pointer : m[1] === 'min' ? width >= +m[2] : width <= +m[2]
+				)
+			);
+
+	it('REGRESSION: an iPad mini held upright (744 pt) keeps the sidebar', () => {
+		// The split view started at 768 px for every pointer, so an iPad mini held upright got the
+		// phone's list.
+		expect(query(SPLIT_MEDIA, 744, 'coarse')).toBe(true);
+		expect(query(IPAD_MEDIA, 744, 'coarse')).toBe(true);
+		expect(query(SPLIT_MEDIA, 744, 'fine')).toBe(false);
+		expect(query(SPLIT_MEDIA, 390, 'coarse')).toBe(false);
+	});
+
+	it('REGRESSION: every window from 768 px is a Mac or an iPad, a pointer-less one too', () => {
+		// The iPad sizes asked for a coarse pointer: a wide window with no pointer got neither.
+		for (const pointer of ['fine', 'coarse', 'none'] as const) {
+			for (const width of [700, 744, 767, 768, 1024, 1440]) {
+				const split = query(SPLIT_MEDIA, width, pointer);
+				expect(split, `${width} ${pointer}`).toBe(
+					query(MAC_MEDIA, width, pointer) || query(IPAD_MEDIA, width, pointer)
+				);
+				expect(query(MAC_MEDIA, width, pointer) && query(IPAD_MEDIA, width, pointer)).toBe(false);
+				if (width >= 768) expect(split).toBe(true);
+			}
+		}
+	});
+
+	it('asks app.css’s questions in script, and a phone is everything else', () => {
+		expect(css).toMatch(
+			new RegExp(`@custom-variant split \\{\\s*@media ${mediaPattern(SPLIT_MEDIA)} \\{`)
+		);
+		expect(css).toMatch(
+			new RegExp(`@custom-variant ipad \\{\\s*@media ${mediaPattern(IPAD_MEDIA)} \\{`)
+		);
+		const maxSplit = /@custom-variant max-split \{\s*@media ([^{]+) \{/.exec(css)![1];
+		for (const pointer of ['fine', 'coarse', 'none'] as const) {
+			for (const width of [320, 390, 699, 700, 744, 767, 768, 1024]) {
+				expect(query(maxSplit, width, pointer), `${width} ${pointer}`).toBe(
+					!query(SPLIT_MEDIA, width, pointer)
+				);
+			}
+		}
+		for (const file of ['admin-editor-shell.svelte', 'frame-status.svelte']) {
+			const text = components.find(([f]) => f === file)![1];
+			expect(text, file).not.toMatch(/48rem|768px/);
+			expect(text, file).toContain('SPLIT_MEDIA');
+		}
+	});
+});
+
 describe('dark mode on a Mac or iPad', () => {
-	it('REGRESSION: the bar’s fade ends in the window’s own grey, not black', () => {
+	it('REGRESSION: a Mac’s bar fade ends in the window’s own grey, not black', () => {
 		// It faded to #000 over a #1e1e1e window: a black band behind "Not saved".
-		const wide = blocks(/@media \(min-width: 768px\) \{/);
-		const fade = wide.join('').match(/\.dark \.if-admin \.if-savebar-fade\s*\{([^}]*)\}/)![1];
-		const window = wide
-			.join('')
-			.match(/\.dark \.if-admin,\s*html\.dark\.if-admin-root\s*\{([^}]*)\}/)![1];
+		const mac = blocks(/@media \(min-width: 768px\) and \(pointer: fine\) \{/).join('');
+		const fade = mac.match(/\.dark \.if-admin \.if-savebar-fade\s*\{([^}]*)\}/)![1];
+		const window = mac.match(/\.dark \.if-admin,\s*html\.dark\.if-admin-root\s*\{([^}]*)\}/)![1];
 		const grey = /background:\s*(#[0-9a-f]{6})/i.exec(window)![1];
 		expect(grey).toBe('#1e1e1e');
 		expect(fade).toContain(`linear-gradient(to top, ${grey} 45%, rgb(30 30 30 / 0))`);
+	});
+
+	it('REGRESSION: an iPad keeps iPadOS’s black page and #1c1c1e groups', () => {
+		// The Mac's #1e1e1e window and #2a2a2a groups applied from 768 px, a touch iPad included.
+		for (const body of blocks(/@media [^{]*\{/)) {
+			if (/#1e1e1e|#2a2a2a/.test(body)) {
+				const start = css.indexOf(body);
+				expect(css.slice(css.lastIndexOf('@media', start), start)).toContain(MAC_MEDIA);
+			}
+		}
+		const split = blocks(new RegExp(`@media ${mediaPattern(SPLIT_MEDIA)} \\{`)).join('');
+		expect(split).toMatch(
+			/\.dark \.if-admin \.if-savebar-fade\s*\{\s*background: linear-gradient\(to top, #000 45%/
+		);
 	});
 });

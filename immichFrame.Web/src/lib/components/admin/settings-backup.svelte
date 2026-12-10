@@ -83,10 +83,10 @@
 	<!-- On a Mac a labelled row with its buttons trailing, as in macOS settings; on a phone two
 	     blue rows, as iOS lists actions. -->
 	<div
-		class="hidden min-h-11 items-center justify-between gap-3 py-2 md:flex"
+		class="hidden min-h-11 items-center justify-between gap-3 py-2 split:flex"
 		data-setting="Backup"
 	>
-		<span class="text-[0.9375rem] mac:text-[13px] md:text-[17px]">Settings file</span>
+		<span class="text-[0.9375rem] mac:text-[13px] split:text-[17px]">Settings file</span>
 		<span class="flex gap-2">
 			<!-- Export first, as on a phone. -->
 			<Btn size="small" variant="outline" color="secondary" class="if-hit" onclick={download}
@@ -101,7 +101,7 @@
 			>
 		</span>
 	</div>
-	<div class="md:hidden">
+	<div class="split:hidden">
 		<button
 			type="button"
 			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] mac:text-[13px] text-primary"

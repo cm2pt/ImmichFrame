@@ -289,9 +289,10 @@
 		onclick={onopencaptions}
 	>
 		<span class="min-w-0">
-			<span class="block text-[0.9375rem] mac:text-[13px] md:text-[17px]">Clock & Captions</span>
+			<span class="block text-[0.9375rem] mac:text-[13px] split:text-[17px]">Clock & Captions</span>
 			<!-- Wraps on a phone, as iOS subtitles do; one line on a Mac. -->
-			<span class="text-label-2 block text-[0.8125rem] mac:text-[11px] md:truncate md:text-[15px]"
+			<span
+				class="text-label-2 block text-[0.8125rem] mac:text-[11px] split:truncate split:text-[15px]"
 				>{captionSummary}</span
 			>
 		</span>
@@ -305,10 +306,12 @@
 		onclick={onopenweather}
 	>
 		<span class="min-w-0">
-			<span class="block text-[0.9375rem] mac:text-[13px] md:text-[17px]">Weather & Calendars</span>
+			<span class="block text-[0.9375rem] mac:text-[13px] split:text-[17px]"
+				>Weather & Calendars</span
+			>
 			<!-- A refused key is a problem to fix, in red; off or unavailable is just how it is. -->
 			<span
-				class="block text-[0.8125rem] mac:text-[11px] md:truncate md:text-[15px] {weatherSummary.problem
+				class="block text-[0.8125rem] mac:text-[11px] split:truncate split:text-[15px] {weatherSummary.problem
 					? 'text-[#d70015] dark:text-[#ff6961]'
 					: 'text-label-2'}">{weatherSummary.text}</span
 			>

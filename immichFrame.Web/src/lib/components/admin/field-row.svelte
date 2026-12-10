@@ -71,7 +71,7 @@
 	data-setting={title}
 	{id}
 >
-	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] mac:text-[13px] md:text-[17px]"
+	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] mac:text-[13px] split:text-[17px]"
 		>{title}</label
 	>
 	<!-- The value column. On a Mac the field (and its hover fill) is as wide as its text, with a
@@ -112,7 +112,7 @@
 				aria-invalid={invalid || undefined}
 				aria-describedby={describedby}
 				{maxlength}
-				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] not-focus:text-ellipsis mac:-my-0.5 mac:px-2 mac:py-1.5 md:text-[17px] {shown
+				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] not-focus:text-ellipsis mac:-my-0.5 mac:px-2 mac:py-1.5 split:text-[17px] {shown
 					? 'text-transparent'
 					: ''}"
 			/>
@@ -123,7 +123,7 @@
 			<span
 				aria-hidden="true"
 				use:measureRoom
-				class="pointer-events-none absolute inset-0 overflow-hidden text-right text-[1rem] mac:text-[13px] leading-[inherit] whitespace-pre md:text-[17px] {shown
+				class="pointer-events-none absolute inset-0 overflow-hidden text-right text-[1rem] mac:text-[13px] leading-[inherit] whitespace-pre split:text-[17px] {shown
 					? 'flex items-center justify-end'
 					: 'invisible'}">{shown ?? ''}</span
 			>

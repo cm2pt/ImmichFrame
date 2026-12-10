@@ -248,7 +248,7 @@
 							onclick={() => (confirming = open ? null : row.version)}
 						>
 							<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-								<span class="block text-[0.9375rem] mac:text-[13px] leading-snug md:text-[17px]"
+								<span class="block text-[0.9375rem] mac:text-[13px] leading-snug split:text-[17px]"
 									>{lines[0]}</span
 								>
 								{#if setBack}

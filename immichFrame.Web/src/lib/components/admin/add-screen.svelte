@@ -146,7 +146,7 @@
 	</div>
 	{#if waiting}
 		<p
-			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] md:text-[15px]"
+			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] mac:text-[11px] split:text-[15px]"
 			role="status"
 		>
 			<ActivitySpinner />
@@ -169,7 +169,7 @@
 	{#if !secret && !isLocal}
 		<button
 			type="button"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary md:text-[17px]"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary split:text-[17px]"
 			onclick={ongotoaccess}>Create Secret…</button
 		>
 	{/if}

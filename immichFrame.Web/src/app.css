@@ -7,11 +7,33 @@
 */
 @source '../node_modules/@immich/ui';
 
-/* `mac:` — a Mac (the sidebar layout, from 768 px, and a fine pointer): System Settings' sizes,
-   13 px text and compact rows, at any window width that has the sidebar. Phones keep iOS's sizes,
-   and a touch iPad iPadOS's (`md:` sizes, 17 px text). Components set their own Mac sizes with it;
-   motion.ts asks the same question for transitions. */
+/* Which idiom a window gets. idiom.ts asks the same questions from script: keep them in step.
+   `split:` — the sidebar beside the page: a Mac or an iPad. `max-split:` — neither: a phone,
+   whose pages are pushed one at a time.
+   `mac:` — a Mac (from 768 px, with a fine pointer): System Settings' sizes, 13 px text and
+   compact rows, at any window width that has the sidebar.
+   `ipad:` — a touch iPad (from 700 px, with a coarse pointer or none, so an iPad mini held
+   upright keeps the sidebar): iPadOS Settings' sizes, 17 px text and 44 pt rows.
+   Phones keep iOS's sizes. `split` comes first so a `mac:` or `ipad:` utility wins over it. A
+   media list needs the block form: the one-line form reads its commas as a selector list. */
+@custom-variant split {
+	@media (min-width: 768px),
+		(min-width: 700px) and (pointer: coarse),
+		(min-width: 700px) and (pointer: none) {
+		@slot;
+	}
+}
+@custom-variant max-split {
+	@media (max-width: 699.98px), (max-width: 767.98px) and (pointer: fine) {
+		@slot;
+	}
+}
 @custom-variant mac (@media (min-width: 768px) and (pointer: fine));
+@custom-variant ipad {
+	@media (min-width: 700px) and (pointer: coarse), (min-width: 700px) and (pointer: none) {
+		@slot;
+	}
+}
 
 /*
   The user-configurable slideshow palette. Kept under its own `frame-` prefix
@@ -257,7 +279,9 @@ img.icon-weather {
 	--immich-ui-primary-500: #0066cc;
 	--if-accent-fill: #007aff;
 }
-@media (min-width: 768px) {
+@media (min-width: 768px),
+	(min-width: 700px) and (pointer: coarse),
+	(min-width: 700px) and (pointer: none) {
 	.if-admin {
 		--if-r-group: 10px;
 	}
@@ -380,7 +404,7 @@ img.icon-weather {
 		transform 0.35s cubic-bezier(0.32, 0.72, 0, 1),
 		border-radius 0.35s cubic-bezier(0.32, 0.72, 0, 1);
 }
-@media (max-width: 47.99rem) {
+@media (max-width: 699.98px), (max-width: 767.98px) and (pointer: fine) {
 	body.if-sheet-open,
 	body.if-sheet-open .if-admin:has(> .if-shell) {
 		background: #000;
@@ -397,13 +421,14 @@ img.icon-weather {
 }
 /* A sheet is modal: the save bar behind it looked usable but took no clicks. It comes back
    when the sheet closes. */
-@media (min-width: 768px) {
+@media (min-width: 768px),
+	(min-width: 700px) and (pointer: coarse),
+	(min-width: 700px) and (pointer: none) {
 	.if-admin .if-savebar-fade {
 		background: linear-gradient(to top, #f5f5f7 45%, rgb(245 245 247 / 0));
 	}
-	/* The window's own dark grey from this width (below), so no darker band shows behind the bar. */
 	.dark .if-admin .if-savebar-fade {
-		background: linear-gradient(to top, #1e1e1e 45%, rgb(30 30 30 / 0));
+		background: linear-gradient(to top, #000 45%, rgb(0 0 0 / 0));
 	}
 }
 body.if-sheet-open .if-savebar {
@@ -616,8 +641,9 @@ html.dark.if-admin-root {
 		white-space: nowrap;
 	}
 }
-/* A touch iPad has the sidebar too, at iPadOS Settings' sizes: 17 pt rows, 13 pt small print. */
-@media (min-width: 768px) and (pointer: coarse) {
+/* A touch iPad has the sidebar too, at iPadOS Settings' sizes: 17 pt rows, 13 pt small print.
+   The same media as the `ipad` variant. */
+@media (min-width: 700px) and (pointer: coarse), (min-width: 700px) and (pointer: none) {
 	.if-admin aside .text-\[0\.875rem\],
 	.if-admin aside .text-\[0\.9375rem\] {
 		font-size: 17px;
@@ -630,12 +656,17 @@ html.dark.if-admin-root {
 .if-admin .if-mac-only {
 	display: none;
 }
-@media (min-width: 768px) {
+/* A Mac's dark window is macOS's dark grey with lighter groups; an iPad keeps iPadOS's black
+   page and #1c1c1e groups, as a phone does. The fade behind the save bar matches the grey. */
+@media (min-width: 768px) and (pointer: fine) {
 	.dark .if-admin,
 	html.dark.if-admin-root {
 		background: #1e1e1e;
 	}
 	.dark .if-admin .bg-group {
 		background: #2a2a2a;
+	}
+	.dark .if-admin .if-savebar-fade {
+		background: linear-gradient(to top, #1e1e1e 45%, rgb(30 30 30 / 0));
 	}
 }
