@@ -66,3 +66,51 @@ public class CalendarLinkTests
     public void ToHttp_FetchesEveryCalendarSchemeAsHttps(string link, string expected) =>
         Assert.That(IcalCalendarService.ToHttp(link), Is.EqualTo(expected));
 }
+
+// REGRESSION: an event without DTEND (allowed: it ends when it starts, or after its DURATION, or
+// a day later when it's all day) threw, so the frame's calendar failed for every calendar and the
+// admin page called the calendar "a web page".
+[TestFixture]
+public class EventsWithoutAnEndTests
+{
+    private static List<IAppointment> Upcoming(params string[] lines)
+    {
+        var ics = string.Join("\r\n",
+            new[] { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:test", "BEGIN:VEVENT", "UID:a@example.test", "DTSTAMP:20260101T000000Z" }
+                .Concat(lines)
+                .Concat(new[] { "SUMMARY:Made up", "END:VEVENT", "END:VCALENDAR" }));
+        return IcalCalendarService.Upcoming(Ical.Net.Calendar.Load(ics)!, 3).ToList();
+    }
+
+    [Test]
+    public void ATimedEvent_EndsWhenItStarts()
+    {
+        var start = DateTime.Today.AddHours(15);
+        var events = Upcoming($"DTSTART:{start:yyyyMMdd'T'HHmmss}");
+
+        Assert.That(events, Has.Count.EqualTo(1));
+        Assert.That(events[0].StartTime, Is.EqualTo(start));
+        Assert.That(events[0].EndTime, Is.EqualTo(start));
+    }
+
+    [Test]
+    public void AnAllDayEvent_LastsTheDay()
+    {
+        var day = DateTime.Today.AddDays(1);
+        var events = Upcoming($"DTSTART;VALUE=DATE:{day:yyyyMMdd}");
+
+        Assert.That(events, Has.Count.EqualTo(1));
+        Assert.That(events[0].StartTime, Is.EqualTo(day));
+        Assert.That(events[0].EndTime, Is.EqualTo(day.AddDays(1)));
+    }
+
+    [Test]
+    public void AnEventWithADuration_EndsAfterIt()
+    {
+        var start = DateTime.Today.AddHours(9);
+        var events = Upcoming($"DTSTART:{start:yyyyMMdd'T'HHmmss}", "DURATION:PT2H");
+
+        Assert.That(events, Has.Count.EqualTo(1));
+        Assert.That(events[0].EndTime, Is.EqualTo(start.AddHours(2)));
+    }
+}
