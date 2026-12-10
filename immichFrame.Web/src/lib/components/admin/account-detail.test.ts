@@ -71,7 +71,10 @@ describe('focus after a failed check', () => {
 	});
 
 	it('is never moved by the answer showing (an edit can bring the same one back)', () => {
-		expect(source).toMatch(/export async function focusKey\(\)/);
+		// The key's field (whichever is shown), else Replace… for a saved key, once drawn.
+		expect(source).toMatch(
+			/export async function focusKey\(\) \{\s*await tick\(\);\s*const field = document\.querySelector<HTMLElement>\(\s*\['keyfile', 'keyagain', 'newkey', 'key'\][^;]*;\s*\(field \?\? document\.getElementById\(`\$\{uid\}-replace`\)\)\?\.focus\(\);/
+		);
 		const effects = source.match(/\$effect(\.pre)?\(\(\) => \{[\s\S]*?\n\t\}\);/g) ?? [];
 		expect(effects.length).toBeGreaterThan(0);
 		for (const effect of effects) expect(effect).not.toMatch(/sheetProblem|keyControl|-key/);
