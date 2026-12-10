@@ -253,6 +253,9 @@ export function undoWords(fromDoc: ServerSettings, toDoc: ServerSettings, names:
 	if (field === 'movement') return `Movement back to ${movementName(to.General)}`;
 	// Undoing "Weather turned on" turns it off again (a key replaced or removed has no Undo).
 	if (field === 'weatherApiKey' && !to.General?.weatherApiKey) return 'Weather turned off';
+	// Undoing Turn Off Secret… brings the secret back on, as History says it.
+	if (field === 'authenticationSecret' && !from.General?.authenticationSecret)
+		return 'Frame secret turned back on';
 	if (field === 'key' || secret.test(field))
 		return `${prefix}${settingLabel(field === 'key' ? 'apiKey' : field)} changed back`;
 	if (field === 'name') {

@@ -58,6 +58,14 @@ describe('undoWords', () => {
 		);
 	});
 
+	// REGRESSION: undoing Turn Off Secret… said "Frame secret changed back", where History says
+	// "Turned frame secret back on".
+	it('undoing a turned-off secret turns it back on', () => {
+		expect(undoWords(doc({}), doc({ authenticationSecret: 'x' }), names)).toBe(
+			'Frame secret turned back on'
+		);
+	});
+
 	it('never spells out a secret or an address', () => {
 		expect(
 			undoWords(doc({ authenticationSecret: 'x' }), doc({ authenticationSecret: 'y' }), names)
