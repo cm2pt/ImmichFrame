@@ -43,6 +43,7 @@
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
+	import { lockWords, toastMs, toastSpoken, waitingWords } from './save-bar-words';
 
 	interface Props {
 		editor: AdminEditor;
@@ -83,10 +84,8 @@
 		else if (editor.dirty && barVisible && engine.conflict !== 'asking') askLockAnyway();
 	}
 	function askLockAnyway() {
-		const several = editor.changeCount > 1;
 		alert = {
-			title: several ? 'These changes can’t be saved' : 'Your last change can’t be saved',
-			message: `${waiting ? 'ImmichFrame isn’t responding.' : barText} If you lock now, ${several ? 'they' : 'it'} will be lost.`,
+			...lockWords(editor.changeCount, waiting, barText),
 			buttons: [
 				{
 					label: 'Lock Anyway',
@@ -670,7 +669,7 @@
 	$effect(() => {
 		const t = engine.toast;
 		if (!t || toastHeld) return;
-		const timer = setTimeout(() => engine.dismiss(), t.tone === 'warn' ? 9_000 : 5_000);
+		const timer = setTimeout(() => engine.dismiss(), toastMs(t));
 		return () => clearTimeout(timer);
 	});
 	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
@@ -756,7 +755,7 @@
 	let waiting = $derived(saveFailed && engine.waitingForServer);
 	let barTitle = $derived(
 		waiting
-			? 'Not saved yet'
+			? waitingWords(editor.changeCount).title
 			: editor.changeCount > 1
 				? `${editor.changeCount} changes not saved`
 				: 'Not saved'
@@ -767,7 +766,7 @@
 			: barProblems.length
 				? local(barProblems[0].text)
 				: waiting
-					? `ImmichFrame isn’t responding. Your ${editor.changeCount > 1 ? 'changes' : 'change'} will be saved when it’s back.`
+					? waitingWords(editor.changeCount).text
 					: local(engine.error)
 	);
 	// What VoiceOver reads: one live region that's always there (a region added along with its
@@ -776,7 +775,7 @@
 	// Keyed on what is said, not on the toast object: the derived toast is a new object whenever
 	// anything it reads changes (another account's name, the page opened), which would read the
 	// same words again. Only a toast on screen is read: while the bar shows, the bar speaks.
-	let toastSaid = $derived(toast && !barVisible ? `${toast.id}\n${toast.text}` : '');
+	let toastSaid = $derived(toast && !barVisible ? `${toast.id}\n${toastSpoken(toast)}` : '');
 	$effect(() => {
 		const said = toastSaid;
 		if (!said) return;
@@ -789,7 +788,8 @@
 	// the bar can come up with the first refusal): read once each time the message itself changes,
 	// not when the same save is refused again, not when only the count of changes moves, and not
 	// when moving to another page words it differently. A failed save is an alert; a problem to
-	// fix (or the paused conflict, or a change waiting for ImmichFrame to answer) is polite. Emptied when the bar goes: nothing stale is left.
+	// fix (or the paused conflict, or a change waiting for ImmichFrame to answer) is polite.
+	// Emptied when the bar goes: nothing stale is left.
 	let barSpoken = $state('');
 	let barSpokenAlert = $state('');
 	let barSaid = $derived(
@@ -1188,7 +1188,7 @@
 												? null
 												: unreachable
 													? 'No sample while ImmichFrame isn’t responding.'
-													: 'No sample until a saved account connects.'}
+													: 'No sample until an account connects.'}
 										/>{/if}
 								{:else if page === 'look'}
 									<div class="flex flex-col gap-7">
@@ -1293,8 +1293,11 @@
 									: local(barProblems[0].text)}</button
 							>
 						{:else}
+							<!-- Waiting for ImmichFrame isn't an error to fix: said in the secondary colour. -->
 							<p
-								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+								class="text-[0.8125rem] [overflow-wrap:anywhere] {waiting
+									? 'text-label-2'
+									: 'text-[#d70015] dark:text-[#ff6961]'}"
 							>
 								{barText}
 							</p>
@@ -1325,7 +1328,16 @@
 						</span>
 					{:else}
 						<span class="flex gap-2 {saveFailed ? 'max-md:w-full max-md:justify-end' : ''}">
-							{#if saveFailed && engine.errorRetry}
+							{#if waiting}
+								<!-- It goes by itself once ImmichFrame answers: trying now is secondary. -->
+								<button
+									type="button"
+									class="if-hit px-2 text-[13px] text-primary disabled:opacity-40"
+									disabled={engine.saving}
+									title="Try Again (⌘S)"
+									onclick={() => engine.flush()}>Try Again</button
+								>
+							{:else if saveFailed && engine.errorRetry}
 								<Btn
 									variant="outline"
 									color="secondary"
