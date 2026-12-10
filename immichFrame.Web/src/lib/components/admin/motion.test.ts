@@ -109,3 +109,40 @@ describe('sheet motion', () => {
 		}
 	});
 });
+
+describe('where the admin’s moving transitions come from', () => {
+	// Read as files, every component in the folder, so a new one is checked too.
+	const fs = 'node:fs';
+	const files = async (): Promise<[string, string][]> => {
+		const { readdirSync, readFileSync } = await import(/* @vite-ignore */ fs);
+		return readdirSync(new URL('.', import.meta.url))
+			.filter((f: string) => f.endsWith('.svelte'))
+			.map((f: string) => [f, readFileSync(new URL(f, import.meta.url), 'utf8')]);
+	};
+
+	// REGRESSION: Svelte's fly, scale and slide ran as Web Animations, which app.css's Reduce
+	// Motion rule can't reach: sheets, alerts and pages still slid and zoomed with it on. They
+	// come from motion.ts, which cross-fades instead; svelte/transition gives only fade (no
+	// movement) and types.
+	it('takes fly, scale and slide from motion.ts, never from svelte/transition', async () => {
+		const moving: string[] = [];
+		for (const [file, text] of await files()) {
+			for (const [, typeOnly, names] of text.matchAll(
+				/import\s+(type\s+)?\{([^}]*)\}\s*from\s*'svelte\/transition'/g
+			)) {
+				for (const name of names.split(',').map((n) => n.trim())) {
+					if (!name || typeOnly || name.startsWith('type ') || name === 'fade') continue;
+					moving.push(`${file}: ${name}`);
+				}
+			}
+			expect(text, file).not.toMatch(/import\s+\*\s+as\s+\w+\s+from\s*'svelte\/transition'/);
+		}
+		expect(moving).toEqual([]);
+	});
+
+	it('moves a sheet with sheetMotion', async () => {
+		const sheet = (await files()).find(([f]) => f === 'sheet.svelte')![1];
+		expect(sheet).toMatch(/import \{[^}]*\bsheetMotion\b[^}]*\} from '\.\/motion'/);
+		expect(sheet).toMatch(/\stransition:sheetMotion(\s|>|=)/);
+	});
+});
