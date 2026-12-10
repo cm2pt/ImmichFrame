@@ -274,6 +274,23 @@ describe('which windows get the sidebar', () => {
 			expect(text, file).toContain('SPLIT_MEDIA');
 		}
 	});
+
+	it('REGRESSION: no script asks its own size question instead of idiom.ts’s', () => {
+		// The item picker asked (max-width: 47.99rem): an iPad mini held upright got the phone's
+		// full-screen picker, and an iPhone on its side a popover.
+		const sources = readdirSync(new URL('.', import.meta.url))
+			.filter((f: string) => /\.(svelte|ts)$/.test(f) && !/\.test\.ts$/.test(f))
+			.map((f: string) => [f, readFileSync(new URL(f, import.meta.url), 'utf8')]);
+		const asked: string[] = [];
+		for (const [file, text] of sources) {
+			for (const m of text.matchAll(/(?:matchMedia|MediaQuery)\(\s*(['"`])([^'"`]*)\1/g)) {
+				if (/\b(width|height)\b/.test(m[2])) asked.push(`${file}: ${m[2]}`);
+			}
+		}
+		expect(asked).toEqual([]);
+		const picker = sources.find(([f]: string[]) => f === 'item-picker.svelte')![1];
+		expect(picker).toMatch(/matchMedia\(PHONE_MEDIA\)/);
+	});
 });
 
 describe('dark mode on a Mac or iPad', () => {

@@ -9,6 +9,7 @@
 	import type { GlyphName } from './glyphs';
 	import Thumbnail from './thumbnail.svelte';
 	import { comboboxState } from './picker-aria';
+	import { PHONE_MEDIA } from './idiom';
 	import { placePopover } from './picker-place';
 	import type { ThumbnailKind } from '$lib/services/admin';
 
@@ -75,7 +76,7 @@
 
 	// A phone gets an iOS sheet from the bottom; a computer a popover that points at the row,
 	// below it or above it, wherever there's room in the window (picker-place.ts).
-	const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 47.99rem)').matches;
+	const phone = typeof window !== 'undefined' && window.matchMedia(PHONE_MEDIA).matches;
 	// What the search field tells VoiceOver, and which result is drawn highlighted.
 	const combo = $derived(
 		comboboxState({
