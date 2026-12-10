@@ -35,14 +35,13 @@ namespace ImmichFrame.WebApi.Helpers
             return end > start ? end : start + period.Duration;
         }
 
-        // In the server's time. A time with a zone (TZID, or UTC) is converted: Ical.Net's
-        // AsSystemLocal keeps its wall-clock time ("15:00 New York" as 15:00 here). A floating
-        // time or a date is the same everywhere, as written.
-        // A time in a named zone is converted to the server's; a floating time or a date is the
-        // server's own wall clock, marked local so it's sent with the server's offset.
+        // A time in a zone (TZID, or UTC) is an instant: converted to the server's time and sent with
+        // its offset (Ical.Net's AsSystemLocal would keep its wall clock, "15:00 New York" as 15:00
+        // here). A floating time or a date reads the same everywhere: it carries no zone, so it's
+        // sent without an offset and each screen shows it as written.
         private static DateTime Local(IDateTime time) =>
-            time.HasTime && !string.IsNullOrEmpty(time.TzId)
+            time.HasTime && (time.IsUtc || !string.IsNullOrEmpty(time.TzId))
                 ? time.AsUtc.ToLocalTime()
-                : DateTime.SpecifyKind(time.AsSystemLocal, DateTimeKind.Local);
+                : DateTime.SpecifyKind(time.Value, DateTimeKind.Unspecified);
     }
 }

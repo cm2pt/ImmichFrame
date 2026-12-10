@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using ImmichFrame.Core.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -162,9 +162,9 @@ public class OccurrencesTests
 
         Assert.That(events.Select(e => e.StartTime), Is.EqualTo(new[] { Today, Today.AddDays(1), Today.AddDays(2) }));
         Assert.That(events.Select(e => e.EndTime), Is.EqualTo(new[] { Today.AddDays(1), Today.AddDays(2), Today.AddDays(3) }));
-        // Sent with the server's offset, as the other events are, not as a time without a zone.
+        // A date has no zone: sent without an offset, so every screen shows the day as written.
         Assert.That(events.SelectMany(e => new[] { e.StartTime.Kind, e.EndTime.Kind }),
-            Is.All.EqualTo(DateTimeKind.Local));
+            Is.All.EqualTo(DateTimeKind.Unspecified));
     }
 
     [Test]
@@ -188,5 +188,37 @@ public class OccurrencesTests
         Assert.That(events, Has.Count.EqualTo(1));
         Assert.That(events[0].StartTime, Is.EqualTo(start));
         Assert.That(events[0].EndTime, Is.EqualTo(start.AddHours(1)));
+    }
+
+    [Test]
+    public void AUtcEvent_IsShownInTheServersTime()
+    {
+        var day = Today.AddDays(1);
+        var events = Upcoming(Event($"DTSTART:{day:yyyyMMdd}T150000Z", $"DTEND:{day:yyyyMMdd}T160000Z"));
+        var start = DateTime.SpecifyKind(day.AddHours(15), DateTimeKind.Utc).ToLocalTime();
+
+        Assert.That(events.Select(e => (e.StartTime, e.StartTime.Kind)), Is.EqualTo(new[] { (start, DateTimeKind.Local) }));
+    }
+
+    // REGRESSION: a floating time went out with the server's offset, so a server in UTC showed a
+    // floating 15:00 as 16:00 in Berlin (and all-day events as 01:00 - 01:00).
+    [Test]
+    public void AFloatingTimeOrADate_IsSentWithoutAnOffset_AndAZonedTimeWithOne()
+    {
+        var day = Today.AddDays(1);
+        var floating = Upcoming(Event($"DTSTART:{day:yyyyMMdd}T150000", $"DTEND:{day:yyyyMMdd}T160000")).Single();
+        var date = Upcoming(Event($"DTSTART;VALUE=DATE:{day:yyyyMMdd}")).Single();
+        var utc = Upcoming(Event($"DTSTART:{day:yyyyMMdd}T150000Z", $"DTEND:{day:yyyyMMdd}T160000Z")).Single();
+        var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        string Json(DateTime t) => System.Text.Json.JsonSerializer.Serialize(t, web);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Json(floating.StartTime), Is.EqualTo($"\"{day:yyyy-MM-dd}T15:00:00\""));
+            Assert.That(Json(floating.EndTime), Is.EqualTo($"\"{day:yyyy-MM-dd}T16:00:00\""));
+            Assert.That(Json(date.StartTime), Is.EqualTo($"\"{day:yyyy-MM-dd}T00:00:00\""));
+            Assert.That(Json(date.EndTime), Is.EqualTo($"\"{day.AddDays(1):yyyy-MM-dd}T00:00:00\""));
+            Assert.That(Json(utc.StartTime), Does.Match(@"T\d\d:00:00(Z|[+-]\d\d:\d\d)""$"), "a zoned time keeps its offset");
+        });
     }
 }
