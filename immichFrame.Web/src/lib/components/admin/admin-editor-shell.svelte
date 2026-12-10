@@ -103,7 +103,6 @@
 		if (untrack(() => editor.dirty)) keeper.edited();
 	});
 	$effect.pre(() => keeper.undoable(engine.undoDepth));
-	$effect.pre(() => keeper.barShown(barVisible));
 	$effect.pre(() => {
 		void editor.version;
 		untrack(() => keeper.replacing(engine.undoDepth));
@@ -689,6 +688,8 @@
 	// page included, where the field says it too), with Revert, and Try Again when it may work.
 	let saveFailed = $derived(!paused && barProblems.length === 0 && !!engine.error);
 	let barVisible = $derived(editor.dirty && (barProblems.length > 0 || paused || saveFailed));
+	// Revert puts focus back on the setting the bar came up about.
+	$effect.pre(() => keeper.barShown(barVisible));
 	// The bar and the toast grow with their words (a server's message wraps to three lines on a
 	// small phone), so the page keeps their measured height clear rather than a guess: <main>'s
 	// bottom padding, and scrolling to a control, leave room for whichever is up.

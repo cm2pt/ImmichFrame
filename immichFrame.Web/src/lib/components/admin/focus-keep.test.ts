@@ -318,6 +318,14 @@ describe('the shell keeps focus', () => {
 		expect(shell).toMatch(/onclick=\{undoFromToast\}/);
 	});
 
+	// REGRESSION: the bar's effect read barVisible before it was declared ($effect.pre runs as
+	// the shell starts), and the admin stopped at the sign-in page.
+	it('reads what the bar shows only after declaring it', () => {
+		expect(shell.indexOf('keeper.barShown(barVisible)')).toBeGreaterThan(
+			shell.indexOf('let barVisible = $derived(')
+		);
+	});
+
 	// REGRESSION: Revert made the bar disappear with nothing said, on screen or to VoiceOver.
 	it('says what Revert did in a toast', () => {
 		expect(shell).toMatch(
