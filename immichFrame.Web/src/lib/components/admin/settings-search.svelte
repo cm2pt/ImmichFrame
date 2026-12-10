@@ -454,8 +454,8 @@
 				autocomplete="off"
 				class="w-full min-w-0 bg-transparent outline-none focus-visible:outline-none {variant ===
 				'list'
-					? 'text-[1.0625rem]'
-					: 'text-[0.875rem]'} placeholder:text-[#6e6e73] [&::-webkit-search-cancel-button]:hidden dark:placeholder:text-[#a1a1a6]"
+					? 'text-[1.0625rem] split:text-[17px]'
+					: 'text-[0.875rem] split:text-[15px]'} placeholder:text-[#6e6e73] [&::-webkit-search-cancel-button]:hidden dark:placeholder:text-[#a1a1a6]"
 				onkeydown={onKeydown}
 				onfocus={() => (focused = true)}
 				onblur={() => (focused = false)}
@@ -475,7 +475,7 @@
 			<!-- iOS: Cancel beside the field while searching; it clears the query and leaves. -->
 			<button
 				type="button"
-				class="min-h-11 shrink-0 text-[1.0625rem] text-primary"
+				class="min-h-11 shrink-0 text-[1.0625rem] split:text-[17px] text-primary"
 				onpointerdown={(e) => e.preventDefault()}
 				onclick={cancel}>Cancel</button
 			>
@@ -493,8 +493,8 @@
 					<!-- On the sidebar's grey, the secondary label is a step darker, so it keeps 4.5:1. -->
 					<p
 						class="mb-1 px-2 {variant === 'list'
-							? 'text-label-2 px-4 text-[0.8125rem] uppercase'
-							: `text-[0.6875rem] font-semibold ${sidebarLabel}`}"
+							? 'text-label-2 px-4 text-[0.8125rem] split:text-[13px] uppercase'
+							: `text-[0.6875rem] split:text-[11px] font-semibold ${sidebarLabel}`}"
 					>
 						{group.title}
 					</p>
@@ -507,8 +507,8 @@
 								role="option"
 								aria-selected={i === active}
 								class={variant === 'list'
-									? `border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] first:border-t-0`
-									: `flex w-full rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] ${i === active ? sidebarSelected : `hover:bg-black/5 dark:hover:bg-white/10 ${sidebarRing}`}`}
+									? `border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] split:text-[17px] first:border-t-0`
+									: `flex w-full rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] split:text-[15px] ${i === active ? sidebarSelected : `hover:bg-black/5 dark:hover:bg-white/10 ${sidebarRing}`}`}
 								onmouseenter={() => (active = i)}
 								onclick={() => pick(hit)}
 							>
@@ -517,10 +517,10 @@
 									{#if hit.reason}
 										<span
 											class="block {variant === 'list'
-												? 'text-label-2 text-[0.8125rem]'
+												? 'text-label-2 text-[0.8125rem] split:text-[13px]'
 												: i === active
-													? 'text-[0.75rem] text-white/80'
-													: `text-[0.75rem] ${sidebarLabel}`}">{hit.reason}</span
+													? 'text-[0.75rem] split:text-[12px] text-white/80'
+													: `text-[0.75rem] split:text-[12px] ${sidebarLabel}`}">{hit.reason}</span
 										>
 									{/if}
 								</span>
@@ -535,7 +535,7 @@
 				</div>
 			{:else}
 				<p
-					class="px-2 py-2 text-center text-[0.875rem] {variant === 'list'
+					class="px-2 py-2 text-center text-[0.875rem] split:text-[15px] {variant === 'list'
 						? 'text-label-2'
 						: sidebarLabel}"
 				>

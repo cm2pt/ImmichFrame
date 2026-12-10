@@ -213,7 +213,9 @@
 
 {#snippet body()}
 	{#if loading}
-		<p class="text-label-2 px-2 py-3 text-[0.8125rem] mac:text-[11px]">Loading from Immich…</p>
+		<p class="text-label-2 px-2 py-3 text-[0.8125rem] split:text-[13px] mac:text-[11px]">
+			Loading from Immich…
+		</p>
 	{:else if items}
 		<div class="bg-fill rounded-control flex items-center gap-1.5 px-2.5 py-1.5">
 			<Glyph name="search" size={15} class="text-label-2" />
@@ -260,8 +262,8 @@
 					class="flex w-full items-center justify-between gap-3 rounded-md px-2.5 text-left {elsewhere
 						? 'cursor-not-allowed opacity-45'
 						: 'cursor-default'} {phone
-						? 'min-h-11 py-1.5 text-[1rem] mac:text-[13px]'
-						: 'py-1.5 text-[0.875rem] mac:text-[13px]'} {highlighted
+						? 'min-h-11 py-1.5 text-[1rem] split:text-[17px] mac:text-[13px]'
+						: 'py-1.5 text-[0.875rem] split:text-[15px] mac:text-[13px]'} {highlighted
 						? 'bg-accent text-white'
 						: elsewhere
 							? ''
@@ -281,7 +283,7 @@
 						<span class="min-w-0 truncate">{item.name}</span>
 					</span>
 					<span
-						class="shrink-0 text-[0.75rem] mac:text-[11px] tabular-nums {highlighted
+						class="shrink-0 text-[0.75rem] split:text-[12px] mac:text-[11px] tabular-nums {highlighted
 							? 'text-white'
 							: 'text-label-2'}">{elsewhere ?? item.detail ?? ''}</span
 					>
@@ -292,13 +294,13 @@
 		<p
 			class={matches.length
 				? 'sr-only'
-				: 'text-label-2 px-2.5 py-2 text-[0.8125rem] mac:text-[11px]'}
+				: 'text-label-2 px-2.5 py-2 text-[0.8125rem] split:text-[13px] mac:text-[11px]'}
 			role="status"
 		>
 			{matches.length ? '' : 'No matches'}
 		</p>
 	{:else}
-		<p class="text-label-2 px-1 pb-2 text-[0.8125rem] mac:text-[11px]">
+		<p class="text-label-2 px-1 pb-2 text-[0.8125rem] split:text-[13px] mac:text-[11px]">
 			Immich can’t be reached, so there’s no list to choose from. Open it in Immich and paste its
 			link here instead.
 		</p>
@@ -334,7 +336,7 @@
 		</form>
 		{#if manualError}<p
 				id="{uid}-manual-error"
-				class="mt-1 px-1 text-[0.75rem] mac:text-[11px] text-[#d70015] dark:text-[#ff6961]"
+				class="mt-1 px-1 text-[0.75rem] split:text-[12px] mac:text-[11px] text-[#d70015] dark:text-[#ff6961]"
 				role="alert"
 			>
 				{manualError}
@@ -374,17 +376,19 @@
 					{#if pushed}
 						<button
 							type="button"
-							class="-ml-1 flex items-center gap-0.5 justify-self-start text-[1.0625rem] mac:text-[13px] text-primary"
+							class="-ml-1 flex items-center gap-0.5 justify-self-start text-[1.0625rem] split:text-[17px] mac:text-[13px] text-primary"
 							onclick={onclose}><Glyph name="chevronLeft" size={22} stroke={2.2} />Back</button
 						>
 					{:else}
 						<button
 							type="button"
-							class="justify-self-start text-[1.0625rem] mac:text-[13px] text-primary"
+							class="justify-self-start text-[1.0625rem] split:text-[17px] mac:text-[13px] text-primary"
 							onclick={onclose}>Cancel</button
 						>
 					{/if}
-					<h2 class="text-[1.0625rem] mac:text-[13px] font-semibold">Add {noun}</h2>
+					<h2 class="text-[1.0625rem] split:text-[17px] mac:text-[13px] font-semibold">
+						Add {noun}
+					</h2>
 					<span></span>
 				</div>
 				<div class="bg-group rounded-group flex min-h-0 flex-1 flex-col p-2">

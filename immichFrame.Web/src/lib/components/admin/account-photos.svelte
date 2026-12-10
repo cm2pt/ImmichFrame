@@ -407,14 +407,14 @@
 								if (e.currentTarget.value === '') takenCustom = false;
 							}}
 						/>
-						<span class="text-label-2 text-[0.875rem] mac:text-[13px]">days</span>
+						<span class="text-label-2 text-[0.875rem] split:text-[15px] mac:text-[13px]">days</span>
 					</span>
 				{/snippet}
 			</SettingRow>
 			{#if badDays}
 				<p
 					id="days-error"
-					class="ml-6 pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+					class="ml-6 pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					role="alert"
 				>
 					Enter a whole number of days, from 1 to 36,500.
@@ -439,14 +439,14 @@
 			{#if backwards}
 				<p
 					id="date-range-error"
-					class="ml-6 pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+					class="ml-6 pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					role="alert"
 				>
 					The start date is after the end date, so no photo would match.
 				</p>
 			{/if}
 			{#if !backwards && daysRangeEmpty}
-				<p class="text-label-2 ml-6 pb-2.5 text-[0.8125rem] mac:text-[11px]">
+				<p class="text-label-2 ml-6 pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[11px]">
 					{account.imagesFromDays} days ago is after the end date, so no photo would match. Pick a start
 					date.
 				</p>
@@ -521,7 +521,7 @@
 			{#if value}
 				<button
 					type="button"
-					class="if-hit text-label-2 text-[0.8125rem] mac:text-[11px]"
+					class="if-hit text-label-2 text-[0.8125rem] split:text-[13px] mac:text-[11px]"
 					aria-label="Clear {label.toLowerCase()} date"
 					onclick={() => clearDate(label, set)}>Clear</button
 				>

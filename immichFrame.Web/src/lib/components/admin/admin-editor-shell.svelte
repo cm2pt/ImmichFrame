@@ -744,7 +744,7 @@
 {#snippet badge(n: number)}
 	<!-- Red count, as System Settings marks Software Update: read out as part of the row. -->
 	<span
-		class="mr-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff3b30] px-1.5 text-[0.75rem] font-semibold text-white tabular-nums"
+		class="mr-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff3b30] px-1.5 text-[0.75rem] split:text-[12px] font-semibold text-white tabular-nums"
 		><span class="sr-only">, </span>{n}<span class="sr-only">
 			{n === 1 ? 'account needs attention' : 'accounts need attention'}</span
 		></span
@@ -780,7 +780,7 @@
 				<button
 					type="button"
 					bind:clientWidth={backWidth}
-					class="relative z-10 flex min-h-11 min-w-11 shrink-0 items-center gap-0.5 rounded-md px-1 text-[1.0625rem] whitespace-nowrap text-primary"
+					class="relative z-10 flex min-h-11 min-w-11 shrink-0 items-center gap-0.5 rounded-md px-1 text-[1.0625rem] split:text-[17px] whitespace-nowrap text-primary"
 					aria-label="Back to {backLabel}"
 					onclick={back}
 				>
@@ -791,22 +791,22 @@
 				</button>
 				<span
 					bind:this={labelMeasure}
-					class="pointer-events-none invisible absolute text-[1.0625rem] whitespace-nowrap"
+					class="pointer-events-none invisible absolute text-[1.0625rem] split:text-[17px] whitespace-nowrap"
 					aria-hidden="true">{backLabel}</span
 				>
 				<span
 					bind:this={backWordMeasure}
-					class="pointer-events-none invisible absolute text-[1.0625rem] whitespace-nowrap"
+					class="pointer-events-none invisible absolute text-[1.0625rem] split:text-[17px] whitespace-nowrap"
 					aria-hidden="true">Back</span
 				>
 				<span
 					bind:this={titleMeasure}
-					class="pointer-events-none invisible absolute text-[1.0625rem] font-semibold whitespace-nowrap"
+					class="pointer-events-none invisible absolute text-[1.0625rem] split:text-[17px] font-semibold whitespace-nowrap"
 					aria-hidden="true">{title}</span
 				>
 				<!-- A title longer than the room beside the chevron wraps rather than being cut off. -->
 				<span
-					class="pointer-events-none absolute left-1/2 -translate-x-1/2 text-center text-[1.0625rem] leading-tight font-semibold text-balance transition-opacity duration-200 {scrolled
+					class="pointer-events-none absolute left-1/2 -translate-x-1/2 text-center text-[1.0625rem] split:text-[17px] leading-tight font-semibold text-balance transition-opacity duration-200 {scrolled
 						? 'opacity-100'
 						: 'opacity-0'}"
 					style="width: max-content; max-width: calc(100% - {2 * backWidth + 16}px)"
@@ -826,7 +826,9 @@
 				<div>
 					<div class="mb-4 flex items-center gap-2.5 px-2 ipad:hidden">
 						<img src="/logo.svg" alt="" class="h-7 w-7" />
-						<span class="text-[0.9375rem] font-semibold tracking-tight">ImmichFrame</span>
+						<span class="text-[0.9375rem] split:text-[15px] font-semibold tracking-tight"
+							>ImmichFrame</span
+						>
 					</div>
 					<!-- A touch iPad: the app's large title heads the sidebar, as in iPadOS Settings. -->
 					<p
@@ -846,7 +848,7 @@
 								{@const selected = page === p.id}
 								<a
 									href="#{p.id}"
-									class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] ipad:min-h-11 ipad:rounded-[10px] {selected
+									class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] split:text-[15px] ipad:min-h-11 ipad:rounded-[10px] {selected
 										? sidebarSelected
 										: `hover:bg-black/5 dark:hover:bg-white/10 ${sidebarRing}`}"
 									aria-current={selected ? 'page' : undefined}
@@ -873,7 +875,7 @@
 					<a
 						href={resolve('/')}
 						target="_blank"
-						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] hover:bg-black/5 ipad:min-h-11 ipad:rounded-[10px] dark:hover:bg-white/10 {sidebarRing}"
+						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] split:text-[15px] hover:bg-black/5 ipad:min-h-11 ipad:rounded-[10px] dark:hover:bg-white/10 {sidebarRing}"
 					>
 						<span class="text-label-2 flex w-6 justify-center"
 							><Glyph name="externalLink" size={16} /></span
@@ -882,7 +884,7 @@
 					</a>
 					<button
 						type="button"
-						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] hover:bg-black/5 ipad:min-h-11 ipad:rounded-[10px] dark:hover:bg-white/10 {sidebarRing}"
+						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] split:text-[15px] hover:bg-black/5 ipad:min-h-11 ipad:rounded-[10px] dark:hover:bg-white/10 {sidebarRing}"
 						onclick={lock}
 					>
 						<span class="text-label-2 flex w-6 justify-center"><Glyph name="lock" size={16} /></span
@@ -890,7 +892,7 @@
 						Lock
 					</button>
 					<!-- Status as small print, like the version: Screens in the list above has the details. -->
-					<div class="mt-2 px-2 text-[0.75rem] leading-relaxed {sidebarLabel}">
+					<div class="mt-2 px-2 text-[0.75rem] split:text-[12px] leading-relaxed {sidebarLabel}">
 						<!-- Both lines keep their room before they're known: Open Frame and Lock never move. -->
 						<p class="flex min-h-[1lh] items-center gap-1.5">
 							{#if statusText && !statusCard}
@@ -961,7 +963,9 @@
 									<span
 										class="border-sep flex min-h-11 flex-1 items-center border-t py-2 group-first:border-t-0"
 									>
-										<span class="flex-1 text-[1.0625rem] mac:text-[13px]">{p.title}</span>
+										<span class="flex-1 text-[1.0625rem] split:text-[17px] mac:text-[13px]"
+											>{p.title}</span
+										>
 										{#if p.id === 'photos' && broken.length}
 											{@render badge(broken.length)}
 										{/if}
@@ -974,20 +978,20 @@
 							<a
 								href={resolve('/')}
 								target="_blank"
-								class="flex min-h-11 items-center justify-between py-2 text-[1.0625rem] mac:text-[13px] text-primary"
+								class="flex min-h-11 items-center justify-between py-2 text-[1.0625rem] split:text-[17px] mac:text-[13px] text-primary"
 							>
 								Open Frame <Glyph name="externalLink" size={16} />
 							</a>
 							<button
 								type="button"
-								class="border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] mac:text-[13px] text-primary"
+								class="border-sep flex min-h-11 w-full items-center justify-between border-t py-2 text-left text-[1.0625rem] split:text-[17px] mac:text-[13px] text-primary"
 								onclick={lock}
 							>
 								Lock <Glyph name="lock" size={16} />
 							</button>
 						</div>
 						<!-- The version only: the status card above already says how many screens are online. -->
-						<p class="text-label-2 mt-3 px-4 text-[0.8125rem] mac:text-[13px]">
+						<p class="text-label-2 mt-3 px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px]">
 							{frameVersion ? `ImmichFrame ${frameVersion}` : ''}
 						</p>
 					{/if}
@@ -1025,8 +1029,9 @@
 							history.forward();
 						}}><Glyph name="chevronRight" size={18} stroke={2.2} /></button
 					>
-					<span class="ml-2 truncate text-[0.9375rem] font-semibold" aria-hidden="true"
-						>{title}</span
+					<span
+						class="ml-2 truncate text-[0.9375rem] split:text-[15px] font-semibold"
+						aria-hidden="true">{title}</span
 					>
 				</div>
 				<PaneBar {title} back={drill?.back} scrolled={paneScrolled} onback={back} />
@@ -1162,19 +1167,19 @@
 					     its buttons a row below. -->
 					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-split:basis-full' : ''}">
 						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
-						<p class="text-[0.8125rem] font-semibold">
+						<p class="text-[0.8125rem] split:text-[13px] font-semibold">
 							{editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'}
 						</p>
 						{#if paused}
 							<p
-								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+								class="text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 							>
 								{barText}
 							</p>
 						{:else if barProblems[0]?.at}
 							<button
 								type="button"
-								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
+								class="text-left text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
 								onclick={() => {
 									const at = barProblems[0].at!;
 									jumpTo({ ...at, pageTitle: at.page });
@@ -1185,7 +1190,7 @@
 							>
 						{:else}
 							<p
-								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+								class="text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 							>
 								{barText}
 							</p>
@@ -1272,7 +1277,7 @@
 						<Glyph name={toast.tone ? 'triangleAlert' : 'circleCheck'} size={17} stroke={2} />
 					</span>
 					<p
-						class="min-w-0 flex-1 py-1 text-[0.875rem] [overflow-wrap:anywhere] {banner
+						class="min-w-0 flex-1 py-1 text-[0.875rem] split:text-[15px] [overflow-wrap:anywhere] {banner
 							? 'split:line-clamp-3 max-split:basis-[calc(100%-2.5rem)]'
 							: 'line-clamp-3'}"
 						title={toast.text}
@@ -1287,7 +1292,7 @@
 						{#if toast.undo && engine.undoDepth}
 							<button
 								type="button"
-								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] split:text-[15px] font-semibold text-primary hover:bg-primary/10"
 								title="Undo (⌘Z)"
 								onclick={() => {
 									engine.dismiss();

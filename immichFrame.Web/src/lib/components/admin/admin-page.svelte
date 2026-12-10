@@ -223,13 +223,15 @@
 				{:else if pageState === 'error'}
 					<!-- Said plainly, with a way to try again; it also tries by itself every few seconds. -->
 					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center" role="alert">
-						<p class="text-[1.25rem] font-semibold">Can’t Connect to ImmichFrame</p>
-						<p class="text-label-2 mt-2 text-[0.9375rem]">
+						<p class="text-[1.25rem] split:text-[20px] font-semibold">
+							Can’t Connect to ImmichFrame
+						</p>
+						<p class="text-label-2 mt-2 text-[0.9375rem] split:text-[15px]">
 							{UNREACHABLE} This page keeps trying.
 						</p>
 						<button
 							type="button"
-							class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] font-semibold"
+							class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] split:text-[17px] font-semibold"
 							onclick={loadStatus}>Try Again</button
 						>
 					</div>
@@ -244,20 +246,25 @@
 					<!-- Laid out as Can't Connect: a title and what to do, with no card. -->
 					<div class="mx-auto flex max-w-sm flex-col items-center pt-24 text-center">
 						{#if pageState === 'disabled'}
-							<h1 class="text-[1.25rem] font-semibold">Admin Page Is Turned Off</h1>
-							<p class="text-label-2 mt-2 text-[0.9375rem]">
-								This ImmichFrame has no admin password. Set <code class="font-mono text-[0.875rem]"
+							<h1 class="text-[1.25rem] split:text-[20px] font-semibold">
+								Admin Page Is Turned Off
+							</h1>
+							<p class="text-label-2 mt-2 text-[0.9375rem] split:text-[15px]">
+								This ImmichFrame has no admin password. Set <code
+									class="font-mono text-[0.875rem] split:text-[15px]"
 									>IMMICHFRAME_ADMIN_PASSWORD</code
 								> and restart the container to get in.
 							</p>
 						{:else}
-							<h1 class="text-[1.25rem] font-semibold">Settings Come from a Config File</h1>
-							<p class="text-label-2 mt-2 text-[0.9375rem]">
-								ImmichFrame reads its settings from <code class="font-mono text-[0.875rem]"
-									>Settings.yml</code
+							<h1 class="text-[1.25rem] split:text-[20px] font-semibold">
+								Settings Come from a Config File
+							</h1>
+							<p class="text-label-2 mt-2 text-[0.9375rem] split:text-[15px]">
+								ImmichFrame reads its settings from <code
+									class="font-mono text-[0.875rem] split:text-[15px]">Settings.yml</code
 								>
-								or <code class="font-mono text-[0.875rem]">Settings.json</code>, so this page can’t
-								change them. Edit the file and restart ImmichFrame.
+								or <code class="font-mono text-[0.875rem] split:text-[15px]">Settings.json</code>,
+								so this page can’t change them. Edit the file and restart ImmichFrame.
 							</p>
 						{/if}
 					</div>

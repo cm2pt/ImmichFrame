@@ -60,6 +60,54 @@ describe('which idiom a window gets', () => {
 		expect(row).toMatch(/text-\[0\.9375rem\] mac:text-\[13px\][^"]*split:text-\[17px\]/);
 	});
 
+	it('REGRESSION: every rem text size has a px size beside it for the iPad', () => {
+		// Base sizes (text-[0.8125rem], text-sm) came out fractional on an iPad too, on the 17 px
+		// root: 13.8125 px group headers and segmented controls, 14.875 px counts, 12.75 px labels.
+		// Each class string that sets one also sets the iPad's px size, as split: or ipad:.
+		const base = /(?<![\w:\[-])(text-\[[\d.]+rem\]|text-(xs|sm|base|lg|xl))(?![\w-])/g;
+		const quotes = ['"', "'", '`'];
+		const missing: string[] = [];
+		for (const [file, text] of components) {
+			for (const m of text.matchAll(base)) {
+				const from = Math.max(...quotes.map((q) => text.lastIndexOf(q, m.index)));
+				const ends = quotes.map((q) => text.indexOf(q, m.index)).filter((i) => i > -1);
+				const string = text.slice(from + 1, Math.min(...ends));
+				if (!/(?<![\w-])(split|ipad):text-\[\d+px\]/.test(string)) missing.push(`${file}: ${m[0]}`);
+			}
+		}
+		expect(missing).toEqual([]);
+	});
+
+	it('REGRESSION: an iPad’s group headers are iPadOS’s: small capitals, secondary grey, 13 px', () => {
+		// From 640 px they took the Mac's sentence case, semibold, in the label colour, at 13.8 px.
+		const card = components.find(([f]) => f === 'page-card.svelte')![1];
+		const header = /<h2\s+class="if-group-header ([^"]*)"/.exec(card)![1].split(/\s+/);
+		expect(header).toEqual(
+			expect.arrayContaining(['uppercase', 'text-label-2', 'split:text-[13px]'])
+		);
+		expect(
+			header.filter((c) => /^(sm|md|split|ipad):/.test(c) && c !== 'split:text-[13px]')
+		).toEqual([]);
+		expect(header).toEqual(expect.arrayContaining(['mac:normal-case', 'mac:font-semibold']));
+		expect(header.some((c) => /^font-(semibold|bold|medium)$/.test(c))).toBe(false);
+	});
+
+	it('REGRESSION: pop-up buttons and the status card’s action keep 44 pt touch targets on an iPad', () => {
+		// popup-select shrank to 28 px (md:h-7) and the status action dropped its 44 pt minimum
+		// (md:min-h-0) from 768 px, an iPad included.
+		const popup = components.find(([f]) => f === 'popup-select.svelte')![1];
+		const status = components.find(([f]) => f === 'frame-status.svelte')![1];
+		for (const [file, text] of [
+			['popup-select.svelte', popup],
+			['frame-status.svelte', status]
+		]) {
+			expect(text, file).not.toMatch(/(?<![\w-])(md|split|ipad):(h-[\d\[]|my-0|min-h-0|py-1\b)/);
+		}
+		expect(popup).toMatch(/\bh-11 -my-1\.5\b/);
+		expect(popup).toMatch(/mac:my-0/);
+		expect(status).toMatch(/mac:min-h-0[^"]*mac:py-1/);
+	});
+
 	it('the Mac’s compact control heights stay off an iPad, which keeps touch sizes', () => {
 		const btn = components.find(([f]) => f === 'btn.svelte')![1];
 		expect(btn).not.toMatch(/(?<![\w-])(md|split|ipad):h-/);

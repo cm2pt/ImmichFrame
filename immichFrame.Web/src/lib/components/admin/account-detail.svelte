@@ -195,7 +195,7 @@
 	{#snippet after()}
 		{#if sheetProblem}
 			<p
-				class="mt-1.5 px-4 text-[0.8125rem] mac:text-[13px] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
+				class="mt-1.5 px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 				aria-live="polite"
 			>
 				{sheetProblem}
@@ -241,7 +241,7 @@
 		<!-- Right under the field it's about, in red, and read out with it. -->
 		<p
 			id="{uid}-address"
-			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			aria-live="polite"
 		>
 			A server address looks like http://immich:2283, with http:// or https:// at the start.
@@ -268,7 +268,7 @@
 			     would otherwise read the same sentence a moment before). -->
 			<p
 				id="{uid}-keyfile-why"
-				class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+				class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			>
 				{keyFileProblem}
 			</p>
@@ -291,7 +291,7 @@
 		{#if !account.apiKey}
 			<p
 				id="{uid}-keyagain-why"
-				class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+				class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 				aria-live="polite"
 			>
 				Enter the API key again for the new server address.
@@ -399,7 +399,7 @@
      the group, not a row that reads like the main action. -->
 <button
 	type="button"
-	class="-mt-4 self-start px-4 text-left text-[0.8125rem] mac:text-[13px] text-primary split:-mt-5"
+	class="-mt-4 self-start px-4 text-left text-[0.8125rem] split:text-[13px] mac:text-[13px] text-primary split:-mt-5"
 	onclick={() => setUseFile(!useFile)}
 >
 	{useFile ? 'Use an API key instead' : 'Use a key file instead'}
@@ -417,7 +417,7 @@
 			</button>
 		{:else if status?.testing}
 			<p
-				class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem] mac:text-[13px]"
+				class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem] split:text-[15px] mac:text-[13px]"
 				role="status"
 			>
 				<ActivitySpinner />
@@ -461,7 +461,7 @@
 	{#if nameTaken}
 		<p
 			id="{uid}-name"
-			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			aria-live="polite"
 		>
 			Another account already has this name.

@@ -333,14 +333,16 @@
 			class="flex h-16 w-16 items-center justify-center rounded-[16px] bg-[#0a84ff] text-white shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)]"
 			aria-hidden="true"><Glyph name="images" size={34} stroke={1.8} /></span
 		>
-		<p class="mt-4 text-[1.25rem] font-semibold">Show Your Immich Photos</p>
-		<p class="text-label-2 mt-1 max-w-[24rem] text-[0.9375rem] mac:text-[13px] leading-snug">
+		<p class="mt-4 text-[1.25rem] split:text-[20px] font-semibold">Show Your Immich Photos</p>
+		<p
+			class="text-label-2 mt-1 max-w-[24rem] text-[0.9375rem] split:text-[15px] mac:text-[13px] leading-snug"
+		>
 			Connect an Immich account, then choose which of its photos the frame shows.
 		</p>
 		<button
 			type="button"
 			id="photos-add-account"
-			class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] mac:text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="bg-accent mt-5 min-h-11 rounded-full px-6 text-[1.0625rem] split:text-[17px] mac:text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			onclick={startNewAccount}>Add Immich Account…</button
 		>
 	</div>
@@ -369,7 +371,7 @@
 				</span>
 				{#if matching[i] != null}
 					<span
-						class="text-label-2 text-[0.875rem] mac:text-[13px] tabular-nums transition-opacity {recounting
+						class="text-label-2 text-[0.875rem] split:text-[15px] mac:text-[13px] tabular-nums transition-opacity {recounting
 							? 'opacity-40'
 							: ''}"
 						title="Photos these choices match, not counting memories"
@@ -401,7 +403,7 @@
 			avatarOf={i}
 		/>
 		{#if single}
-			<p class="text-[1.0625rem] mac:text-[13px] font-semibold">
+			<p class="text-[1.0625rem] split:text-[17px] mac:text-[13px] font-semibold">
 				{accountLabel(accounts[i], i, libraries[i])}
 			</p>
 		{/if}

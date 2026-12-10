@@ -162,7 +162,7 @@
 {#snippet action(cls: string)}
 	<button
 		type="button"
-		class="{cls} if-hit min-h-11 shrink-0 items-center gap-0.5 text-left text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary split:min-h-0 split:rounded-full split:px-3 split:py-1 split:text-[15px] split:font-medium split:hover:bg-primary/10"
+		class="{cls} if-hit min-h-11 shrink-0 items-center gap-0.5 text-left text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary split:rounded-full split:px-3 mac:min-h-0 mac:py-1 split:text-[15px] split:font-medium split:hover:bg-primary/10"
 		onclick={act}
 	>
 		<span

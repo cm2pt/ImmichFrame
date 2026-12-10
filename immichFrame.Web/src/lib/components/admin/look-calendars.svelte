@@ -147,19 +147,19 @@
 				/>
 				<button
 					type="button"
-					class="if-hit text-label-2 text-[0.875rem] mac:text-[13px]"
+					class="if-hit text-label-2 text-[0.875rem] split:text-[15px] mac:text-[13px]"
 					onclick={cancelCalendar}>Cancel</button
 				>
 				<button
 					type="submit"
-					class="if-hit text-[0.875rem] mac:text-[13px] font-semibold text-primary disabled:opacity-40"
+					class="if-hit text-[0.875rem] split:text-[15px] mac:text-[13px] font-semibold text-primary disabled:opacity-40"
 					disabled={!newCalendar.trim() || !!calendarProblem}>Add</button
 				>
 			</form>
 			{#if calendarProblem}
 				<p
 					id="calendar-problem"
-					class="pb-2 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+					class="pb-2 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					aria-live="polite"
 				>
 					{calendarProblem}

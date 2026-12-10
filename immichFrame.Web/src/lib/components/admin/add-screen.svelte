@@ -80,7 +80,7 @@
 				type="button"
 				role="radio"
 				aria-checked={selected}
-				class="flex min-h-11 flex-col items-center gap-1.5 rounded-[10px] px-1 py-2.5 text-center text-[0.75rem] mac:text-[13px] leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {selected
+				class="flex min-h-11 flex-col items-center gap-1.5 rounded-[10px] px-1 py-2.5 text-center text-[0.75rem] split:text-[12px] mac:text-[13px] leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {selected
 					? 'bg-[var(--if-accent-fill)]/12 text-primary ring-2 ring-[var(--if-accent-fill)]'
 					: 'bg-fill hover:opacity-90'}"
 				onclick={() => (device = d.value)}
@@ -103,7 +103,7 @@
 	<div class="border-sep border-t py-3">
 		<div class="flex gap-5">
 			<ol
-				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] mac:text-[13px] leading-[1.45]"
+				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] leading-[1.45]"
 			>
 				{#if device === 'appletv'}
 					<li>On the Apple TV, install <strong>ImmichFrame</strong> from the App Store.</li>

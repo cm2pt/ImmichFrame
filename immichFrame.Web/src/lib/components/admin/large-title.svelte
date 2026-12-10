@@ -14,7 +14,7 @@
 	<h1
 		data-page-title
 		tabindex="-1"
-		class="mb-4 text-[2.125rem] leading-tight font-bold tracking-[-0.02em] outline-none"
+		class="mb-4 text-[2.125rem] split:text-[34px] leading-tight font-bold tracking-[-0.02em] outline-none"
 		transition:slide={{ duration: 180 }}
 	>
 		{title}

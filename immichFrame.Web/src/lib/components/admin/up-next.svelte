@@ -29,7 +29,7 @@
 	{/snippet}
 	<div class="py-4">
 		{#if preview.state === 'error'}
-			<p class="text-[0.8125rem] mac:text-[13px]">
+			<p class="text-[0.8125rem] split:text-[13px] mac:text-[13px]">
 				{preview.message}
 				<button class="if-hit text-primary" onclick={() => preview.load(4)}>Try Again</button>
 			</p>

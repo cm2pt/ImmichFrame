@@ -308,7 +308,7 @@
 	</SettingRow>
 	{#if general.primaryColor && !isColour(general.primaryColor)}
 		<p
-			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			role="alert"
 		>
 			“{general.primaryColor}” isn’t a color. Pick a swatch or a custom color.
@@ -334,7 +334,7 @@
 		</SettingRow>
 		{#if general.secondaryColor && !isColour(general.secondaryColor)}
 			<p
-				class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+				class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 				role="alert"
 			>
 				“{general.secondaryColor}” isn’t a color. Pick a swatch or a custom color.
@@ -352,7 +352,7 @@
 			/>
 			<!-- A size set elsewhere (e.g. 3rem) is shown, since no segment is selected for it. -->
 			{#if general.baseFontSize && !fontSizes.some((f) => f.value === general.baseFontSize)}
-				<span class="text-label-2 hidden text-sm tabular-nums sm:inline"
+				<span class="text-label-2 hidden text-sm split:text-[15px] tabular-nums sm:inline"
 					>{general.baseFontSize}</span
 				>
 			{/if}
@@ -360,7 +360,7 @@
 	</SettingRow>
 	{#if general.baseFontSize && !isTextSize(general.baseFontSize)}
 		<p
-			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			role="alert"
 		>
 			“{general.baseFontSize}” isn’t a size the frame can use. Pick one of the sizes.
@@ -378,7 +378,7 @@
 	</SettingRow>
 	{#if general.language && !isLanguage(general.language)}
 		<p
-			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			role="alert"
 		>
 			“{general.language}” isn’t a language the frame has. Pick one from the list.

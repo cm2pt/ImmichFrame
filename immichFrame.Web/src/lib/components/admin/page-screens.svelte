@@ -230,7 +230,7 @@
 >
 	{#if actionError}
 		<p
-			class="border-sep border-b py-2.5 text-[0.875rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			class="border-sep border-b py-2.5 text-[0.875rem] split:text-[15px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			role="alert"
 		>
 			{actionError}
@@ -238,7 +238,7 @@
 	{/if}
 	{#if error}
 		<div class="flex min-h-11 items-center justify-between gap-3 py-2">
-			<p class="text-[0.875rem] mac:text-[13px]">{error}</p>
+			<p class="text-[0.875rem] split:text-[15px] mac:text-[13px]">{error}</p>
 			<Btn variant="ghost" color="primary" size="small" onclick={load}>Try Again</Btn>
 		</div>
 	{:else if screens === null}
@@ -255,8 +255,12 @@
 		<!-- What's expected; the waiting itself shows with the steps below. -->
 		<div class="flex flex-col items-center px-4 py-8 text-center">
 			<span class="text-label-3"><Glyph name="tv" size={44} stroke={1.5} /></span>
-			<p class="mt-3 text-[1.0625rem] mac:text-[13px] font-semibold">No Screens Yet</p>
-			<p class="text-label-2 mt-1 max-w-[22rem] text-[0.875rem] mac:text-[13px] leading-snug">
+			<p class="mt-3 text-[1.0625rem] split:text-[17px] mac:text-[13px] font-semibold">
+				No Screens Yet
+			</p>
+			<p
+				class="text-label-2 mt-1 max-w-[22rem] text-[0.875rem] split:text-[15px] mac:text-[13px] leading-snug"
+			>
 				Choose a device below and follow its steps. It appears here as soon as it opens the frame.
 			</p>
 		</div>
@@ -329,7 +333,7 @@
 								{#if renameError}
 									<p
 										id="rename-error-{screen.clientIdentifier}"
-										class="basis-full text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+										class="basis-full text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 										role="alert"
 									>
 										{renameError}

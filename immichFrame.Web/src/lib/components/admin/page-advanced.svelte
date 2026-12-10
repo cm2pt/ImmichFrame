@@ -104,7 +104,7 @@
 		{#if badWebhook}
 			<p
 				id="webhook-error"
-				class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+				class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 				aria-live="polite"
 			>
 				The webhook must be a web address, like https://example.com/hook.

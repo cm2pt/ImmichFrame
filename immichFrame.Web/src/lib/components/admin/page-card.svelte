@@ -28,15 +28,16 @@
 	{#if title || actions}
 		<div class="mb-1.5 flex min-h-6 items-baseline justify-between gap-3 px-4">
 			{#if title}
-				<!-- iOS: small capitals in secondary gray. macOS: sentence case, semibold, label color. -->
+				<!-- iOS and iPadOS: small capitals in secondary gray. macOS: sentence case, semibold, label
+				     color. -->
 				<h2
-					class="if-group-header text-label-2 text-[0.8125rem] tracking-[0.02em] mac:text-[13px] uppercase sm:font-semibold sm:tracking-normal sm:!text-current sm:normal-case"
+					class="if-group-header text-label-2 text-[0.8125rem] tracking-[0.02em] uppercase split:text-[13px] mac:font-semibold mac:tracking-normal mac:!text-current mac:normal-case"
 				>
 					{title}
 				</h2>
 			{/if}
 			{#if actions}<div
-					class="if-group-header flex items-baseline gap-3 text-[0.8125rem] mac:text-[13px]"
+					class="if-group-header flex items-baseline gap-3 text-[0.8125rem] split:text-[13px]"
 				>
 					{@render actions()}
 				</div>{/if}
@@ -50,7 +51,7 @@
 			id={footerId}
 			class="if-group-footer mt-1.5 {footerError
 				? 'text-[#d70015] dark:text-[#ff6961]'
-				: 'text-label-2'} px-4 text-[0.8125rem] leading-snug mac:text-[11px] mac:leading-[1.4]"
+				: 'text-label-2'} px-4 text-[0.8125rem] split:text-[13px] leading-snug mac:text-[11px] mac:leading-[1.4]"
 		>
 			{note}
 		</p>

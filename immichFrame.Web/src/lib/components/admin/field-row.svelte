@@ -84,7 +84,7 @@
 			<!-- Sizes the field to its text on a Mac (invisible; the field draws the text). -->
 			<span
 				aria-hidden="true"
-				class="invisible col-start-1 row-start-1 hidden overflow-hidden px-2 text-[0.875rem] mac:text-[13px] whitespace-pre mac:block"
+				class="invisible col-start-1 row-start-1 hidden overflow-hidden px-2 text-[0.875rem] split:text-[15px] mac:text-[13px] whitespace-pre mac:block"
 				>{sizer}</span
 			>
 			<input

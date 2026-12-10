@@ -104,7 +104,7 @@
 			aria-checked={selected}
 			tabindex={index === focusIndex ? 0 : -1}
 			bind:this={buttons[index]}
-			class="relative z-[1] rounded-[7px] px-3 py-[3px] text-[0.8125rem] whitespace-nowrap transition-colors focus-visible:outline-none! mac:py-[2px] mac:text-[13px] mac:leading-[18px] {selected
+			class="relative z-[1] rounded-[7px] px-3 py-[3px] text-[0.8125rem] split:text-[13px] whitespace-nowrap transition-colors focus-visible:outline-none! mac:py-[2px] mac:text-[13px] mac:leading-[18px] {selected
 				? 'font-semibold'
 				: 'font-medium opacity-80 hover:opacity-100'}"
 			onclick={() => onchange(option.value)}

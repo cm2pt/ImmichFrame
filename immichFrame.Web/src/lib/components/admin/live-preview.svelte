@@ -231,7 +231,7 @@
 				{@render stage(bigWidth / STAGE_W)}
 			</div>
 			<div
-				class="flex items-center justify-between gap-3 pt-3 text-sm text-white/80"
+				class="flex items-center justify-between gap-3 pt-3 text-sm split:text-[15px] text-white/80"
 				style="height:{ROW}px"
 			>
 				<!-- Two lines when it needs them (a phone turned sideways): the whole sentence, never
@@ -248,7 +248,7 @@
 	<button
 		type="button"
 		id="preview-close"
-		class="min-h-11 rounded-full bg-white/20 px-5 text-[0.9375rem] font-semibold text-white backdrop-blur-md hover:bg-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+		class="min-h-11 rounded-full bg-white/20 px-5 text-[0.9375rem] split:text-[15px] font-semibold text-white backdrop-blur-md hover:bg-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
 		onclick={() => (expanded = false)}>Done</button
 	>
 {/snippet}

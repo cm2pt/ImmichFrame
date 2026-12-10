@@ -198,7 +198,7 @@
 	{#if error}
 		<PageCard title="Recent changes">
 			<div class="flex min-h-11 items-center justify-between gap-2 py-2">
-				<p class="text-[0.875rem] mac:text-[13px]">{error}</p>
+				<p class="text-[0.875rem] split:text-[15px] mac:text-[13px]">{error}</p>
 				<Btn size="small" variant="ghost" color="primary" onclick={load}>Try Again</Btn>
 			</div>
 		</PageCard>
@@ -255,14 +255,14 @@
 									<!-- Later saves changed something and set it back: said once, quietly,
 									     so the row keeps the date of its own change. -->
 									<span
-										class="text-label-2 block text-[0.8125rem] mac:mt-0.5 mac:text-[11px] mac:leading-snug"
+										class="text-label-2 block text-[0.8125rem] split:text-[13px] mac:mt-0.5 mac:text-[11px] mac:leading-snug"
 										>Changed and set back {setBack}</span
 									>
 								{/if}
 								{#if lines.length > 1}
 									<!-- The other changes by name (two at most), so nothing is hidden behind a count. -->
 									<span
-										class="text-label-2 block text-[0.8125rem] mac:text-[11px] mac:leading-snug {setBack
+										class="text-label-2 block text-[0.8125rem] split:text-[13px] mac:text-[11px] mac:leading-snug {setBack
 											? ''
 											: 'mac:mt-0.5'}"
 										>{lines.slice(1, 3).join(' · ')}{lines.length > 3
@@ -272,7 +272,7 @@
 								{/if}
 							</span>
 							<span
-								class="text-label-2 flex shrink-0 items-center gap-1 text-[0.8125rem] mac:text-[11px] tabular-nums"
+								class="text-label-2 flex shrink-0 items-center gap-1 text-[0.8125rem] split:text-[13px] mac:text-[11px] tabular-nums"
 							>
 								{#if index === 0}<span class="text-label-3">Current ·</span>{/if}
 								{timeOf(row.savedAtUtc)}
@@ -289,7 +289,7 @@
 				{#if d === days.length - 1 && rows.length > 6 && !showAll}
 					<button
 						type="button"
-						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] mac:text-[13px] text-primary"
+						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] split:text-[15px] mac:text-[13px] text-primary"
 						onclick={async () => {
 							showAll = true;
 							// The button goes away: focus moves to the first row it revealed.

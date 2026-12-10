@@ -136,7 +136,7 @@
 			{#if !hideTitle}
 				<!-- macOS sheets have no title bar: the sheet says what it is, centred, in bold. -->
 				<h2
-					class="mb-4 hidden text-center text-[0.9375rem] mac:text-[13px] font-semibold mac:block"
+					class="mb-4 hidden text-center text-[0.9375rem] split:text-[15px] mac:text-[13px] font-semibold mac:block"
 				>
 					{title}
 				</h2>
@@ -151,19 +151,19 @@
 			{:else if confirm}
 				<button
 					type="button"
-					class="bg-fill h-7 rounded-[6px] px-4 text-[0.8125rem] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					class="bg-fill h-7 rounded-[6px] px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 					onclick={onclose}>Cancel</button
 				>
 				<button
 					type="button"
-					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
 					disabled={confirm.disabled}
 					onclick={confirm.onconfirm}>{confirm.label}</button
 				>
 			{:else}
 				<button
 					type="button"
-					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
 					disabled={doneDisabled}
 					onclick={onclose}>Done</button
 				>

@@ -196,7 +196,7 @@
 			{#if place.refused}
 				<p
 					id="weather-problem"
-					class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+					class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					role="alert"
 				>
 					{place.message}
@@ -204,7 +204,7 @@
 			{:else if place.failed}
 				<p
 					id="weather-problem"
-					class="text-label-2 pb-2.5 text-[0.8125rem] mac:text-[11px]"
+					class="text-label-2 pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[11px]"
 					role="status"
 				>
 					{place.message}
@@ -230,7 +230,7 @@
 			{#if badLatLong}
 				<p
 					id="latlong-error"
-					class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+					class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 					aria-live="polite"
 				>
 					{latLongProblem}

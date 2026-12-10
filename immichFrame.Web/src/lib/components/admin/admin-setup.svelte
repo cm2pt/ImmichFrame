@@ -66,10 +66,12 @@
 <main class="mx-auto flex min-h-[80dvh] max-w-sm flex-col justify-center px-4">
 	<div class="text-center">
 		<img src="/logo.svg" alt="" class="mx-auto h-16 w-16" />
-		<h1 class="mt-5 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">
+		<h1
+			class="mt-5 text-[1.75rem] split:text-[28px] leading-tight font-semibold tracking-[-0.02em]"
+		>
 			Welcome to ImmichFrame
 		</h1>
-		<p class="text-label-2 mt-1.5 text-[0.9375rem]">
+		<p class="text-label-2 mt-1.5 text-[0.9375rem] split:text-[15px]">
 			Choose a password for this page. You’ll sign in with it from now on, then add your Immich
 			account.
 		</p>
@@ -78,7 +80,9 @@
 	<form class="mt-7" onsubmit={submit}>
 		<div class="bg-group rounded-group px-4">
 			<div class="flex min-h-11 items-center gap-4">
-				<label for="{uid}-password" class="w-24 shrink-0 text-[0.9375rem]">Password</label>
+				<label for="{uid}-password" class="w-24 shrink-0 text-[0.9375rem] split:text-[15px]"
+					>Password</label
+				>
 				<input
 					id="{uid}-password"
 					use:focusOnMount
@@ -89,11 +93,13 @@
 					readonly={working}
 					aria-invalid={wrong === 'password' || undefined}
 					aria-describedby="{uid}-message"
-					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] split:-ml-2 split:px-2"
+					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] split:text-[17px] outline-none placeholder:text-[#8e8e93] split:-ml-2 split:px-2"
 				/>
 			</div>
 			<div class="border-sep flex min-h-11 items-center gap-4 border-t">
-				<label for="{uid}-repeat" class="w-24 shrink-0 text-[0.9375rem]">Repeat</label>
+				<label for="{uid}-repeat" class="w-24 shrink-0 text-[0.9375rem] split:text-[15px]"
+					>Repeat</label
+				>
 				<input
 					id="{uid}-repeat"
 					bind:this={repeatField}
@@ -108,13 +114,14 @@
 					onkeydown={(e) => {
 						if (e.key === 'Enter') checked = true;
 					}}
-					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] outline-none placeholder:text-[#8e8e93] split:-ml-2 split:px-2"
+					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] split:text-[17px] outline-none placeholder:text-[#8e8e93] split:-ml-2 split:px-2"
 				/>
 			</div>
 		</div>
 		<p
 			id="{uid}-message"
-			class="mt-2 min-h-5 px-4 text-[0.8125rem] {wrong || (failure && said === failure)
+			class="mt-2 min-h-5 px-4 text-[0.8125rem] split:text-[13px] {wrong ||
+			(failure && said === failure)
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: 'text-label-2'}"
 			role="alert"
@@ -128,7 +135,7 @@
 			type="submit"
 			aria-disabled={!canSubmit || working || undefined}
 			aria-busy={working || undefined}
-			class="bg-accent mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-[1.0625rem] font-semibold aria-disabled:opacity-40"
+			class="bg-accent mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-[1.0625rem] split:text-[17px] font-semibold aria-disabled:opacity-40"
 		>
 			{#if working}
 				<svg class="animate-spin" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">

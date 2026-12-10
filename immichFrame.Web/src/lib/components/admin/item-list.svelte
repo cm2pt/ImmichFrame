@@ -73,7 +73,9 @@
 		Add {noun}…
 	</button>
 	{#if !selected.length && emptyText}
-		<p class="text-label-2 -mt-2 pb-2.5 text-[0.75rem] mac:text-[11px]">{emptyText}</p>
+		<p class="text-label-2 -mt-2 pb-2.5 text-[0.75rem] split:text-[12px] mac:text-[11px]">
+			{emptyText}
+		</p>
 	{/if}
 </div>
 

@@ -54,10 +54,12 @@
 	class="mx-auto flex min-h-[80dvh] max-w-sm flex-col items-center justify-center px-4 text-center"
 >
 	<img src="/logo.svg" alt="" class="h-16 w-16" />
-	<h1 class="mt-5 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">
+	<h1 class="mt-5 text-[1.75rem] split:text-[28px] leading-tight font-semibold tracking-[-0.02em]">
 		Sign in to ImmichFrame
 	</h1>
-	<p class="text-label-2 mt-1.5 text-[0.9375rem]">Enter the admin password to change the frame.</p>
+	<p class="text-label-2 mt-1.5 text-[0.9375rem] split:text-[15px]">
+		Enter the admin password to change the frame.
+	</p>
 
 	<form class="mt-7 w-full" onsubmit={submit}>
 		<div class="if-signin-field bg-group flex items-center rounded-[12px] p-1 pl-4">
@@ -72,7 +74,7 @@
 				aria-describedby="admin-login-message"
 				bind:value={password}
 				readonly={signingIn}
-				class="h-10 min-w-0 flex-1 bg-transparent text-[1.0625rem] outline-none placeholder:text-[#8e8e93]"
+				class="h-10 min-w-0 flex-1 bg-transparent text-[1.0625rem] split:text-[17px] outline-none placeholder:text-[#8e8e93]"
 			/>
 			<button
 				type="submit"
@@ -112,7 +114,7 @@
 		<span class="sr-only" role="status" aria-live="polite">{signingIn ? 'Signing in…' : ''}</span>
 		<p
 			id="admin-login-message"
-			class="mt-3 min-h-5 text-[0.8125rem] {error || empty
+			class="mt-3 min-h-5 text-[0.8125rem] split:text-[13px] {error || empty
 				? 'text-[#d70015] dark:text-[#ff6961]'
 				: ''}"
 			aria-hidden="true"
@@ -122,7 +124,7 @@
 		<span class="sr-only" role="alert">{spoken}</span>
 	</form>
 
-	<p class="text-label-2 mt-6 text-[0.8125rem]">
+	<p class="text-label-2 mt-6 text-[0.8125rem] split:text-[13px]">
 		Forgot it? Whoever runs ImmichFrame can reset it.
 	</p>
 </main>

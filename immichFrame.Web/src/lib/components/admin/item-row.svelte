@@ -40,7 +40,8 @@
 			{item?.name ?? (listed ? 'Not found in Immich' : id)}
 		{/if}
 	</span>
-	{#if item?.detail}<span class="text-label-2 text-[0.8125rem] mac:text-[11px] tabular-nums"
+	{#if item?.detail}<span
+			class="text-label-2 text-[0.8125rem] split:text-[13px] mac:text-[11px] tabular-nums"
 			>{item.detail}</span
 		>{/if}
 	<!-- A 44 pt target around an 18 pt glyph, as iOS asks for. -->

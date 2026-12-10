@@ -147,7 +147,7 @@
 			     still as the value changes ("45 s", "1 min 30 s"). -->
 			<span
 				data-slider-value
-				class="text-label-2 shrink-0 text-start text-[0.875rem] mac:text-[13px] tabular-nums sm:w-20"
+				class="text-label-2 shrink-0 text-start text-[0.875rem] split:text-[15px] mac:text-[13px] tabular-nums sm:w-20"
 				>{shortDuration(interval)}</span
 			>
 		{/snippet}
@@ -160,7 +160,9 @@
 				options={transitions}
 				onchange={(v) => (general.transitionDuration = v)}
 			/>
-			{#if !transitionIsPreset}<span class="text-sm tabular-nums">{transitionValue} s</span>{/if}
+			{#if !transitionIsPreset}<span class="text-sm split:text-[15px] tabular-nums"
+					>{transitionValue} s</span
+				>{/if}
 		{/snippet}
 	</SettingRow>
 	<SettingRow title="Progress bar">
@@ -214,8 +216,10 @@
 						></span>
 					{/if}
 				</span>
-				<span class="text-[0.8125rem] mac:text-[13px] {selected ? 'font-semibold' : ''}"
-					>{option.title}</span
+				<span
+					class="text-[0.8125rem] split:text-[13px] mac:text-[13px] {selected
+						? 'font-semibold'
+						: ''}">{option.title}</span
 				>
 			</button>
 		{/each}

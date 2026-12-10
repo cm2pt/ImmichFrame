@@ -104,12 +104,12 @@
 	<div class="split:hidden">
 		<button
 			type="button"
-			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] mac:text-[13px] text-primary"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] split:text-[17px] mac:text-[13px] text-primary"
 			onclick={download}>Export Settings…</button
 		>
 		<button
 			type="button"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[1.0625rem] mac:text-[13px] text-primary"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[1.0625rem] split:text-[17px] mac:text-[13px] text-primary"
 			onclick={() => input?.click()}>Restore from File…</button
 		>
 	</div>
@@ -130,7 +130,7 @@
 	     an alert in red, as other errors on the page are. -->
 	{#if failed}
 		<p
-			class="pb-2.5 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
+			class="pb-2.5 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
 			role="alert"
 		>
 			{message}

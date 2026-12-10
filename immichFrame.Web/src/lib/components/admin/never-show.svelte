@@ -111,7 +111,7 @@
 				<button
 					type="button"
 					role="menuitem"
-					class="hover:bg-[var(--if-accent-strong)] focus-visible:bg-[var(--if-accent-strong)] block w-full rounded-[5px] px-2.5 py-1 text-left text-[0.875rem] mac:text-[13px] outline-none hover:text-white focus-visible:text-white"
+					class="hover:bg-[var(--if-accent-strong)] focus-visible:bg-[var(--if-accent-strong)] block w-full rounded-[5px] px-2.5 py-1 text-left text-[0.875rem] split:text-[15px] mac:text-[13px] outline-none hover:text-white focus-visible:text-white"
 					onclick={() => {
 						menuOpen = false;
 						picking = k;
