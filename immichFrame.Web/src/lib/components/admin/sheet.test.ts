@@ -27,11 +27,13 @@ describe('a sheet on each platform', () => {
 		expect(backdrop).toContain('mac:items-start mac:pt-[52px]');
 	});
 
-	it('REGRESSION: an iPad’s is a form sheet at least 540 pt tall, short of the screen', () => {
+	it('REGRESSION: an iPad’s is a form sheet 540 pt wide and at least 540 pt tall, short of the screen', () => {
 		// It fitted its content, 231 px for Change Password: a strip, not iPadOS's form sheet.
 		const panel = tag(sheet(), 'rounded-t-\\[10px\\]');
 		expect(panel).toMatch(/(\s|")ipad:min-h-\[min\(540px,calc\(100dvh-76px\)\)\](\s|")/);
 		expect(panel).toContain('split:max-h-[calc(100dvh-76px)]');
+		// iPadOS's form sheet is 540 pt wide too; it was the Mac's 30 rem (510 px).
+		expect(panel).toMatch(/(\s|")ipad:w-\[540px\](\s|")/);
 	});
 });
 

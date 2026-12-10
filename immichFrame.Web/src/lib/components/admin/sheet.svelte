@@ -92,7 +92,7 @@
 		aria-modal="true"
 		aria-label={title}
 		tabindex="-1"
-		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none split:mt-0 split:h-auto split:max-h-[calc(100dvh-76px)] split:w-[30rem] ipad:min-h-[min(540px,calc(100dvh-76px))] split:rounded-[12px] mac:rounded-t-none split:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:split:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
+		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none split:mt-0 split:h-auto split:max-h-[calc(100dvh-76px)] split:w-[30rem] ipad:min-h-[min(540px,calc(100dvh-76px))] ipad:w-[540px] split:rounded-[12px] mac:rounded-t-none split:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:split:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 		transition:sheetMotion
 	>
 		<!-- Phone: an iOS page sheet, with a grabber and a nav bar; an iPad's has the nav bar too.
