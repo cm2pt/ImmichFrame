@@ -53,10 +53,10 @@ describe('the server not answering', () => {
 	it('the card and the sidebar say so, whatever else was known', () => {
 		expect(frameStatus({ accounts: 2, broken: 0, liveScreens: 1, unreachable: true })).toEqual({
 			tone: 'bad',
-			title: 'Can’t Reach ImmichFrame',
+			title: 'Can’t Connect to ImmichFrame',
 			text: 'This page keeps trying.'
 		});
-		expect(sidebarStatus(1, true)).toBe('Can’t reach ImmichFrame');
+		expect(sidebarStatus(1, true)).toBe('Can’t connect to ImmichFrame');
 	});
 
 	it('back, they say what they said before', () => {

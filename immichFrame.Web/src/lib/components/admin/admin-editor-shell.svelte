@@ -86,7 +86,7 @@
 		const several = editor.changeCount > 1;
 		alert = {
 			title: several ? 'These changes can’t be saved' : 'Your last change can’t be saved',
-			message: `${barText} If you lock now, ${several ? 'they' : 'it'} will be lost.`,
+			message: `${waiting ? 'ImmichFrame isn’t responding.' : barText} If you lock now, ${several ? 'they' : 'it'} will be lost.`,
 			buttons: [
 				{
 					label: 'Lock Anyway',
@@ -446,7 +446,7 @@
 	// 5 seconds while the bar says so (cheaply: the status needs no password), and at once when
 	// the browser comes back online or the page gets the focus.
 	$effect(() => {
-		if (!(saveFailed && engine.errorRetry && engine.error)) return;
+		if (!(saveFailed && engine.waitingForServer)) return;
 		const waiting = whenBack(
 			async () => {
 				const res = await adminApi.getStatus().catch(() => null);
@@ -489,6 +489,11 @@
 			else engine.retry();
 		};
 		const onBack = () => void engine.retry();
+		// Back from the back-forward cache: a page that sent its changes as it was hidden saves
+		// again as usual.
+		const onShow = (e: PageTransitionEvent) => {
+			if (e.persisted) engine.shown();
+		};
 		// ⌘S / Ctrl+S saves, as in any editor; ⌘F / Ctrl+F goes to the search field, as in
 		// System Settings (on a phone there's no keyboard shortcut to honour).
 		const onKey = (e: KeyboardEvent) => {
@@ -525,6 +530,7 @@
 		window.addEventListener('popstate', onHash);
 		window.addEventListener('beforeunload', onBeforeUnload);
 		window.addEventListener('pagehide', onHide);
+		window.addEventListener('pageshow', onShow);
 		document.addEventListener('visibilitychange', onVisibility);
 		window.addEventListener('online', onBack);
 		window.addEventListener('focus', onBack);
@@ -543,6 +549,7 @@
 			window.removeEventListener('popstate', onHash);
 			window.removeEventListener('beforeunload', onBeforeUnload);
 			window.removeEventListener('pagehide', onHide);
+			window.removeEventListener('pageshow', onShow);
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('online', onBack);
 			window.removeEventListener('focus', onBack);
@@ -745,12 +752,23 @@
 		root.style.scrollPaddingBottom = inset ? `${inset}px` : '';
 		return () => (root.style.scrollPaddingBottom = '');
 	});
+	// ImmichFrame didn't answer: the change waits and goes once it's back (nothing to fix).
+	let waiting = $derived(saveFailed && engine.waitingForServer);
+	let barTitle = $derived(
+		waiting
+			? 'Not saved yet'
+			: editor.changeCount > 1
+				? `${editor.changeCount} changes not saved`
+				: 'Not saved'
+	);
 	let barText = $derived(
 		paused
 			? 'These settings were changed somewhere else.'
 			: barProblems.length
 				? local(barProblems[0].text)
-				: local(engine.error)
+				: waiting
+					? `ImmichFrame isn’t responding. Your ${editor.changeCount > 1 ? 'changes' : 'change'} will be saved when it’s back.`
+					: local(engine.error)
 	);
 	// What VoiceOver reads: one live region that's always there (a region added along with its
 	// text is often not read), emptied first so the same words twice are read twice.
@@ -771,7 +789,7 @@
 	// the bar can come up with the first refusal): read once each time the message itself changes,
 	// not when the same save is refused again, not when only the count of changes moves, and not
 	// when moving to another page words it differently. A failed save is an alert; a problem to
-	// fix (or the paused conflict) is polite. Emptied when the bar goes: nothing stale is left.
+	// fix (or the paused conflict, or a change waiting for ImmichFrame to answer) is polite. Emptied when the bar goes: nothing stale is left.
 	let barSpoken = $state('');
 	let barSpokenAlert = $state('');
 	let barSaid = $derived(
@@ -781,7 +799,9 @@
 				? 'paused'
 				: barProblems.length
 					? `problem\n${barProblems[0].text}`
-					: `failed\n${engine.error}`
+					: waiting
+						? 'waiting'
+						: `failed\n${engine.error}`
 	);
 	$effect(() => {
 		const said = barSaid;
@@ -790,7 +810,7 @@
 			barSpokenAlert = '';
 		});
 		if (!said) return;
-		const text = `Not saved. ${untrack(() => barText)}`;
+		const text = untrack(() => `${barTitle}. ${barText}`);
 		const frame = requestAnimationFrame(() => {
 			if (said.startsWith('failed')) barSpokenAlert = text;
 			else barSpoken = text;
@@ -917,8 +937,8 @@
 								>
 									{@render tile(p, 24)}
 									<span class="flex-1">{p.title}</span>
-									{#if p.id === 'photos' && broken.length}
-										{@render badge(broken.length)}
+									{#if p.id === 'photos' && liveBroken.length}
+										{@render badge(liveBroken.length)}
 									{/if}
 								</a>
 							{/each}
@@ -1034,8 +1054,8 @@
 										class="border-sep flex min-h-11 flex-1 items-center border-t py-2 group-first:border-t-0"
 									>
 										<span class="flex-1 text-[1.0625rem] mac:text-[13px]">{p.title}</span>
-										{#if p.id === 'photos' && broken.length}
-											{@render badge(broken.length)}
+										{#if p.id === 'photos' && liveBroken.length}
+											{@render badge(liveBroken.length)}
 										{/if}
 										<Glyph name="chevronRight" size={16} class="text-label-3" />
 									</span>
@@ -1149,6 +1169,7 @@
 												(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
 											onremoveaccount={removeAccount}
 											saveError={accountSaveError}
+											changeRefused={!!engine.error && !engine.errorRetry}
 											{savedAccounts}
 											oneditaccount={(i, patch) => {
 												const account = editor.settings.Accounts?.[i];
@@ -1163,6 +1184,11 @@
 									{/key}
 									{#if photosAccount === null && broken.length < (editor.settings.Accounts ?? []).length}<UpNext
 											{preview}
+											unavailable={canPreview
+												? null
+												: unreachable
+													? 'No sample while ImmichFrame isn’t responding.'
+													: 'No sample until a saved account connects.'}
 										/>{/if}
 								{:else if page === 'look'}
 									<div class="flex flex-col gap-7">
@@ -1246,7 +1272,7 @@
 					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-md:basis-full' : ''}">
 						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
 						<p class="text-[0.8125rem] font-semibold">
-							{editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'}
+							{barTitle}
 						</p>
 						{#if paused}
 							<p

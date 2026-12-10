@@ -14,7 +14,7 @@ export const noAnswer = (status: number) => status === 502 || status === 503 || 
 
 /** The sidebar's small print: how many screens are online, or that the server isn't answering. */
 export function sidebarStatus(liveScreens: number | null, unreachable = false): string {
-	if (unreachable) return 'Can’t reach ImmichFrame';
+	if (unreachable) return 'Can’t connect to ImmichFrame';
 	return liveScreens === null ? '' : screensOnline(liveScreens);
 }
 
@@ -56,7 +56,7 @@ export function frameStatus({
 	const check = accountsBelow ? undefined : broken === 1 ? 'Check Account' : 'Check Accounts';
 	// Nothing else can be known (or saved) until it's back; the page keeps asking.
 	if (unreachable)
-		return { tone: 'bad', title: 'Can’t Reach ImmichFrame', text: 'This page keeps trying.' };
+		return { tone: 'bad', title: 'Can’t Connect to ImmichFrame', text: 'This page keeps trying.' };
 	if (accounts === 0)
 		return {
 			tone: 'warn',

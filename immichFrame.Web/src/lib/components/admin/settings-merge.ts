@@ -91,8 +91,9 @@ export function pairByIdentity(from: ServerAccountSettings[], to: ServerAccountS
 /**
  * Keep Mine's settings: mine for every setting this page changed, theirs for the rest. When
  * both changed the same setting, mine is kept (and `both` names it). Accounts are matched by
- * who they are (pairByIdentity), never by their place: an account added on either side is kept, one removed here is
- * removed, and one removed there stays removed unless this page changed it.
+ * who they are (pairByIdentity), never by their place: an account added on either side is
+ * kept, one removed here is removed, and one removed there stays removed unless this page
+ * changed it.
  */
 export function mergeSettings(
 	baseDoc: ServerSettings,
