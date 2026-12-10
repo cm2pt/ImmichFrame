@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
 import { AdminEditor } from './admin-editor.svelte';
+import { SaveEngine } from './admin-save.svelte';
+import AdminEditorShell from './admin-editor-shell.svelte';
 import { errorSubject, problemSubject, revertedWords, waitingWords } from './save-bar-words';
 
 const names = ['Family', 'Grandma'];
@@ -66,6 +69,59 @@ describe('what the save bar names', () => {
 			['“Time on each photo” mus', null],
 			['Fix the webhook address ', 'Webhook']
 		]);
+	});
+
+	it('names the key only when it is asked for again, for a new server address', () => {
+		const editor = new AdminEditor();
+		const grandma = { name: 'Grandma', immichServerUrl: 'http://immich.example:2283' };
+		editor.load({ General: {}, Accounts: [{ ...grandma, apiKey: 'saved-key:made-up' }] });
+		editor.settings.Accounts = [{ ...grandma, immichServerUrl: 'http://photos.example:2283' }];
+		expect(editor.problems.map(problemSubject)).toEqual(['Grandma’s API key']);
+		editor.settings.Accounts = [{ ...grandma }];
+		expect(editor.problems.map(problemSubject)).toEqual([null]);
+	});
+});
+
+/** The save bar as the shell draws it, for these settings changed from a saved account. */
+function bar(change: (editor: AdminEditor) => void) {
+	const editor = new AdminEditor();
+	editor.load({
+		General: {},
+		Accounts: [{ name: 'Grandma', immichServerUrl: 'http://immich.example:2283', apiKey: 'k' }]
+	});
+	change(editor);
+	const engine = new SaveEngine(editor, {
+		put: async () => ({ kind: 'saved', warnings: [] }),
+		blocked: () => false,
+		typingIn: () => null,
+		modalOpen: () => false,
+		names: (accounts) => accounts.map((a, i) => a.name || `Account ${i + 1}`)
+	});
+	const { body } = render(AdminEditorShell, {
+		props: {
+			editor,
+			engine,
+			onreload: async () => {},
+			onreloadtheirs: () => {},
+			onlogout: () => {}
+		}
+	});
+	return body.slice(body.indexOf('aria-label="Change not saved"'));
+}
+
+describe('the save bar', () => {
+	it('names the setting as a link, and counts the other changes after it', () => {
+		const shown = bar((editor) => (editor.settings.General = { webhook: 'nope', interval: 30 }));
+		expect(shown).toMatch(
+			/<span[^>]*>Not saved:<\/span> <button type="button"[^>]*>Webhook<svg[\s\S]*?<\/button><!--\[0--><span class="text-label-2"> · 1 more change waiting<\/span>/
+		);
+	});
+
+	it('says the whole sentence as the link when the row doesn’t say why', () => {
+		const shown = bar((editor) => (editor.settings.Accounts![0].rating = 9));
+		expect(shown).toMatch(
+			/<p class="text-\[0\.8125rem\] font-semibold">Not saved<\/p> <!--\[0--><button type="button"[^>]*>The minimum rating must be 0 to 5 stars\.<\/button>/
+		);
 	});
 });
 

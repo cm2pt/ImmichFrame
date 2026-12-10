@@ -55,6 +55,18 @@ export function loneControls(area: Element): Element[] {
 
 type Pick = (area: Element) => Element[];
 
+/** Links the controls `pick` finds in the area now to `id`, and unlinks the ones linked before
+ * (`linked`) that it no longer finds. Returns the controls now linked. */
+export function relink(area: Element, id: string | null, pick: Pick, linked: Element[]) {
+	const now = linkDescription(area, id, pick);
+	unlinkDescription(
+		area,
+		id,
+		linked.filter((el) => !now.includes(el))
+	);
+	return now;
+}
+
 /** Adds `id` to each control's aria-describedby (null: nothing to add). */
 export function linkDescription(area: Element, id: string | null, pick: Pick = describedControls) {
 	if (!id) return [];
@@ -89,15 +101,7 @@ function describer(pick: Pick) {
 	return (area: HTMLElement, id: string | null) => {
 		let current = id;
 		let linked: Element[] = [];
-		const apply = () => {
-			const now = linkDescription(area, current, pick);
-			unlinkDescription(
-				area,
-				current,
-				linked.filter((el) => !now.includes(el))
-			);
-			linked = now;
-		};
+		const apply = () => (linked = relink(area, current, pick, linked));
 		// Redrawn controls (and a control's own aria-describedby changing) are linked again.
 		const observer = new MutationObserver(apply);
 		observer.observe(area, {

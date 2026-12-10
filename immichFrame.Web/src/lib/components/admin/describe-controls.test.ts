@@ -5,6 +5,7 @@ import {
 	describedControls,
 	linkDescription,
 	loneControls,
+	relink,
 	unlinkDescription,
 	withId,
 	withoutId
@@ -85,6 +86,25 @@ describe('a group’s note on its only setting', () => {
 		expect(loneControls(asEl(el('div', {}, [add])))).toEqual([add]);
 		const location = el('button', { 'data-setting': 'Location' });
 		expect(loneControls(asEl(el('div', {}, [location])))).toEqual([location]);
+	});
+
+	it('lets go of a control it no longer picks, and keeps the others', () => {
+		const group = el('div', {}, [fieldRow('Webhook')]);
+		const webhook = group.querySelector('input')!;
+		let linked = relink(asEl(group), 'note', loneControls, []);
+		expect(webhook.getAttribute('aria-describedby')).toBe('note');
+		// A second setting comes into the group: the note is about neither of them now.
+		group.append(fieldRow('Weather'));
+		linked = relink(asEl(group), 'note', loneControls, linked);
+		expect(linked).toEqual([]);
+		expect(webhook.hasAttribute('aria-describedby')).toBe(false);
+		const row = el('div', { 'data-setting': 'Name' }, [el('input'), el('button')]);
+		const [input, button] = row.children;
+		linked = relink(asEl(row), 'name-note', describedControls, []);
+		row.children = [input];
+		relink(asEl(row), 'name-note', describedControls, linked);
+		expect(input.getAttribute('aria-describedby')).toBe('name-note');
+		expect(button.hasAttribute('aria-describedby')).toBe(false);
 	});
 
 	it('describes nothing in a group of several settings', () => {
