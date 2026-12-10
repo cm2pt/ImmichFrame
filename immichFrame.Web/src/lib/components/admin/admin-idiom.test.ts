@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IPAD_MEDIA, MAC_MEDIA, SPLIT_MEDIA } from './idiom';
+import { IPAD_MEDIA, MAC_MEDIA, PHONE_MEDIA, SPLIT_MEDIA } from './idiom';
 
 // Read as files: Vitest hands stylesheets imported with ?raw over empty. (Node's types aren't
 // installed, so the module name isn't a literal.)
@@ -174,52 +174,91 @@ describe('the order Tailwind writes the idiom variants in', () => {
 });
 
 describe('which windows get the sidebar', () => {
-	const query = (media: string, width: number, pointer: 'fine' | 'coarse' | 'none') =>
-		media
-			.split(/,\s*/)
-			.some((part) =>
-				[...part.matchAll(/\((min|max)-width: ([\d.]+)px\)|\(pointer: (\w+)\)/g)].every((m) =>
-					m[3] ? m[3] === pointer : m[1] === 'min' ? width >= +m[2] : width <= +m[2]
-				)
-			);
+	type Pointer = 'fine' | 'coarse' | 'none';
+	/** Whether a window of this size and pointer matches a media list (width, height, pointer). */
+	const query = (media: string, width: number, height: number, pointer: Pointer) =>
+		media.split(/,\s*/).some((part) =>
+			[...part.matchAll(/\((min|max)-(width|height): ([\d.]+)px\)|\(pointer: (\w+)\)/g)].every(
+				(m) => {
+					if (m[4]) return m[4] === pointer;
+					const size = m[2] === 'width' ? width : height;
+					return m[1] === 'min' ? size >= +m[3] : size <= +m[3];
+				}
+			)
+		);
+	const pointers = ['fine', 'coarse', 'none'] as const;
+	const widths = [320, 390, 699, 700, 744, 750, 767, 768, 814, 834, 932, 1024, 1133, 1194, 1440];
+	const heights = [340, 380, 430, 599, 600, 744, 834, 900, 1133, 1194];
 
 	it('REGRESSION: an iPad mini held upright (744 pt) keeps the sidebar', () => {
 		// The split view started at 768 px for every pointer, so an iPad mini held upright got the
 		// phone's list.
-		expect(query(SPLIT_MEDIA, 744, 'coarse')).toBe(true);
-		expect(query(IPAD_MEDIA, 744, 'coarse')).toBe(true);
-		expect(query(SPLIT_MEDIA, 744, 'fine')).toBe(false);
-		expect(query(SPLIT_MEDIA, 390, 'coarse')).toBe(false);
+		for (const [w, h] of [
+			[744, 1133],
+			[1133, 744],
+			[834, 1194],
+			[1194, 834]
+		]) {
+			expect(query(SPLIT_MEDIA, w, h, 'coarse'), `${w}×${h}`).toBe(true);
+			expect(query(IPAD_MEDIA, w, h, 'coarse'), `${w}×${h}`).toBe(true);
+		}
+		expect(query(SPLIT_MEDIA, 744, 1133, 'fine')).toBe(false);
+		expect(query(SPLIT_MEDIA, 390, 844, 'coarse')).toBe(false);
 	});
 
-	it('REGRESSION: every window from 768 px is a Mac or an iPad, a pointer-less one too', () => {
+	it('REGRESSION: an iPhone on its side never gets the split view', () => {
+		// From 700 px wide (768 before that) a touch window split whatever its height: an iPhone
+		// on its side got a sidebar it couldn't scroll and iPad form sheets. iOS Settings never
+		// splits on an iPhone.
+		for (const [w, h] of [
+			[750, 340],
+			[814, 380],
+			[844, 390],
+			[932, 430]
+		]) {
+			for (const pointer of ['coarse', 'none'] as const) {
+				expect(query(SPLIT_MEDIA, w, h, pointer), `${w}×${h} ${pointer}`).toBe(false);
+				expect(query(IPAD_MEDIA, w, h, pointer), `${w}×${h} ${pointer}`).toBe(false);
+			}
+		}
+	});
+
+	it('REGRESSION: every window is exactly one of a Mac, an iPad or a phone', () => {
 		// The iPad sizes asked for a coarse pointer: a wide window with no pointer got neither.
-		for (const pointer of ['fine', 'coarse', 'none'] as const) {
-			for (const width of [700, 744, 767, 768, 1024, 1440]) {
-				const split = query(SPLIT_MEDIA, width, pointer);
-				expect(split, `${width} ${pointer}`).toBe(
-					query(MAC_MEDIA, width, pointer) || query(IPAD_MEDIA, width, pointer)
-				);
-				expect(query(MAC_MEDIA, width, pointer) && query(IPAD_MEDIA, width, pointer)).toBe(false);
-				if (width >= 768) expect(split).toBe(true);
+		for (const pointer of pointers) {
+			for (const width of widths) {
+				for (const height of heights) {
+					const at = `${width}×${height} ${pointer}`;
+					const mac = query(MAC_MEDIA, width, height, pointer);
+					const ipad = query(IPAD_MEDIA, width, height, pointer);
+					const phone = query(PHONE_MEDIA, width, height, pointer);
+					expect([mac, ipad, phone].filter(Boolean), at).toHaveLength(1);
+					expect(query(SPLIT_MEDIA, width, height, pointer), at).toBe(mac || ipad);
+					if (width >= 768 && height >= 600) expect(phone, at).toBe(false);
+				}
 			}
 		}
 	});
 
 	it('asks app.css’s questions in script, and a phone is everything else', () => {
-		expect(css).toMatch(
-			new RegExp(`@custom-variant split \\{\\s*@media ${mediaPattern(SPLIT_MEDIA)} \\{`)
+		for (const [variant, media] of [
+			['split', SPLIT_MEDIA],
+			['max-split', PHONE_MEDIA],
+			['ipad', IPAD_MEDIA]
+		]) {
+			expect(css, variant).toMatch(
+				new RegExp(`@custom-variant ${variant} \\{\\s*@media ${mediaPattern(media)} \\{`)
+			);
+		}
+		// The raw @media copies of the same questions in the stylesheet ask them the same way.
+		const preludes = [...css.matchAll(/^\s*@media ([^{;]+) \{/gm)].map((m) =>
+			m[1].replace(/,\s+/g, ', ')
 		);
-		expect(css).toMatch(
-			new RegExp(`@custom-variant ipad \\{\\s*@media ${mediaPattern(IPAD_MEDIA)} \\{`)
-		);
-		const maxSplit = /@custom-variant max-split \{\s*@media ([^{]+) \{/.exec(css)![1];
-		for (const pointer of ['fine', 'coarse', 'none'] as const) {
-			for (const width of [320, 390, 699, 700, 744, 767, 768, 1024]) {
-				expect(query(maxSplit, width, pointer), `${width} ${pointer}`).toBe(
-					!query(SPLIT_MEDIA, width, pointer)
-				);
-			}
+		const sized = preludes.filter((m) => /(min|max)-(width|height): 7\d\d|600px|599/.test(m));
+		for (const m of sized) {
+			expect([SPLIT_MEDIA, PHONE_MEDIA, IPAD_MEDIA, MAC_MEDIA, `not (${MAC_MEDIA})`], m).toContain(
+				m
+			);
 		}
 		for (const file of ['admin-editor-shell.svelte', 'frame-status.svelte']) {
 			const text = components.find(([f]) => f === file)![1];

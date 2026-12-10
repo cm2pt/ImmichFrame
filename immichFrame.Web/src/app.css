@@ -12,25 +12,30 @@
    whose pages are pushed one at a time.
    `mac:` — a Mac (from 768 px, with a fine pointer): System Settings' sizes, 13 px text and
    compact rows, at any window width that has the sidebar.
-   `ipad:` — a touch iPad (from 700 px, with a coarse pointer or none, so an iPad mini held
-   upright keeps the sidebar): iPadOS Settings' sizes, 17 px text and 44 pt rows.
+   `ipad:` — a touch iPad (from 700 px wide and 600 px tall, with a coarse pointer or none, so an
+   iPad mini held upright keeps the sidebar and an iPhone on its side doesn't get one, as iOS
+   Settings never splits on an iPhone): iPadOS Settings' sizes, 17 px text and 44 pt rows.
    Phones keep iOS's sizes. `split` comes first so a `mac:` or `ipad:` utility wins over it. A
    media list needs the block form: the one-line form reads its commas as a selector list. */
 @custom-variant split {
-	@media (min-width: 768px),
-		(min-width: 700px) and (pointer: coarse),
-		(min-width: 700px) and (pointer: none) {
+	@media (min-width: 768px) and (pointer: fine),
+		(min-width: 700px) and (min-height: 600px) and (pointer: coarse),
+		(min-width: 700px) and (min-height: 600px) and (pointer: none) {
 		@slot;
 	}
 }
 @custom-variant max-split {
-	@media (max-width: 699.98px), (max-width: 767.98px) and (pointer: fine) {
+	@media (max-width: 767.98px) and (pointer: fine),
+		(max-width: 699.98px),
+		(max-height: 599.98px) and (pointer: coarse),
+		(max-height: 599.98px) and (pointer: none) {
 		@slot;
 	}
 }
 @custom-variant mac (@media (min-width: 768px) and (pointer: fine));
 @custom-variant ipad {
-	@media (min-width: 700px) and (pointer: coarse), (min-width: 700px) and (pointer: none) {
+	@media (min-width: 700px) and (min-height: 600px) and (pointer: coarse),
+		(min-width: 700px) and (min-height: 600px) and (pointer: none) {
 		@slot;
 	}
 }
@@ -239,9 +244,12 @@ img.icon-weather {
 	animation: if-flash 1.6s ease-out;
 }
 /* iPhone Safari zooms the page into any field whose text is under 16px when it's tapped, and
-   doesn't zoom back. On phones every field (and the invisible select behind each pop-up
-   button) is at least 16px. */
-@media (max-width: 767px) {
+   doesn't zoom back. On phones (held either way: the same media as `max-split`) every field
+   (and the invisible select behind each pop-up button) is at least 16px. */
+@media (max-width: 767.98px) and (pointer: fine),
+	(max-width: 699.98px),
+	(max-height: 599.98px) and (pointer: coarse),
+	(max-height: 599.98px) and (pointer: none) {
 	.if-admin
 		input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
 	.if-admin textarea,
@@ -284,9 +292,9 @@ img.icon-weather {
 	--immich-ui-primary-500: #0066cc;
 	--if-accent-fill: #007aff;
 }
-@media (min-width: 768px),
-	(min-width: 700px) and (pointer: coarse),
-	(min-width: 700px) and (pointer: none) {
+@media (min-width: 768px) and (pointer: fine),
+	(min-width: 700px) and (min-height: 600px) and (pointer: coarse),
+	(min-width: 700px) and (min-height: 600px) and (pointer: none) {
 	.if-admin {
 		--if-r-group: 10px;
 	}
@@ -409,7 +417,10 @@ img.icon-weather {
 		transform 0.35s cubic-bezier(0.32, 0.72, 0, 1),
 		border-radius 0.35s cubic-bezier(0.32, 0.72, 0, 1);
 }
-@media (max-width: 699.98px), (max-width: 767.98px) and (pointer: fine) {
+@media (max-width: 767.98px) and (pointer: fine),
+	(max-width: 699.98px),
+	(max-height: 599.98px) and (pointer: coarse),
+	(max-height: 599.98px) and (pointer: none) {
 	body.if-sheet-open,
 	body.if-sheet-open .if-admin:has(> .if-shell) {
 		background: #000;
@@ -426,9 +437,9 @@ img.icon-weather {
 }
 /* A sheet is modal: the save bar behind it looked usable but took no clicks. It comes back
    when the sheet closes. */
-@media (min-width: 768px),
-	(min-width: 700px) and (pointer: coarse),
-	(min-width: 700px) and (pointer: none) {
+@media (min-width: 768px) and (pointer: fine),
+	(min-width: 700px) and (min-height: 600px) and (pointer: coarse),
+	(min-width: 700px) and (min-height: 600px) and (pointer: none) {
 	/* Beside the sidebar the pane's bar shows the title (a Mac's toolbar, an iPad's nav bar, as
 	   System Settings and iPadOS Settings have them); the heading stays for VoiceOver and focus,
 	   out of sight. */
@@ -647,7 +658,8 @@ html.dark.if-admin-root {
 }
 /* A touch iPad has the sidebar too, at iPadOS Settings' sizes: 17 pt rows, 13 pt small print.
    The same media as the `ipad` variant. */
-@media (min-width: 700px) and (pointer: coarse), (min-width: 700px) and (pointer: none) {
+@media (min-width: 700px) and (min-height: 600px) and (pointer: coarse),
+	(min-width: 700px) and (min-height: 600px) and (pointer: none) {
 	.if-admin aside .text-\[0\.875rem\],
 	.if-admin aside .text-\[0\.9375rem\] {
 		font-size: 17px;
