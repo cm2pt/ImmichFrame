@@ -2,7 +2,8 @@
 	import { weatherPlace } from './weather-place.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { calendarStates, refreshCalendars } from './calendar-checks.svelte';
-	import { cardsThatFit, eventCard, previewEvents } from './calendar-words';
+	import { eventCard, previewEvents } from './calendar-words';
+	import { fitAboveInfo } from './preview-fit';
 	import { calendarKey } from './admin-editor.svelte';
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
@@ -151,8 +152,9 @@
 			calendarDays
 		)
 	);
-	// Drawn as the frame's appointments are: a grey card each, times over the title. When there
-	// are none, the frame shows nothing, and so does the preview (the Calendars card says so).
+	// Drawn as the frame's appointments are: a grey card each, times over the title, as many as
+	// fit above the photo's date and caption (see fitAboveInfo). When there are none, the frame
+	// shows nothing, and so does the preview (the Calendars card says so).
 	const agendaCards = $derived(
 		agenda.events.map((e) =>
 			eventCard(
@@ -163,41 +165,6 @@
 			)
 		)
 	);
-
-	// The event cards stop above the photo's date and caption: as many as fit whole are drawn.
-	// Their text keeps a legible size however small the preview is, so a phone shows fewer.
-	// Measured in the stage's own pixels (the scale transform doesn't change them).
-	function fitAboveInfo(node: HTMLElement) {
-		const stageEl = node.parentElement!;
-		const resized = new ResizeObserver(() => update());
-		let info: HTMLElement | null = null;
-		function update() {
-			const now = stageEl.querySelector<HTMLElement>('[data-preview-info]');
-			if (now !== info) {
-				if (info) resized.unobserve(info);
-				info = now;
-				if (info) resized.observe(info);
-			}
-			const limit = (info ? info.offsetTop : stageEl.offsetHeight) - 12;
-			const cards = [...node.children] as HTMLElement[];
-			const shown = cardsThatFit(
-				cards.map((c) => node.offsetTop + c.offsetTop + c.offsetHeight),
-				limit
-			);
-			cards.forEach((c, i) => (c.style.visibility = i < shown ? '' : 'hidden'));
-		}
-		resized.observe(node);
-		// The date and caption come and go with their settings.
-		const changed = new MutationObserver(() => update());
-		changed.observe(stageEl, { childList: true });
-		update();
-		return {
-			destroy() {
-				resized.disconnect();
-				changed.disconnect();
-			}
-		};
-	}
 
 	const text = $derived(general.primaryColor || '#f5deb3');
 	const box = $derived(general.secondaryColor || '#000000');
