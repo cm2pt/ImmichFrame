@@ -117,6 +117,16 @@ describe('the save bar', () => {
 		);
 	});
 
+	// The link's padding is taken back by an equal negative margin: at rest, the words around it
+	// are spaced as words are.
+	it('spaces its link as a word, the padding only behind its ring', () => {
+		const link = /Not saved:<\/span> <button type="button" class="([^"]*)"/
+			.exec(bar((editor) => (editor.settings.General = { webhook: 'nope' })))![1]
+			.split(' ');
+		expect(link).toEqual(expect.arrayContaining(['-mx-1', 'px-1']));
+		expect(link.filter((c) => /^-?m[lrx]?-|^p[lrx]-/.test(c)).sort()).toEqual(['-mx-1', 'px-1']);
+	});
+
 	it('says the whole sentence as the link when the row doesn’t say why', () => {
 		const shown = bar((editor) => (editor.settings.Accounts![0].rating = 9));
 		expect(shown).toMatch(

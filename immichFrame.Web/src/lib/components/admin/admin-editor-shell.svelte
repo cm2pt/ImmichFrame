@@ -1240,7 +1240,7 @@
 								<span class="font-semibold">Not saved:</span>
 								<button
 									type="button"
-									class="-my-0.5 ml-1 inline-flex items-center gap-0.5 rounded-[5px] px-1 py-0.5 text-left underline-offset-2 hover:underline"
+									class="-mx-1 -my-0.5 inline-flex items-center gap-0.5 rounded-[5px] px-1 py-0.5 text-left underline-offset-2 hover:underline"
 									title={barText}
 									onclick={() => {
 										const at = barSubject!.at;
