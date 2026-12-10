@@ -3,7 +3,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { holdFocus } from './modal-focus';
-	import { nextRequired, pressFromField, returnAction } from './sheet-default';
+	import { focusLost, nextRequired, pressFromField, returnAction } from './sheet-default';
 
 	interface Props {
 		title: string;
@@ -61,7 +61,13 @@
 		if (action === 'next') {
 			const required = panel?.querySelectorAll<HTMLInputElement>('input[aria-required="true"]');
 			nextRequired([...(required ?? [])], field)?.focus();
-		} else pressFromField(field, () => confirm, tick);
+		} else
+			pressFromField(
+				field,
+				() => confirm,
+				tick,
+				() => focusLost(document.activeElement, document.body)
+			);
 	}
 
 	$effect(() => {

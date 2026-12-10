@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	focusLost,
 	nextRequired,
 	pressesDefault,
 	pressFromField,
@@ -120,10 +121,24 @@ describe('pressFromField', () => {
 		const ok = await pressFromField(
 			fieldLog(log),
 			() => button({ onconfirm: () => log.push('confirm') }),
-			async () => void log.push('settle')
+			async () => void log.push('settle'),
+			() => true
 		);
 		expect(ok).toBe(true);
 		expect(log).toEqual(['blur', 'confirm', 'settle', 'focus']);
+	});
+
+	// REGRESSION: after a failed check the page moves focus to the API key field; putting it back
+	// on the field Return was pressed in undid that.
+	it('focus something else took on purpose stays there', async () => {
+		const log: string[] = [];
+		await pressFromField(
+			fieldLog(log),
+			() => button({ onconfirm: () => log.push('confirm') }),
+			async () => {},
+			() => false
+		);
+		expect(log).toEqual(['blur', 'confirm']);
 	});
 
 	it('the sheet closed: focus isn’t put back', async () => {
@@ -131,7 +146,8 @@ describe('pressFromField', () => {
 		await pressFromField(
 			fieldLog(log, () => false),
 			() => button({ onconfirm: () => log.push('confirm') }),
-			async () => {}
+			async () => {},
+			() => true
 		);
 		expect(log).toEqual(['blur', 'confirm']);
 	});
@@ -142,9 +158,24 @@ describe('pressFromField', () => {
 		const ok = await pressFromField(
 			{ ...fieldLog(log), blur: () => (committed = true) },
 			() => button({ disabled: committed, onconfirm: () => log.push('confirm') }),
-			async () => {}
+			async () => {},
+			() => true
 		);
 		expect(ok).toBe(false);
 		expect(log).toEqual(['focus']);
+	});
+});
+
+describe('focusLost', () => {
+	const body = { isConnected: true };
+	it('nothing has focus, the page itself has it, or what had it is gone', () => {
+		expect(focusLost(null, body)).toBe(true);
+		expect(focusLost(undefined, body)).toBe(true);
+		expect(focusLost(body, body)).toBe(true);
+		expect(focusLost({ isConnected: false }, body)).toBe(true);
+	});
+
+	it('a field that took focus on purpose: not lost', () => {
+		expect(focusLost({ isConnected: true }, body)).toBe(false);
 	});
 });

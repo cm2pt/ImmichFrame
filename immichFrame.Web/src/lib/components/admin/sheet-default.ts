@@ -75,24 +75,37 @@ export interface ReturnField {
 }
 
 /**
+ * Whether focus has been lost (nothing has it, or what had it is gone), rather than taken by
+ * something on purpose, such as a field a failed check points at.
+ */
+export function focusLost(
+	active: { isConnected: boolean } | null | undefined,
+	body: unknown
+): boolean {
+	return !active || active === body || !active.isConnected;
+}
+
+/**
  * Presses the default button from a field, exactly as a click would: the field is left first,
  * so its change is committed while the sheet's content still exists (and may still change
- * whether the button can be pressed); then the button acts. If the sheet stays open, focus goes
- * back to the field once the page has caught up.
+ * whether the button can be pressed); then the button acts. If the sheet stays open and focus
+ * was lost meanwhile, it goes back to the field once the page has caught up; focus something
+ * else took on purpose (the API key field after a failed check) is left there.
  */
 export async function pressFromField(
 	field: ReturnField,
 	button: () => DefaultButton | undefined,
-	settle: () => Promise<void>
+	settle: () => Promise<void>,
+	lost: () => boolean
 ): Promise<boolean> {
 	field.blur();
 	const now = button();
 	if (!now || now.disabled || now.busy || now.plain) {
-		field.focus();
+		if (lost()) field.focus();
 		return false;
 	}
 	now.onconfirm();
 	await settle();
-	if (field.isConnected) field.focus();
+	if (field.isConnected && lost()) field.focus();
 	return true;
 }
