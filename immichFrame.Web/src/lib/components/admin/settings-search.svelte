@@ -433,7 +433,11 @@
 	}
 </script>
 
-<div class="relative">
+<!-- In the sidebar a column that takes the list's room while searching: its results scroll under
+     the field, which stays put. -->
+<div
+	class={variant === 'list' ? 'relative' : `relative flex flex-col ${query.trim() ? 'flex-1' : ''}`}
+>
 	<div class="flex items-center gap-3">
 		<div
 			class="bg-fill flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 {variant === 'list'
@@ -486,7 +490,9 @@
 			id="settings-search-results"
 			role="listbox"
 			aria-label="Search results"
-			class={variant === 'list' ? 'mt-5 flex flex-col gap-5' : 'mt-3 flex flex-col gap-3'}
+			class={variant === 'list'
+				? 'mt-5 flex flex-col gap-5'
+				: 'mt-3 flex min-h-[88px] flex-1 flex-col gap-3 overflow-y-auto overscroll-contain [contain:size]'}
 		>
 			{#each groups as group (group.key)}
 				<div role="group" aria-label={group.title}>

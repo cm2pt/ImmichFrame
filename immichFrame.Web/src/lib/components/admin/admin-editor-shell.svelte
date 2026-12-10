@@ -824,10 +824,13 @@
 		>
 			<!-- It scrolls on its own when the window is shorter than its rows, so every section, Open
 			     Frame and Lock stay in reach. -->
+			<!-- As in System Settings, only the list scrolls: the search field stays at the top and
+			     the window actions at the bottom. In a window too short for a few rows between them,
+			     the sidebar itself scrolls. -->
 			<aside
-				class="sticky top-0 flex h-dvh flex-col justify-between gap-4 overflow-y-auto overscroll-contain px-2.5 pt-5 pb-4"
+				class="sticky top-0 flex h-dvh flex-col gap-4 overflow-y-auto overscroll-contain px-2.5 pt-5 pb-4"
 			>
-				<div>
+				<div class="flex flex-1 flex-col">
 					<div class="mb-4 flex items-center gap-2.5 px-2 ipad:hidden">
 						<img src="/logo.svg" alt="" class="h-7 w-7" />
 						<span class="text-[0.9375rem] split:text-[15px] font-semibold tracking-tight"
@@ -847,7 +850,10 @@
 						bind:searching={sidebarSearching}
 					/>
 					{#if !sidebarSearching}
-						<nav class="mt-3 flex flex-col gap-0.5" aria-label="Sections">
+						<nav
+							class="mt-3 flex min-h-[88px] flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain [contain:size]"
+							aria-label="Sections"
+						>
 							{#each pages as p (p.id)}
 								{@const selected = page === p.id}
 								<a
