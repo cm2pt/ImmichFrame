@@ -35,3 +35,19 @@ describe('a sheet’s confirm button', () => {
 		}
 	});
 });
+
+const photos = (
+	import.meta.glob('./page-photos.svelte', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	}) as Record<string, string>
+)['./page-photos.svelte'];
+
+describe('Add Immich Account while it checks', () => {
+	// Verifying… is busy, not disabled: a disabled Add would drop focus, and a sheet takes a
+	// disabled button to mean "something required is empty" and sends Return to the next field.
+	it('marks Add busy, and leaves disabled to what is still missing', () => {
+		expect(photos).toMatch(/disabled: !draftReady,\s*busy: verifying,/);
+	});
+});
