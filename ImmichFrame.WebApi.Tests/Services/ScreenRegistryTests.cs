@@ -152,6 +152,44 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
+        // The screen's first request can land while Add a Screen's name is on its way: the screen
+        // is written unnamed, and the next request, within PersistInterval, takes the name. That
+        // request writes it too, or the list has the name and the database doesn't.
+        [Test]
+        public async Task ExpectNamed_ARequestThatTakesTheNameLaterWritesIt()
+        {
+            var clock = new ClockWithAHook(Start);
+            var registry = new ScreenRegistry(_db, clock, NullLogger<ScreenRegistry>.Instance);
+            await registry.GetScreensAsync();
+            // Between ExpectNamedAsync finding no such screen and keeping the name, the screen's
+            // first request arrives.
+            clock.Next = () => registry.RecordAsync("Hall", null, null).GetAwaiter().GetResult();
+            await registry.ExpectNamedAsync("Hall");
+
+            await registry.RecordAsync("Hall", null, null);
+
+            await using var db = _db.CreateDbContext();
+            Assert.Multiple(async () =>
+            {
+                Assert.That((await registry.GetScreensAsync()).Single().Name, Is.EqualTo("Hall"));
+                Assert.That((await db.Screens.AsNoTracking().SingleAsync()).Name, Is.EqualTo("Hall"));
+            });
+        }
+
+        /// <summary>A clock that runs <see cref="Next"/> once, the next time it's read.</summary>
+        private sealed class ClockWithAHook(DateTimeOffset now) : TimeProvider
+        {
+            public Action? Next { get; set; }
+
+            public override DateTimeOffset GetUtcNow()
+            {
+                var next = Next;
+                Next = null;
+                next?.Invoke();
+                return now;
+            }
+        }
+
         [Test]
         public async Task ExpectNamed_OnlyNamesThatScreen_AndNotWithATakenName()
         {
