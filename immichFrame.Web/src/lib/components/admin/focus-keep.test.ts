@@ -256,9 +256,9 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 		focusOn(keeper, doc.querySelectorAll('button')[0]);
 		const bar = doc.add(el('div', { class: 'if-savebar' }, [el('button', { text: 'Revert' })]));
 		focusOn(keeper, bar.querySelector('button')!);
+		heading.focus();
 		keeper.reverting();
 		keeper.replacing(0);
-		heading.focus();
 		doc.remove(row);
 		row = doc.add(webhookRow());
 		expect(keeper.settle()).toBe(row.querySelector('input'));
@@ -274,6 +274,128 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 		keeper.undoing(false);
 		keeper.replacing(0);
 		expect(keeper.settle()).toBe(heading);
+	});
+
+	// The secret card's page with focus on Turn Off Secret…, and a Clear Cache button elsewhere:
+	// one saved change (Turn Off) that can be undone.
+	const afterTurnOff = () => {
+		const heading = title();
+		let card = securityCard(true);
+		const other = el('button', { text: 'Clear Cache' });
+		const doc = new FakeDocument(heading, card, other);
+		const keeper = keeperFor(doc);
+		focusOn(keeper, card.querySelector('[id=secret-off]')!);
+		keeper.edited();
+		doc.remove(card);
+		card = doc.add(securityCard(false));
+		keeper.undoable(1);
+		const rerender = () => {
+			doc.remove(card);
+			card = doc.add(securityCard(true));
+			return card;
+		};
+		return { doc, keeper, heading, other, rerender };
+	};
+
+	// REGRESSION: an undo that put nothing back (it asked about a conflict first) left its target
+	// set, and the next replacement (Reload) moved focus there from wherever it was.
+	it('forgets an undo that replaced nothing', () => {
+		const { doc, keeper, other, rerender } = afterTurnOff();
+		focusOn(keeper, other);
+		keeper.undone(keeper.undoing(false), false);
+		keeper.replacing(1);
+		rerender();
+		expect(keeper.settle()).toBeNull();
+		expect(doc.activeElement).toBe(other);
+	});
+
+	it('keeps an undo that replaced something, and the latest of two', () => {
+		const { keeper, heading, rerender } = afterTurnOff();
+		heading.focus();
+		const first = keeper.undoing(false);
+		const second = keeper.undoing(false);
+		keeper.undone(first, false);
+		keeper.undone(second, true);
+		keeper.undoable(0);
+		keeper.replacing(0);
+		const card = rerender();
+		expect(keeper.settle()).toBe(card.querySelector('[id=secret-off]'));
+	});
+
+	// REGRESSION: focus moved to the undo's control even when the keyboard had moved on while
+	// the undo ran.
+	it('leaves focus where it was put while the undo ran', () => {
+		const { doc, keeper, heading, other, rerender } = afterTurnOff();
+		heading.focus();
+		keeper.undoing(false);
+		focusOn(keeper, other);
+		keeper.undoable(0);
+		keeper.replacing(0);
+		rerender();
+		expect(keeper.settle()).toBeNull();
+		expect(doc.activeElement).toBe(other);
+	});
+
+	it('keeps the first place the save bar was about, and Revert goes there over the last edit', () => {
+		const field = (name: string) =>
+			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);
+		const heading = title();
+		const doc = new FakeDocument(heading, field('Webhook'), field('Weather'));
+		const keeper = keeperFor(doc);
+		const [webhook, weather] = doc.querySelectorAll('input');
+		focusOn(keeper, webhook);
+		keeper.edited();
+		keeper.barShown(true);
+		focusOn(keeper, weather);
+		keeper.edited();
+		keeper.barShown(true);
+		heading.focus();
+		keeper.reverting();
+		keeper.replacing(0);
+		expect(keeper.settle()).toBe(webhook);
+	});
+
+	it('undoes two saves in turn, each back to where it came from', () => {
+		const field = (name: string) =>
+			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);
+		const heading = title();
+		const doc = new FakeDocument(heading, field('Webhook'), field('Weather'));
+		const keeper = keeperFor(doc);
+		const [webhook, weather] = doc.querySelectorAll('input');
+		focusOn(keeper, webhook);
+		keeper.edited();
+		keeper.undoable(1);
+		focusOn(keeper, weather);
+		keeper.edited();
+		keeper.undoable(2);
+		for (const [depth, to] of [
+			[1, weather],
+			[0, webhook]
+		] as const) {
+			heading.focus();
+			keeper.undoing(false);
+			keeper.undoable(depth);
+			keeper.replacing(depth);
+			expect(keeper.settle()).toBe(to);
+		}
+	});
+
+	it('forgets where saves came from once the document is replaced from elsewhere', () => {
+		const field = el('div', { 'data-setting': 'Webhook' }, [el('input')]);
+		const heading = title();
+		const doc = new FakeDocument(heading, field);
+		const keeper = keeperFor(doc);
+		focusOn(keeper, field.querySelector('input')!);
+		keeper.edited();
+		keeper.undoable(1);
+		// A restore from History: still one Undo, but of the restore, which came from nowhere here.
+		keeper.replacing(1);
+		keeper.settle();
+		heading.focus();
+		keeper.undoing(false);
+		keeper.replacing(0);
+		expect(keeper.settle()).toBeNull();
+		expect(doc.activeElement).toBe(heading);
 	});
 
 	it('takes nothing on the first render, with nothing focused before', () => {
@@ -309,9 +431,12 @@ describe('the shell keeps focus', () => {
 		expect(shell).toMatch(/if \(untrack\(\(\) => editor\.dirty\)\) keeper\.edited\(\)/);
 		expect(shell).toMatch(/keeper\.undoable\(engine\.undoDepth\)/);
 		expect(shell).toMatch(/keeper\.barShown\(barVisible\)/);
-		expect(shell).toMatch(/function undo\(\) \{\s*keeper\.undoing\(editor\.dirty\);/);
 		expect(shell).toMatch(
-			/function revert\(\) \{[^}]*keeper\.reverting\(\);[^}]*editor\.discard\(\)/
+			/function undo\(\) \{\s*const version = editor\.version;\s*const undoing = keeper\.undoing\(editor\.dirty\);\s*engine\.dismiss\(\);\s*void engine\.undo\(\)\.then\(\(\) => keeper\.undone\(undoing, editor\.version !== version\)\);/
+		);
+		// Focus waits on the title before Revert starts: it is what had focus as it began.
+		expect(shell).toMatch(
+			/function revert\(\) \{[^}]*pageTitle\(document\)\?\.focus\([^)]*\);\s*keeper\.reverting\(\);\s*editor\.discard\(\)/
 		);
 		// ⌘Z and the toast's Undo both go through undo().
 		expect(shell).toMatch(/e\.preventDefault\(\);\s*undo\(\);/);

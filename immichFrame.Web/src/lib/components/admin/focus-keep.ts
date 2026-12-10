@@ -114,6 +114,12 @@ export function initialFocusIn(doc: FocusDocument, id: string): HTMLElement | nu
 	return el.querySelector<HTMLElement>('input, select, textarea') ?? el.querySelector(CONTROLS);
 }
 
+/** An undo or Revert under way: where focus goes after it, and what had focus as it began. */
+export interface Undoing {
+	to: FocusMark | null;
+	from: Element | null;
+}
+
 // Focus on these isn't where a change comes from: a sheet, an alert or a popover (its opener
 // is), the save bar and the toast, and the page title (where focus waits during an undo).
 const OFF_PAGE =
@@ -136,8 +142,9 @@ export class FocusKeeper {
 	/** Where the change the save bar is about came from, while the bar is up. */
 	private bar: FocusMark | null = null;
 	private before: FocusMark | null = null;
-	/** Set by an undo or Revert: where focus goes once the page has re-rendered. */
-	private next: { to: FocusMark | null } | null = null;
+	/** Set by an undo or Revert: where focus goes once the page has re-rendered, and what had
+	 * focus when it started. */
+	private next: Undoing | null = null;
 
 	constructor(doc: () => FocusDocument) {
 		this.doc = doc;
@@ -162,13 +169,22 @@ export class FocusKeeper {
 	barShown(shown: boolean) {
 		this.bar = shown ? (this.bar ?? this.page) : null;
 	}
-	/** An undo is about to run: of the edits not saved yet (`unsaved`), else of the last save. */
-	undoing(unsaved: boolean) {
-		this.next = { to: unsaved ? this.edit : (this.origins.at(-1) ?? null) };
+	/** An undo is about to run: of the edits not saved yet (`unsaved`), else of the last save.
+	 * Returns it, for undone() once it has run. */
+	undoing(unsaved: boolean): Undoing {
+		return (this.next = {
+			to: unsaved ? this.edit : (this.origins.at(-1) ?? null),
+			from: this.doc().activeElement
+		});
+	}
+	/** The undo has run; `replaced` says whether it put anything back (one that asks about a
+	 * conflict first, or finds nothing to undo, doesn't, and then moves no focus later). */
+	undone(undo: Undoing, replaced: boolean) {
+		if (!replaced && this.next === undo) this.next = null;
 	}
 	/** Revert is about to put back the saved settings. */
 	reverting() {
-		this.next = { to: this.bar ?? this.edit };
+		this.next = { to: this.bar ?? this.edit, from: this.doc().activeElement };
 	}
 	/** The document is being replaced, before the page re-renders. Replaced from elsewhere (a
 	 * restore, Reload), it brings no changes of this page's to go back to. */
@@ -179,9 +195,15 @@ export class FocusKeeper {
 	}
 	/** Once the page has re-rendered: puts focus where it belongs, and returns that element. */
 	settle(): HTMLElement | null {
+		const doc = this.doc();
 		const next = this.next;
 		this.next = null;
-		if (next?.to) return focusMarked(next.to, this.doc());
-		return this.before || next ? restoreFocus(this.before, this.doc()) : null;
+		if (next?.to) {
+			// Moved on while the undo ran (Tab, a click): focus stays where it was put.
+			const active = doc.activeElement;
+			if (!focusLost(active, doc.body) && active !== next.from) return null;
+			return focusMarked(next.to, doc);
+		}
+		return this.before || next ? restoreFocus(this.before, doc) : null;
 	}
 }

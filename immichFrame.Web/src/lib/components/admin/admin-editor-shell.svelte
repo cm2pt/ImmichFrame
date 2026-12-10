@@ -114,9 +114,10 @@
 	});
 	// Undo (⌘Z, or the toast's): steps back one save, and focus follows the change back.
 	function undo() {
-		keeper.undoing(editor.dirty);
+		const version = editor.version;
+		const undoing = keeper.undoing(editor.dirty);
 		engine.dismiss();
-		engine.undo();
+		void engine.undo().then(() => keeper.undone(undoing, editor.version !== version));
 	}
 	// Undo in the toast: the toast goes, so focus waits on the page title (rather than on a
 	// button that is about to disappear) until the change's control is back.
@@ -129,9 +130,9 @@
 	// toast says it happened (VoiceOver reads it).
 	function revert() {
 		const count = editor.changeCount;
+		pageTitle(document)?.focus({ preventScroll: true });
 		keeper.reverting();
 		editor.discard();
-		pageTitle(document)?.focus({ preventScroll: true });
 		engine.show({ text: revertedWords(count) });
 	}
 
