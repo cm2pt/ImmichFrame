@@ -325,3 +325,29 @@ describe('the shell keeps focus', () => {
 		);
 	});
 });
+
+const pages = import.meta.glob(['./page-security.svelte', './weather-location.svelte'], {
+	query: '?raw',
+	import: 'default',
+	eager: true
+}) as Record<string, string>;
+
+describe('where a sheet or an alert sends focus', () => {
+	// REGRESSION: Turn Off Secret… removed its own button, so focus fell to <body> once the alert
+	// closed.
+	it('the secret alert returns it to its opener, or to what took its place', () => {
+		const security = pages['./page-security.svelte'];
+		expect(security).toMatch(/returnFocusTo=\{afterSecretAlert\}/);
+		expect(security).toMatch(
+			/const afterSecretAlert = \(\) => firstShown\(document, openedFrom, 'secret-new'\)/
+		);
+		expect(security).toMatch(/id="secret-off"[\s\S]*?openedFrom = 'secret-off';/);
+	});
+
+	// REGRESSION: the Location sheet focused itself, so typing a town went nowhere.
+	it('the Location sheet opens in its search field', () => {
+		const location = pages['./weather-location.svelte'];
+		expect(location).toMatch(/<Sheet[^>]*initialFocus="place-search"/);
+		expect(location).toMatch(/id="place-search"/);
+	});
+});

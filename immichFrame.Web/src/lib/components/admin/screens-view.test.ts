@@ -23,3 +23,20 @@ describe('the app step', () => {
 		expect(enterAddressStep(false)).toBe('Open it and enter the server address below.');
 	});
 });
+
+const page = (
+	import.meta.glob('./page-screens.svelte', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	}) as Record<string, string>
+)['./page-screens.svelte'];
+
+describe('the Screens page', () => {
+	// The group's state lives in the page (loaded once it's on screen), so its source is read.
+	it('leaves the screens group out by screensGroupShown', () => {
+		expect(page).toMatch(
+			/<PageCard\s+footer=[^>]*hidden=\{!screensGroupShown\(screens, rejected\.length, !!\(error \|\| actionError\)\)\}/
+		);
+	});
+});

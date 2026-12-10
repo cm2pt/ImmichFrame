@@ -18,7 +18,8 @@
 		footerId?: string;
 		/** The note says what's wrong (a field's error): red, as the setup screen says it. */
 		footerError?: boolean;
-		/** Not shown for now (kept in the page, so its contents keep their state). */
+		/** Left out of view (the hidden attribute): for a group that would only say something
+		 * another group contradicts (No Screens Yet under a screen that was turned away). */
 		hidden?: boolean;
 	}
 
