@@ -49,19 +49,19 @@ export function historyRows(
 		to?: string;
 		numbered?: boolean;
 		changed?: string;
-		setBack?: boolean;
+		netted?: boolean;
 	})[] = [];
 	for (const entry of entries) {
 		const changes = entry.changes ?? [];
 		const n = changes.length === 1 ? numbered.exec(changes[0]) : null;
 		const m = changes.length === 1 && !n ? arrow.exec(changes[0]) : null;
 		const last = out.at(-1);
-		if (n && last?.numbered && last.key === n[1] && !last.setBack) {
+		if (n && last?.numbered && last.key === n[1] && !last.netted) {
 			// An older save of the same secret or list: the run now starts from its value.
 			last.from = n[3];
 			last.saves += 1;
-			last.setBack = last.from === last.to;
-			if (!last.setBack) {
+			last.netted = last.from === last.to;
+			if (!last.netted) {
 				const did = last.from === '0' ? 'set' : last.to === '0' ? 'removed' : 'changed';
 				const run = describeHistoryChange(`${n[1]} ${did} [${last.from} → ${last.to}]`, names);
 				if (run) last.changes = [run];
@@ -74,7 +74,7 @@ export function historyRows(
 			last.saves += 1;
 			const run = describeHistoryChange(`${m[1]}: ${last.from} → ${last.to}`, names);
 			// Changed and changed back: nothing to show (the row goes, below).
-			last.setBack = !run;
+			last.netted = !run;
 			if (run) last.changes = [run];
 			continue;
 		}
@@ -112,7 +112,7 @@ export function historyRows(
 		const empty = shown.length === 0 && row.changes[0].title === NO_CHANGE;
 		// A newest save that changed nothing isn't counted, nor named as the last save.
 		if (empty && out.length > 1) continue;
-		if (row.setBack) {
+		if (row.netted) {
 			carried += row.saves;
 			latestUtc ??= row.savedAtUtc;
 			// Named as a subject: "Frame secret", not "The frame secret".
