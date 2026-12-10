@@ -15,12 +15,13 @@
 	<meta name="theme-color" content="#000000" />
 	<!-- The admin page paints its own light or dark canvas before any script loads, so it never
 	     flashes the frame's black; the frame itself stays black. Same choice as the theme manager
-	     makes later (its saved preference, else the system's). -->
+	     makes later (its saved preference, else the system's). Dark is black, as on an iPad or a
+	     phone, and a Mac's window grey on a Mac (idiom.ts's MAC_MEDIA). -->
 	<style>
 		html { background-color: #000; }
 		html.if-admin-root { background-color: #f5f5f7; color-scheme: light; }
 		html.if-admin-root.dark { background-color: #000; color-scheme: dark; }
-		@media (min-width: 768px) { html.if-admin-root.dark { background-color: #1e1e1e; } }
+		@media (width >= 768px) and (pointer: fine) { html.if-admin-root.dark { background-color: #1e1e1e; } }
 	</style>
 	<script>
 		(function () {

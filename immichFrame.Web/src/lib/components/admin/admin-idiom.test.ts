@@ -304,6 +304,14 @@ describe('dark mode on a Mac or iPad', () => {
 		expect(fade).toContain(`linear-gradient(to top, ${grey} 45%, rgb(30 30 30 / 0))`);
 	});
 
+	it('REGRESSION: the canvas painted before any script is a Mac’s grey only on a Mac', () => {
+		// app.html painted #1e1e1e from 768 px for any pointer, so a dark iPad flashed the Mac's
+		// grey before the page's own black.
+		const html: string = readFileSync(new URL('../../../app.html', import.meta.url), 'utf8');
+		const grey = [...html.matchAll(/@media ([^{]+?)\s*\{[^{}]*\{[^}]*#1e1e1e/g)].map((m) => m[1]);
+		expect(grey).toEqual([MAC_MEDIA]);
+	});
+
 	it('REGRESSION: an iPad keeps iPadOS’s black page and #1c1c1e groups', () => {
 		// The Mac's #1e1e1e window and #2a2a2a groups applied from 768 px, a touch iPad included.
 		for (const body of blocks(/@media [^{]*\{/)) {
