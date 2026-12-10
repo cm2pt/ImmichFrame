@@ -419,7 +419,7 @@
 					</div>
 					<!-- The search field on the sheet's background, the list a card under it as tall as
 					     its rows, as iOS lists are. -->
-					<div class="flex min-h-0 flex-1 flex-col px-4 pt-4">
+					<div class="flex min-h-0 flex-1 flex-col px-4 pt-5">
 						{@render body()}
 					</div>
 				{:else}
