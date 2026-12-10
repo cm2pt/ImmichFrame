@@ -49,7 +49,7 @@ describe('screenNameProblem', () => {
 	// new screen came up as "Unnamed …".
 	it('warns when another screen has the name, as Rename does, ignoring case', () => {
 		expect(screenNameProblem(' kitchen ', screens)).toBe(
-			'Another screen is already called Kitchen, so this one would be listed without a name.'
+			'“Kitchen” is already used by another screen. Choose a different name.'
 		);
 		expect(screenNameProblem('Unnamed Mac 2', screens)).toMatch(/^“Unnamed …” is how/);
 		expect(screenNameProblem('Den', screens)).toBe('');
@@ -76,5 +76,22 @@ describe('screenWait', () => {
 	it('waits for any screen while there’s none, and says nothing before the list loads', () => {
 		expect(screenWait([], null)).toBe('Waiting for the screen to open the frame…');
 		expect(screenWait(null, 'Den iPad')).toBeNull();
+	});
+});
+
+const addScreen = Object.values(
+	import.meta.glob('./add-screen.svelte', { query: '?raw', import: 'default', eager: true })
+)[0] as string;
+
+describe('Add a Screen with a name that’s taken', () => {
+	// REGRESSION: it said "Waiting for Hallway…" and offered the link and code for a name another
+	// screen already had.
+	it('offers no link or code and waits for nothing until the name is changed or cleared', () => {
+		expect(addScreen).toContain('const offerLink = $derived(!nameProblem);');
+		expect(addScreen).toMatch(/const expected = \$derived\(\s*!usesApp && offerLink &&/);
+		expect(addScreen).toMatch(/\{:else if offerLink\}\s*<ValueRow title="Link"/);
+		const codes = addScreen.match(/\{#if [^}]*\}\s*<div[^>]*>\s*<div[^>]*>\s*<QrCode/g) ?? [];
+		expect(codes).toHaveLength(2);
+		for (const code of codes) expect(code).toMatch(/&& offerLink\}/);
 	});
 });

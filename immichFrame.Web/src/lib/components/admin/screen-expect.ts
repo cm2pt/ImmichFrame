@@ -49,7 +49,7 @@ export function screenNameProblem(raw: string, screens: ListedScreen[]): string 
 		return '“Unnamed …” is how screens without a name are listed. Choose another name.';
 	const taken = screens.find((s) => s.clientIdentifier !== raw.trim() && nameKey(s.name) === key);
 	return taken
-		? `Another screen is already called ${cleanName(taken.name)}, so this one would be listed without a name.`
+		? `“${cleanName(taken.name)}” is already used by another screen. Choose a different name.`
 		: '';
 }
 

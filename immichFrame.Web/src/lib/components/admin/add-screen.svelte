@@ -45,8 +45,10 @@
 		nameSender.stop();
 		onexpecting?.(null);
 	});
-	// Said under the field, as Rename says it: a name that won't be the screen's.
+	// Said under the field, as Rename says it: a name that won't be the screen's. Until it's
+	// changed (or cleared) there's no link or code to open and nothing to wait for.
 	const nameProblem = $derived(screenNameProblem(screenName, screens ?? []));
+	const offerLink = $derived(!nameProblem);
 
 	const origin = typeof window === 'undefined' ? '' : window.location.origin;
 	const isLocal = /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(origin);
@@ -64,7 +66,7 @@
 	let usesApp = $derived(device === 'appletv' || device === 'android');
 	// Waiting for the named screen once the server knows its name (not while it's being typed).
 	const expected = $derived(
-		!usesApp && sentName && sentName === screenName.trim() ? sentName : null
+		!usesApp && offerLink && sentName && sentName === screenName.trim() ? sentName : null
 	);
 	$effect(() => onexpecting?.(expected));
 	const waiting = $derived(screenWait(screens, expected));
@@ -177,7 +179,7 @@
 				{/if}
 			</ol>
 			<!-- The code opens the frame in a browser: no use to the TV and Android apps. -->
-			{#if !isLocal && !usesApp}
+			{#if !isLocal && !usesApp && offerLink}
 				<div class="hidden w-28 shrink-0 sm:block">
 					<div class="rounded-[8px] bg-white p-2 shadow-[0_0_0_0.5px_rgb(0_0_0/0.15)]">
 						<QrCode data={frameUrl} isResponsive />
@@ -198,10 +200,10 @@
 	{#if usesApp}
 		<ValueRow title="Server address" value={origin} copyable={!isLocal} />
 		{#if secret && !isLocal}<ValueRow title="Secret" value={secret} secret />{/if}
-	{:else}
+	{:else if offerLink}
 		<ValueRow title="Link" value={frameUrl} secret={!!secret} copyable={!isLocal} />
 	{/if}
-	{#if !isLocal && !usesApp}
+	{#if !isLocal && !usesApp && offerLink}
 		<div class="border-sep flex justify-center border-t py-4 sm:hidden">
 			<div class="w-40 rounded-[8px] bg-white p-2 shadow-[0_0_0_0.5px_rgb(0_0_0/0.15)]">
 				<QrCode data={frameUrl} isResponsive />
