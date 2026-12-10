@@ -42,3 +42,30 @@ describe('the interval’s value', () => {
 		expect(drawn(45)).toMatch(/<span class="col-start-1 row-start-1">45 s<\/span>/);
 	});
 });
+
+describe('the interval’s track on its own line', () => {
+	// REGRESSION: in a narrow iPad pane the slider dropped under its title but kept its 221 px
+	// track, so "45 s" ended well short of the switches' trailing edge. On its own line the
+	// controls take the line and the track grows into it; beside the title it keeps its width.
+	const body = render(LookSlideshow, {
+		props: { general: { interval: 45 }, onopencaptions: () => {}, onopenweather: () => {} }
+	}).body;
+	const row = body.slice(body.indexOf('data-setting="Time on each photo"'));
+	const classes = (re: RegExp) => re.exec(row)![1].split(/\s+/);
+
+	it('lets the controls take a line of their own, and nothing more beside the title', () => {
+		const title = classes(/<div class="(flex min-w-0 [^"]*)"/);
+		const controls = classes(/<div class="(flex max-w-full [^"]*)"/);
+		expect(controls).toContain('sm:grow');
+		// Beside the title, the title takes the room: it grows a thousand times as fast.
+		const grow = title.map((c) => /^flex-\[(\d+)_1_8rem\]$/.exec(c)?.[1]).find(Boolean);
+		expect(Number(grow)).toBeGreaterThanOrEqual(1000);
+	});
+
+	it('grows the track into the room, from its own width', () => {
+		const input = /<input\b[^>]*aria-label="Time on each photo"[^>]*>/.exec(row)![0];
+		const track = /class="([^"]*)"/.exec(input)![1].split(/\s+/);
+		expect(track).toEqual(expect.arrayContaining(['sm:w-52', 'sm:flex-[1_0_auto]']));
+		expect(track).not.toContain('sm:flex-none');
+	});
+});

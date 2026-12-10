@@ -46,7 +46,15 @@
 	<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
 		<!-- A real basis (not flex-1's 0) so the control wraps under the title when both don't
 		     fit, instead of covering it. -->
-		<div class="flex min-w-0 {nested ? 'flex-[1_1_4rem]' : 'flex-[1_1_8rem]'} items-center gap-3">
+		<!-- Beside a wide control (a slider) it grows a thousand times as fast, so the control
+		     keeps its width there and takes the whole line only once it wraps. -->
+		<div
+			class="flex min-w-0 {nested
+				? 'flex-[1_1_4rem]'
+				: wide
+					? 'flex-[1000_1_8rem]'
+					: 'flex-[1_1_8rem]'} items-center gap-3"
+		>
 			{#if icon}{@render icon()}{/if}
 			<div class="min-w-0">
 				<p
@@ -69,7 +77,7 @@
 		{#if control}
 			<div
 				class="flex max-w-full min-w-0 flex-wrap items-center gap-2.5 sm:justify-end {wide
-					? 'w-full sm:w-auto'
+					? 'w-full sm:w-auto sm:grow'
 					: ''}"
 			>
 				{@render control()}

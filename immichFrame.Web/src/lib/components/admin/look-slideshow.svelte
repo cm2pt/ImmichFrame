@@ -139,7 +139,7 @@
 				value={stepIndex}
 				aria-label="Time on each photo"
 				aria-valuetext={spelledDuration(interval)}
-				class="if-slider min-w-0 flex-1 sm:w-52 sm:flex-none"
+				class="if-slider min-w-0 flex-1 sm:w-52 sm:flex-[1_0_auto]"
 				style="--fill:{(stepIndex / (steps.length - 1)) * 100}%"
 				oninput={(e) => (general.interval = steps[Number(e.currentTarget.value)])}
 			/>
