@@ -248,7 +248,7 @@ export function describeHistoryEntry(lines: string[], accountNames: string[]): H
 }
 
 // "Family", "Family and Grandma", "Family, Grandma and Ann".
-function andList(items: string[]): string {
+export function andList(items: string[]): string {
 	return items.length < 2
 		? (items[0] ?? '')
 		: `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
@@ -598,7 +598,8 @@ export function restoredRowTitle(when: string | undefined, rowWhen: string): str
 /**
  * A History row's restores, dated: "Restored settings from 6:32 PM" (from the version it brought
  * back, found in `entries`), as the restore's alert and toast said it. `when` turns a saved time
- * into the page's words ("Today, 6:32 PM").
+ * into the page's words ("Today, 6:32 PM"). What a restore brought back is listed in its alert's
+ * order: accounts, the frame secret, server addresses and keys, then the rest.
  */
 export function datedRestores(
 	changes: HistoryChange[],
@@ -606,11 +607,15 @@ export function datedRestores(
 	rowSavedAtUtc: string,
 	when: (iso: string) => string
 ): HistoryChange[] {
-	return changes.map((c) => {
+	const dated = changes.map((c) => {
 		if (c.restored === undefined) return c;
 		const then = entries.find((e) => e.version === c.restored)?.savedAtUtc;
 		return { ...c, title: restoredRowTitle(then ? when(then) : undefined, when(rowSavedAtUtc)) };
 	});
+	if (!dated.some((c) => c.restored !== undefined)) return dated;
+	const rank = (c: HistoryChange) =>
+		c.marker ? 0 : c.account ? 1 : c.secret ? 2 : c.access ? 3 : 4;
+	return dated.sort((a, b) => rank(a) - rank(b));
 }
 
 /** A time keeps its AM or PM on the same line: "6:32\u00a0PM". */

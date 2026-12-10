@@ -1,4 +1,4 @@
-import { describeHistoryChange, type HistoryChange } from './history-words';
+import { andList, describeHistoryChange, type HistoryChange } from './history-words';
 
 /** A History row's title when a save changed nothing you'd see. */
 export const NO_CHANGE = 'No changes';
@@ -23,6 +23,8 @@ export interface HistoryRow {
 	/** The newest save this row stands for, when it's newer than the row's own (saves that
 	 * changed nothing in the end count with it). */
 	latestUtc?: string;
+	/** The settings later saves changed and set back ("frame secret"), each once. */
+	setBack?: string[];
 }
 
 const arrow = /^(.*): (.*) → (.*)$/;
@@ -105,6 +107,7 @@ export function historyRows(
 	const shown: HistoryRow[] = [];
 	let carried = 0;
 	let latestUtc: string | undefined;
+	let setBack: string[] = [];
 	for (const row of out) {
 		const empty = shown.length === 0 && row.changes[0].title === NO_CHANGE;
 		// A newest save that changed nothing isn't counted, nor named as the last save.
@@ -112,6 +115,9 @@ export function historyRows(
 		if (row.setBack) {
 			carried += row.saves;
 			latestUtc ??= row.savedAtUtc;
+			// Named as a subject: "Frame secret", not "The frame secret".
+			const name = (row.changes[0].setting ?? row.changes[0].title).replace(/^the /, '');
+			if (!setBack.includes(name)) setBack.push(name);
 			continue;
 		}
 		shown.push({
@@ -119,10 +125,23 @@ export function historyRows(
 			savedAtUtc: row.savedAtUtc,
 			changes: row.changes,
 			saves: row.saves + carried,
-			latestUtc
+			latestUtc,
+			...(setBack.length ? { setBack } : {})
 		});
 		carried = 0;
 		latestUtc = undefined;
+		setBack = [];
 	}
 	return shown;
+}
+
+/**
+ * The quiet line under a row when later saves changed something and set it back, naming what
+ * they changed so it never reads as being about the row's own change: "Frame secret changed
+ * and set back today at 11:46 PM". `when` is the newest of those saves, in a sentence.
+ */
+export function setBackLine(row: HistoryRow, when: string): string | null {
+	if (!row.setBack?.length) return null;
+	const what = andList(row.setBack);
+	return `${what.charAt(0).toUpperCase()}${what.slice(1)} changed and set back ${when}`;
 }

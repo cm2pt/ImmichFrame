@@ -15,7 +15,13 @@
 		type HistoryChange
 	} from './history-words';
 	import { groupByDay } from './history-days';
-	import { historyRows, NO_CHANGE, type HistoryEntry, type HistoryRow } from './history-rows';
+	import {
+		historyRows,
+		NO_CHANGE,
+		setBackLine,
+		type HistoryEntry,
+		type HistoryRow
+	} from './history-rows';
 	import { accountLabel, peekLibrary } from './admin-library.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
@@ -147,7 +153,7 @@
 				{#each day.items as { row, index } (row.version)}
 					{@const lines = row.changes.map((c) => c.title)}
 					{@const setBack = row.latestUtc
-						? whenInSentence(savedAt(new Date(row.latestUtc).getTime()))
+						? setBackLine(row, whenInSentence(savedAt(new Date(row.latestUtc).getTime())))
 						: null}
 					{@const open = confirming === row.version}
 					<div
@@ -175,11 +181,11 @@
 									>{lines[0]}</span
 								>
 								{#if setBack}
-									<!-- Later saves changed something and set it back: said once, quietly,
-									     so the row keeps the date of its own change. -->
+									<!-- Later saves changed something and set it back: said once, quietly and
+									     by name, so the row keeps the date of its own change. -->
 									<span
 										class="text-label-2 block text-[0.8125rem] mac:mt-0.5 mac:text-[11px] mac:leading-snug"
-										>Changed and set back {setBack}</span
+										>{setBack}</span
 									>
 								{/if}
 								{#if lines.length > 1}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeHistoryEntry } from './history-words';
-import { historyRows, NO_CHANGE, type HistoryEntry } from './history-rows';
+import { historyRows, NO_CHANGE, setBackLine, type HistoryEntry } from './history-rows';
 
 const names = ['Family'];
 // Saves, newest first, a minute apart.
@@ -84,5 +84,40 @@ describe('historyRows', () => {
 		expect(
 			titles(entries(['Webcalendars changed'], ['Webcalendars changed'], ['First settings']))
 		).toEqual(['Changed calendars', 'First setup']);
+	});
+
+	// REGRESSION: "Changed weather location" carried "Changed and set back today at 11:46 PM"
+	// under it, as if the location had been set back, when it was the frame secret.
+	it('names the settings that were changed and set back after a row', () => {
+		const list = entries(
+			['AuthenticationSecret set back [0 → 1]'],
+			['AuthenticationSecret removed [1 → 0]'],
+			['AuthenticationSecret changed back [2 → 1]'],
+			['AuthenticationSecret changed [1 → 2]'],
+			['WeatherLatLong: 40.7128,-74.0060 → 38.72,-9.14'],
+			['Webcalendars changed [0 → 1]'],
+			['First settings']
+		);
+		const rows = historyRows(list, summary, names);
+		expect(titles(list)).toEqual(['Changed weather location', 'Changed calendars', 'First setup']);
+		expect(setBackLine(rows[0], 'today at 11:46 PM')).toBe(
+			'Frame secret changed and set back today at 11:46 PM'
+		);
+		expect(setBackLine(rows[1], 'today at 11:46 PM')).toBeNull();
+	});
+
+	it('names every setting changed and set back, once each', () => {
+		const list = entries(
+			['ShowClock: false → true'],
+			['ShowClock: true → false'],
+			['Account 1 "Family": ApiKey changed back [2 → 1]'],
+			['Account 1 "Family": ApiKey changed [1 → 2]'],
+			['Layout: single → splitview']
+		);
+		const [row] = historyRows(list, summary, names);
+		expect(row.changes[0].title).toBe('Changed layout');
+		expect(setBackLine(row, 'today at 9:00 AM')).toBe(
+			'Clock and Family’s API key changed and set back today at 9:00 AM'
+		);
 	});
 });

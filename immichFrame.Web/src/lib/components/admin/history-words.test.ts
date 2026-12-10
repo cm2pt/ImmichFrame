@@ -459,6 +459,32 @@ describe('a History row’s restore', () => {
 		expect(out[0].title).toBe('Restored earlier settings');
 		expect(out[1]).toBe(other);
 	});
+
+	// REGRESSION: the row read "Changed time on each photo · Turned on clock and 2 more", hiding
+	// the frame secret coming back, which its alert had said first.
+	it('lists what it brought back in the alert’s order: accounts, the secret, access, the rest', () => {
+		const changes = describeHistoryEntry(
+			[
+				'Restored version 7',
+				'Interval: 60 → 45',
+				'ShowClock: false → true',
+				'Account 1 "Family": ApiKey changed back [2 → 1]',
+				'AuthenticationSecret set back [0 → 1]',
+				'Account 2 "Grandma" added'
+			],
+			['Family']
+		);
+		const entries = [{ version: 7, savedAtUtc: '2026-12-09T18:32:00Z' }];
+		const out = datedRestores(changes, entries, '2026-12-09T19:00:00Z', when);
+		expect(out.map((c) => c.title)).toEqual([
+			'Restored settings from 18:32',
+			'Added Grandma',
+			'Turned frame secret back on',
+			'Changed Family’s API key back',
+			'Changed time on each photo',
+			'Turned on clock'
+		]);
+	});
 });
 
 // The server numbers a secret's or list's values ("[1 → 2]", 0 for none) and says "back" when a
