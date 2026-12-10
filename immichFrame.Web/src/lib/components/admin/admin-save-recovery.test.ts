@@ -296,6 +296,20 @@ describe('leaving the page', () => {
 		expect(server.calls).toHaveLength(1);
 	});
 
+	it('closing sends once even when that send fails, and still says the change is lost', async () => {
+		const { editor, server, engine } = setup({ General: { showClock: true }, Accounts: [] });
+		editor.settings.General!.showClock = false;
+		engine.edited();
+		expect(engine.leaving()).toBe(true);
+		await settle();
+		server.calls[0].answer(down);
+		await settle();
+		// pagehide after beforeunload, or closing again after Stay: nothing more is sent.
+		expect(engine.leaving()).toBe(false);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(server.calls).toHaveLength(1);
+	});
+
 	it('back from the back-forward cache, saving goes on', async () => {
 		const { editor, server, engine } = setup({ General: { showClock: true }, Accounts: [] });
 		editor.settings.General!.showClock = false;

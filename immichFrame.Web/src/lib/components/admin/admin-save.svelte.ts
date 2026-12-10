@@ -208,6 +208,7 @@ export class SaveEngine {
 	/** The page is going away and its last edits were sent: nothing more is sent (a second
 	 * leave event, a field's commit as it blurs) until it's back or edited again. */
 	private closingSent: string | null = null;
+	private closingOk = true;
 	/** The edits as they were when saving paused (Cancel): saving resumes once they change. */
 	private pausedAt: string | null = null;
 	private toastId = 0;
@@ -327,8 +328,9 @@ export class SaveEngine {
 		const editor = this.editor;
 		if (!editor.dirty) return true;
 		const now = normalize(editor.settings);
-		// Already sent as the page closes (beforeunload, then pagehide): once is enough.
-		if (closing && this.closingSent === now) return true;
+		// Already sent as the page closes (beforeunload, then pagehide): once is enough. Still
+		// false if that send couldn't outlive the page or has failed since (Stay, then close).
+		if (closing && this.closingSent === now) return this.closingOk && !this.error;
 		if (!closing && this.env.typingIn()) return true;
 		if (
 			this.signedOut ||
@@ -344,8 +346,12 @@ export class SaveEngine {
 		const outlives = this.env.outlivesPage(editor.snapshot());
 		// A save already waiting sends these edits too; otherwise one starts now.
 		void this.save();
-		if (closing) this.closingSent = now;
-		return !this.error && !queued && outlives;
+		const ok = !this.error && !queued && outlives;
+		if (closing) {
+			this.closingSent = now;
+			this.closingOk = ok;
+		}
+		return ok;
 	}
 
 	/** The page is shown again (back from the back-forward cache, a leave that didn't happen):
