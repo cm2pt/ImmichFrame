@@ -100,3 +100,18 @@ export function refreshCalendars(
 		void checkCalendarLink(url, days, ask, now);
 	}
 }
+
+/**
+ * The listed calendars (by index) whose check just ended in "can't be loaded", for the page to
+ * announce once. `wasChecking` remembers, by calendarKey, which were loading last time.
+ */
+export function justFailed(urls: string[], wasChecking: Record<string, boolean>): number[] {
+	const out: number[] = [];
+	for (const [i, url] of urls.entries()) {
+		const key = calendarKey(url);
+		const state = calendarStates[key];
+		if (wasChecking[key] && state && !state.checking && !state.ok) out.push(i);
+		wasChecking[key] = !!state?.checking;
+	}
+	return out;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarNames, calendarSource, eventLine, previewEvents } from './calendar-words';
+import { calendarNames, calendarSource, eventCard, previewEvents } from './calendar-words';
 
 const mum = 'https://calendar.google.com/calendar/ical/mum%40example.com/private-a1/basic.ics';
 const dad = 'https://calendar.google.com/calendar/ical/dad%40example.com/private-b2/basic.ics';
@@ -77,24 +77,29 @@ describe('previewEvents', () => {
 	});
 });
 
-describe('eventLine', () => {
+describe('eventCard', () => {
 	const now = new Date(2026, 11, 9, 8);
 	const time = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:00`;
 	const day = (d: Date) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
-	const line = (start: Date, end: Date, summary = 'Swimming') =>
-		eventLine(
+	const card = (start: Date, end: Date, summary = 'Swimming') =>
+		eventCard(
 			{ startTime: start.toISOString(), endTime: end.toISOString(), summary },
 			now,
 			time,
 			day
 		);
 
-	it('gives the time today, the day and time later, and no time for an all-day event', () => {
-		expect(line(new Date(2026, 11, 9, 14), new Date(2026, 11, 9, 15))).toBe('14:00 · Swimming');
-		expect(line(new Date(2026, 11, 11, 14), new Date(2026, 11, 11, 15))).toBe(
-			'Fri 14:00 · Swimming'
+	// As the frame's appointments: times over the title, the day only when it isn't today.
+	it('gives the times as the frame does, with the day when it isn’t today', () => {
+		expect(card(new Date(2026, 11, 9, 14), new Date(2026, 11, 9, 15))).toEqual({
+			when: '14:00 - 15:00',
+			summary: 'Swimming'
+		});
+		expect(card(new Date(2026, 11, 11, 14), new Date(2026, 11, 11, 15)).when).toBe(
+			'Fri · 14:00 - 15:00'
 		);
-		expect(line(new Date(2026, 11, 9), new Date(2026, 11, 10), 'Holiday')).toBe('Holiday');
-		expect(line(new Date(2026, 11, 12), new Date(2026, 11, 13), 'Trip')).toBe('Sat · Trip');
+		expect(card(new Date(2026, 11, 12), new Date(2026, 11, 13), 'Trip').when).toBe(
+			'Sat 00:00 - Sun 00:00'
+		);
 	});
 });

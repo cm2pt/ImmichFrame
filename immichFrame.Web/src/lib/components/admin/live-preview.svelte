@@ -2,7 +2,7 @@
 	import { weatherPlace } from './weather-place.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { calendarStates, refreshCalendars } from './calendar-checks.svelte';
-	import { eventLine, previewEvents } from './calendar-words';
+	import { eventCard, previewEvents } from './calendar-words';
 	import { calendarKey } from './admin-editor.svelte';
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
@@ -151,13 +151,15 @@
 			calendarDays
 		)
 	);
-	const agendaLines = $derived(
+	// Drawn as the frame's appointments are: a grey card each, times over the title. When there
+	// are none, the frame shows nothing, and so does the preview (the Calendars card says so).
+	const agendaCards = $derived(
 		agenda.events.map((e) =>
-			eventLine(
+			eventCard(
 				e,
 				now,
 				(d) => formatExample(get('clockFormat') ?? 'HH:mm', lang, false, d) ?? '',
-				(d) => formatExample('eee', lang, true, d) ?? ''
+				(d) => formatExample(get('clockDateFormat') ?? 'eee, MMM d', lang, true, d) ?? ''
 			)
 		)
 	);
@@ -365,15 +367,16 @@
 			<div class="absolute top-0 left-0 h-[6px] w-1/3" style="background:{text}"></div>
 		{/if}
 
-		{#if agendaLines.length || agenda.empty}
-			<div
-				class="absolute top-0 right-0 m-5 text-center"
-				style="text-shadow:2px 2px 4px rgb(0 0 0/.8)"
-			>
-				{#each agendaLines as line, i (i)}
-					<div style="font-size:max(1em, var(--legible))">{line}</div>
-				{:else}
-					<div style="font-size:max(1em, var(--legible))">{agenda.empty}</div>
+		{#if agendaCards.length}
+			<div class="absolute top-0 right-0 m-[1.25em] max-w-[20%] min-w-[10%]">
+				{#each agendaCards as card, i (i)}
+					<div
+						class="mb-[0.5em] rounded-[0.375em] p-[0.75em] text-left"
+						style="background:rgb(75 85 99/.9)"
+					>
+						<p style="font-size:max(0.75em, var(--legible))">{card.when}</p>
+						<p style="font-size:max(1em, var(--legible))">{card.summary}</p>
+					</div>
 				{/each}
 			</div>
 		{/if}

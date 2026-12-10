@@ -9,12 +9,13 @@
 	import SettingRow from './setting-row.svelte';
 	import {
 		calendarStates,
-		loadCalendar,
+		justFailed,
 		refreshCalendars,
 		rememberCalendar,
 		type CalendarState
 	} from './calendar-checks.svelte';
-	import { calendarNames, calendarSource } from './calendar-words';
+	import { calendarNames, calendarSource, previewEvents } from './calendar-words';
+	import { CalendarAdd } from './calendar-add.svelte';
 
 	interface Props {
 		general: GeneralSettings;
@@ -61,6 +62,18 @@
 	// A calendar row shows its name, or where it comes from, never the link itself (it can carry
 	// a password).
 	const names = $derived(calendarNames(calendars, calendars.map(stateOf)));
+	// When every calendar loaded and none has events in the days shown, the frame shows nothing:
+	// said here, under "Show events for", rather than on the preview's photo.
+	const noEvents = $derived(previewEvents(calendars.map(stateOf), Math.min(31, daysAhead)).empty);
+
+	// A row that turns into "can't be loaded" is announced once, politely, with its name.
+	let announcement = $state('');
+	const wasChecking: Record<string, boolean> = {};
+	$effect(() => {
+		const failed = justFailed(calendars, wasChecking);
+		const words = failed.map((i) => `${names[i]}: ${stateOf(calendars[i])?.message ?? ''}`);
+		if (words.length) untrack(() => (announcement = words.join(' ')));
+	});
 
 	let newCalendar = $state('');
 	let addingCalendar = $state(false);
@@ -82,33 +95,27 @@
 			return 'That calendar is already in the list.';
 		return '';
 	});
-	// Add loads the calendar first, as adding an account checks the connection: when it loads, it's
-	// added; when it doesn't, the reason shows under the field and Add becomes Add Anyway (the
-	// calendar's server may just be down).
-	let checking = $state(false);
-	let failed = $state<{ url: string; message: string } | null>(null);
-	const failedNow = $derived(failed && failed.url === newCalendar.trim() ? failed : null);
-	let addChecks = 0;
+	// Add loads the calendar first (see CalendarAdd): when it can't be loaded, the reason shows
+	// under the field and Add becomes Add Anyway.
+	const adder = new CalendarAdd();
+	const failedNow = $derived(adder.failedFor(newCalendar.trim()));
 	async function addCalendar() {
 		const url = newCalendar.trim();
-		if (!url || calendarProblem || checking) return false;
-		let state: CalendarState | null = null;
-		if (!failedNow) {
-			const n = ++addChecks;
-			checking = true;
-			state = await loadCalendar(url, Math.min(31, daysAhead));
-			checking = false;
-			// Cancelled, or the link changed while it loaded.
-			if (n !== addChecks || !addingCalendar || newCalendar.trim() !== url) return false;
-			if (!state.ok) {
-				failed = { url, message: state.message || 'The calendar can’t be loaded.' };
-				return false;
-			}
+		if (!url || calendarProblem) return false;
+		const result = await adder.add(
+			url,
+			Math.min(31, daysAhead),
+			() => addingCalendar && newCalendar.trim() === url
+		);
+		if (!result.add) {
+			// Focus goes to the link, which reads why: it can't stay on the button, now Add
+			// Anyway, where a second press would add the calendar just refused.
+			if (result.failed) document.getElementById('calendar-link')?.focus();
+			return false;
 		}
-		if (state) rememberCalendar(url, state);
+		if (result.state) rememberCalendar(url, result.state);
 		general.webcalendars = [...(general.webcalendars ?? []), url];
 		newCalendar = '';
-		failed = null;
 		return true;
 	}
 	// Focus never drops to the page: closing the field (Add, Cancel, Escape) lands on "Add
@@ -122,9 +129,7 @@
 	// Escape and Cancel throw the half-typed address away, so Add Calendar… starts empty again.
 	function cancelCalendar() {
 		newCalendar = '';
-		failed = null;
-		checking = false;
-		addChecks++;
+		adder.cancel();
 		closeCalendarField();
 	}
 	async function removeCalendar(i: number) {
@@ -178,6 +183,7 @@
 					class="text-label-3 -my-2 -mr-3 rounded-full p-3 hover:text-[#d70015] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary dark:hover:text-[#ff6961]"
 					id="remove-calendar-{i}"
 					aria-label="Remove {names[i]}"
+					aria-describedby={subtitle ? `calendar-state-${i}` : undefined}
 					onclick={() => removeCalendar(i)}
 				>
 					<Glyph name="circleMinus" size={18} />
@@ -185,40 +191,50 @@
 			</div>
 		{/each}
 		{#if addingCalendar}
+			<!-- On a phone the link gets the whole width, with Cancel and Add under it: next to
+			     "Add Anyway" it would be too narrow to read. -->
 			<form
-				class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0"
+				class="border-sep flex min-h-11 flex-wrap items-center gap-x-3 border-t py-1.5 first:border-t-0"
 				onsubmit={async (e) => {
 					e.preventDefault();
 					if (await addCalendar()) closeCalendarField();
 				}}
 			>
 				<input
+					id="calendar-link"
 					use:focusOnMount
 					bind:value={newCalendar}
 					placeholder="https://… .ics"
 					aria-label="Calendar link"
 					aria-invalid={!!calendarProblem || !!failedNow}
 					aria-describedby={calendarProblem || failedNow ? 'calendar-problem' : undefined}
-					class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
+					class="min-w-0 flex-1 basis-full bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] sm:basis-0 md:text-[0.875rem]"
 					onkeydown={(e) => e.key === 'Escape' && cancelCalendar()}
 				/>
-				<button
-					type="button"
-					class="if-hit text-label-2 text-[0.875rem] mac:text-[13px]"
-					onclick={cancelCalendar}>Cancel</button
-				>
-				<button
-					type="submit"
-					class="if-hit text-[0.875rem] mac:text-[13px] font-semibold whitespace-nowrap text-primary disabled:opacity-40"
-					disabled={!newCalendar.trim() || !!calendarProblem || checking}
-					>{checking ? 'Checking…' : failedNow ? 'Add Anyway' : 'Add'}</button
-				>
+				<div class="ml-auto flex items-center gap-3">
+					<button
+						type="button"
+						class="if-hit text-label-2 text-[0.875rem] mac:text-[13px]"
+						onclick={cancelCalendar}>Cancel</button
+					>
+					<!-- Focusable while it checks (aria-disabled, pressing it does nothing), so focus
+					     doesn't fall to the page through "Checking…". -->
+					<button
+						type="submit"
+						class="if-hit text-[0.875rem] mac:text-[13px] font-semibold whitespace-nowrap text-primary disabled:opacity-40 aria-disabled:opacity-40"
+						disabled={!newCalendar.trim() || !!calendarProblem}
+						aria-disabled={adder.checking || undefined}
+						>{adder.checking ? 'Checking…' : failedNow ? 'Add Anyway' : 'Add'}</button
+					>
+				</div>
 			</form>
 			{#if calendarProblem || failedNow}
+				<!-- A typing mistake is announced as it shows; a failed check is read with the link,
+				     where focus goes (announcing it too would say it twice). -->
 				<p
 					id="calendar-problem"
 					class="pb-2 text-[0.8125rem] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
-					aria-live="polite"
+					aria-live={calendarProblem ? 'polite' : undefined}
 				>
 					{calendarProblem || failedNow?.message}
 				</p>
@@ -233,7 +249,7 @@
 		{/if}
 	</div>
 	{#if (general.webcalendars ?? []).length}
-		<SettingRow title="Show events for">
+		<SettingRow title="Show events for" description={noEvents ?? undefined}>
 			{#snippet control()}
 				<PopupSelect
 					label="Show events for"
@@ -246,4 +262,5 @@
 			{/snippet}
 		</SettingRow>
 	{/if}
+	<p class="sr-only" aria-live="polite">{announcement}</p>
 </PageCard>

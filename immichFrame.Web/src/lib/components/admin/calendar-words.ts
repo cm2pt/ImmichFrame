@@ -91,25 +91,26 @@ export function previewEvents(
 }
 
 /**
- * An event's line in the preview: "14:00 · Swimming" today, "Fri 14:00 · Swimming" on another
- * day; an all-day event without a time. `time` and `day` format a date as the frame does.
+ * An event as the frame's card shows it: its times over its title. On one day, "14:00 - 15:00",
+ * with the day first when it isn't today ("Fri, Dec 11 · 14:00 - 15:00"); across days, both
+ * ends with their day. `time` and `day` format a date as the frame does (its clock and clock
+ * date formats).
  */
-export function eventLine(
+export function eventCard(
 	event: CalendarEventDto,
 	now: Date,
 	time: (d: Date) => string,
 	day: (d: Date) => string
-): string {
+): { when: string; summary: string } {
 	const start = new Date(event.startTime ?? '');
 	const end = new Date(event.endTime ?? '');
-	const allDay =
-		start.getHours() === 0 &&
-		start.getMinutes() === 0 &&
-		end.getTime() - start.getTime() >= 86_400_000 &&
-		end.getHours() === 0 &&
-		end.getMinutes() === 0;
-	const today = start.toDateString() === now.toDateString();
-	const when = [today ? '' : day(start), allDay ? '' : time(start)].filter(Boolean).join(' ');
-	const summary = event.summary?.trim() || 'Event';
-	return when ? `${when}\u00a0·\u2002${summary}` : summary;
+	const summary = event.summary ?? '';
+	if (start.toDateString() === end.toDateString()) {
+		const times = `${time(start)} - ${time(end)}`;
+		return {
+			when: start.toDateString() === now.toDateString() ? times : `${day(start)} · ${times}`,
+			summary
+		};
+	}
+	return { when: `${day(start)} ${time(start)} - ${day(end)} ${time(end)}`, summary };
 }

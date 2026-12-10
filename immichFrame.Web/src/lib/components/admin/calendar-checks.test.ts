@@ -3,6 +3,7 @@ import type { checkCalendar } from '$lib/services/admin';
 import {
 	calendarStates,
 	checkCalendarLink,
+	justFailed,
 	loadCalendar,
 	refreshCalendars,
 	rememberCalendar
@@ -69,5 +70,26 @@ describe('refreshCalendars', () => {
 		release({ status: 200, data: { ok: true, name: 'Old' } });
 		await first;
 		expect(calendarStates['https://cal.example.test/a.ics'].name).toBe('New');
+	});
+});
+
+describe('justFailed', () => {
+	const a = 'https://cal.example.test/a.ics';
+	const b = 'https://cal.example.test/b.ics';
+
+	// A row that turns into "can't be loaded" is announced once; one that was already like that
+	// when the page opened, or that loads, isn't.
+	it('gives the calendars whose check just ended in a failure, once', async () => {
+		const seen: Record<string, boolean> = {};
+		rememberCalendar(b, { ok: false, message: 'Old failure' });
+		const pending = checkCalendarLink(
+			a,
+			1,
+			fake({ ok: false, message: 'The calendar’s server can’t be reached.' }).ask
+		);
+		expect(justFailed([a, b], seen)).toEqual([]);
+		await pending;
+		expect(justFailed([a, b], seen)).toEqual([0]);
+		expect(justFailed([a, b], seen)).toEqual([]);
 	});
 });
