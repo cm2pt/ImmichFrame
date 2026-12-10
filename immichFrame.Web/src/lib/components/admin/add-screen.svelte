@@ -7,7 +7,14 @@
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import { radioGroup } from './radio-group';
-	import { screenNameProblem, screenNameSender, screenWait } from './screen-expect';
+	import {
+		addScreenNote,
+		linkStep,
+		screenNameProblem,
+		screenNameSender,
+		screenWait
+	} from './screen-expect';
+	import { AddScreenEntry, type Device } from './add-screen-entry.svelte';
 	import { expectScreen } from '$lib/services/admin';
 	import type { ScreenDto } from '$lib/immichFrameApi';
 	import { onDestroy } from 'svelte';
@@ -21,24 +28,28 @@
 		screens: ScreenDto[] | null;
 		/** The screen it's waiting for, named here, so the list refreshes every few seconds. */
 		onexpecting?: (name: string | null) => void;
+		/** The device and name chosen (a new one each time the page opens). */
+		entry?: AddScreenEntry;
 	}
 
-	let { secret, ongotoaccess, screens, onexpecting }: Props = $props();
+	let {
+		secret,
+		ongotoaccess,
+		screens,
+		onexpecting,
+		entry = new AddScreenEntry()
+	}: Props = $props();
 
-	type Device = 'appletv' | 'ios' | 'android' | 'browser';
-	let device = $state<Device>('appletv');
 	const devices: { value: Device; label: string; glyph: GlyphName }[] = [
 		{ value: 'appletv', label: 'Apple TV', glyph: 'tv' },
 		{ value: 'ios', label: 'iPad or iPhone', glyph: 'tablet' },
 		{ value: 'android', label: 'Android', glyph: 'smartphone' },
 		{ value: 'browser', label: 'Browser', glyph: 'monitor' }
 	];
-	let screenName = $state('');
 	// The name goes into the link as the screen's identifier; the server is told too, so the
 	// screen is listed by that name (not "Unnamed …") once it opens the link.
-	let sentName = $state('');
 	const nameSender = screenNameSender((name) => {
-		sentName = name;
+		entry.sent = name;
 		expectScreen(name).catch(() => {});
 	});
 	onDestroy(() => {
@@ -47,7 +58,9 @@
 	});
 	// Said under the field, as Rename says it: a name that won't be the screen's. Until it's
 	// changed (or cleared) there's no link or code to open and nothing to wait for.
-	const nameProblem = $derived(screenNameProblem(screenName, screens ?? []));
+	let usesApp = $derived(entry.device === 'appletv' || entry.device === 'android');
+	// (The TV and Android apps have no Name field.)
+	const nameProblem = $derived(usesApp ? '' : screenNameProblem(entry.name, screens ?? []));
 	const offerLink = $derived(!nameProblem);
 
 	const origin = typeof window === 'undefined' ? '' : window.location.origin;
@@ -57,30 +70,21 @@
 		// Rebuilt on every change, so a plain (non-reactive) instance is right here.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const params = new URLSearchParams();
-		if (screenName.trim()) params.set('client', screenName.trim());
+		if (entry.name.trim()) params.set('client', entry.name.trim());
 		if (secret) params.set('authsecret', secret);
 		const query = params.toString();
 		return `${origin}/${query ? '?' + query : ''}`;
 	});
 
-	let usesApp = $derived(device === 'appletv' || device === 'android');
 	// Waiting for the named screen once the server knows its name (not while it's being typed).
 	const expected = $derived(
-		!usesApp && offerLink && sentName && sentName === screenName.trim() ? sentName : null
+		!usesApp && offerLink && entry.sent && entry.sent === entry.name.trim() ? entry.sent : null
 	);
 	$effect(() => onexpecting?.(expected));
 	const waiting = $derived(screenWait(screens, expected));
 	// The name's example fits the device being added (only the web devices have a Name field).
-	let nameExample = $derived(device === 'ios' ? 'Kitchen iPad' : 'Hallway Display');
-	let note = $derived(
-		isLocal
-			? 'This address only works on this device. Open this page at the server’s network address to set up others.'
-			: !secret
-				? 'There’s no frame secret, so anyone who can reach this address can see the photos.'
-				: usesApp
-					? 'The app lists itself in Screens once it shows its first photo.'
-					: 'Scan the code with a phone or tablet to open the frame, already signed in.'
-	);
+	let nameExample = $derived(entry.device === 'ios' ? 'Kitchen iPad' : 'Hallway Display');
+	let note = $derived(addScreenNote({ isLocal, secret: !!secret, usesApp, nameProblem }));
 </script>
 
 {#snippet enterAddress()}
@@ -103,7 +107,7 @@
 		use:radioGroup
 	>
 		{#each devices as d (d.value)}
-			{@const selected = device === d.value}
+			{@const selected = entry.device === d.value}
 			<button
 				type="button"
 				role="radio"
@@ -111,7 +115,7 @@
 				class="flex min-h-11 flex-col items-center gap-1.5 rounded-[10px] px-1 py-2.5 text-center text-[0.75rem] mac:text-[13px] leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {selected
 					? 'bg-[var(--if-accent-fill)]/12 text-primary ring-2 ring-[var(--if-accent-fill)]'
 					: 'bg-fill hover:opacity-90'}"
-				onclick={() => (device = d.value)}
+				onclick={() => (entry.device = d.value)}
 			>
 				<Glyph name={d.glyph} size={26} stroke={1.6} />
 				<!-- In dark, the label on the blue-tinted tile takes a lighter blue (5.7:1). -->
@@ -124,12 +128,12 @@
 		<FieldRow
 			title="Name"
 			placeholder={`Optional, like ${nameExample}`}
-			value={screenName}
+			value={entry.name}
 			maxlength={40}
 			invalid={!!nameProblem}
 			describedby={nameProblem ? 'screen-name-problem' : undefined}
 			oninput={(v) => {
-				screenName = v;
+				entry.name = v;
 				nameSender.typed(v);
 			}}
 			onchange={(v) => nameSender.now(v)}
@@ -149,18 +153,14 @@
 			<ol
 				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] mac:text-[13px] leading-[1.45]"
 			>
-				{#if device === 'appletv'}
+				{#if entry.device === 'appletv'}
 					<li>On the Apple TV, install <strong>ImmichFrame</strong> from the App Store.</li>
 					<li>{@render enterAddress()}</li>
-				{:else if device === 'ios'}
-					<li>
-						Name it above, then {isLocal
-							? 'open the link below in Safari on the iPad or iPhone'
-							: 'scan the code with the Camera app or open the link in Safari'}.
-					</li>
+				{:else if entry.device === 'ios'}
+					<li>{linkStep('ios', isLocal, nameProblem)}</li>
 					<li>Tap Share, then <em>Add to Home Screen</em>, for a full-screen frame.</li>
 					<li>Turn off Auto-Lock in Settings → Display &amp; Brightness if it stays plugged in.</li>
-				{:else if device === 'android'}
+				{:else if entry.device === 'android'}
 					<li>
 						Install <strong>ImmichFrame</strong> from Google Play. For a Frameo frame, follow the
 						<a
@@ -172,9 +172,7 @@
 					</li>
 					<li>{@render enterAddress()}</li>
 				{:else}
-					<li>
-						Name it above, then open the link on that screen{isLocal ? '' : ' or scan the code'}.
-					</li>
+					<li>{linkStep('browser', isLocal, nameProblem)}</li>
 					<li>Switch the browser to full screen and leave it running.</li>
 				{/if}
 			</ol>

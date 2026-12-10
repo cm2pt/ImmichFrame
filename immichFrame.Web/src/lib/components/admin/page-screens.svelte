@@ -6,6 +6,7 @@
 	import AddScreen from './add-screen.svelte';
 	import { describeDevice, relativeTime } from './admin-format';
 	import { cleanName } from './admin-rules';
+	import { renameRefusal } from './screen-expect';
 	import Btn from './btn.svelte';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
@@ -97,7 +98,7 @@
 		try {
 			const res = await adminApi.renameScreen(id, cleanName(renameValue) || null);
 			if (res.status === 409) {
-				renameError = res.data.detail ?? 'Another screen has that name.';
+				renameError = renameRefusal(res.data.detail);
 				await tick();
 				document.querySelector<HTMLInputElement>(`#rename-${CSS.escape(id)}`)?.select();
 				return;
