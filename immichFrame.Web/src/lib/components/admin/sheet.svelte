@@ -133,13 +133,14 @@
 			tabindex="-1"
 			onclick={onclose}
 		></button>
+		<!-- The buttons keep to one line; a long title is cut short first, as on iOS. -->
 		<div
 			class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5 md:hidden"
 		>
 			{#if confirm}
 				<button
 					type="button"
-					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary"
+					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] whitespace-nowrap text-primary focus-visible:outline-2 focus-visible:outline-primary"
 					onclick={onclose}>Cancel</button
 				>
 			{:else}
@@ -154,7 +155,7 @@
 			</h2>
 			<button
 				type="button"
-				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] {confirm?.plain
+				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] whitespace-nowrap {confirm?.plain
 					? ''
 					: 'font-semibold'} text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
 				disabled={confirm ? confirm.disabled : doneDisabled}
