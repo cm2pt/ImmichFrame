@@ -102,6 +102,16 @@ describe('a touch iPad’s nav bar', () => {
 	});
 });
 
+describe('the sidebar in a short window', () => {
+	// REGRESSION: the sidebar was the window's height with no overflow: in a short window (an
+	// iPhone on its side then, a short Mac window still) History & Backup, Advanced, Open Frame
+	// and Lock were below the bottom edge and couldn't be scrolled to.
+	it('scrolls on its own, so every row and Lock stay in reach', () => {
+		const aside = /<aside class="([^"]*)"/.exec(shell())![1].split(/\s+/);
+		expect(aside).toEqual(expect.arrayContaining(['sticky', 'h-dvh', 'overflow-y-auto']));
+	});
+});
+
 describe('a touch iPad’s sidebar', () => {
 	// REGRESSION: it was the Mac's 240 px column of 36 px rows, headed by a 15 px app name, with
 	// the large title in the page beside it.

@@ -822,7 +822,11 @@
 		<div
 			class="bg-sidebar border-sep hidden w-60 shrink-0 border-r backdrop-blur-xl split:block ipad:w-[320px]"
 		>
-			<aside class="sticky top-0 flex h-dvh flex-col justify-between px-2.5 pt-5 pb-4">
+			<!-- It scrolls on its own when the window is shorter than its rows, so every section, Open
+			     Frame and Lock stay in reach. -->
+			<aside
+				class="sticky top-0 flex h-dvh flex-col justify-between gap-4 overflow-y-auto overscroll-contain px-2.5 pt-5 pb-4"
+			>
 				<div>
 					<div class="mb-4 flex items-center gap-2.5 px-2 ipad:hidden">
 						<img src="/logo.svg" alt="" class="h-7 w-7" />
