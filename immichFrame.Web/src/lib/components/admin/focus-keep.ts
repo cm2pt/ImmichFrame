@@ -145,6 +145,8 @@ export class FocusKeeper {
 	/** Where the change the save bar is about came from, while the bar is up. */
 	private bar: FocusMark | null = null;
 	private before: FocusMark | null = null;
+	/** A replacement is still to settle. */
+	private unsettled = false;
 	/** Set by an undo or Revert: where focus goes once the page has re-rendered, and what had
 	 * focus when it started. */
 	private next: Undoing | null = null;
@@ -199,7 +201,10 @@ export class FocusKeeper {
 	 * restore, Reload), it brings no changes of this page's to go back to. */
 	replacing(depth: number) {
 		const doc = this.doc();
-		this.before = markFocus(doc.activeElement, doc.body);
+		// Replaced again before settling (Reload puts theirs back, then loads the server's): what
+		// had focus is what had it before the first.
+		if (!this.unsettled) this.before = markFocus(doc.activeElement, doc.body);
+		this.unsettled = true;
 		if (!this.next) this.origins = Array<FocusMark | null>(depth).fill(null);
 	}
 	/** Once the page has re-rendered: puts focus where it belongs, and returns that element.
@@ -208,6 +213,7 @@ export class FocusKeeper {
 	settle(): HTMLElement | null | typeof WAITING {
 		const doc = this.doc();
 		if (doc.querySelectorAll('[data-if-modal]').length) return WAITING;
+		this.unsettled = false;
 		const next = this.next;
 		this.next = null;
 		if (next?.to) {

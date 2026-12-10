@@ -375,6 +375,23 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 		expect(keeper.settle()).toBe(heading);
 	});
 
+	// REGRESSION: Reload replaces the document twice (theirs, then the server's); the second time
+	// focus had already fallen to <body>, so the keeper forgot it had been on the alert's button
+	// and left it there.
+	it('settles a Reload that replaces the document twice on the page title', () => {
+		const { doc, keeper, heading } = afterTurnOff();
+		const alert = doc.add(
+			el('div', { role: 'alertdialog', 'data-if-modal': '' }, [el('button', { text: 'Reload' })])
+		);
+		alert.querySelector('button')!.focus();
+		keeper.replacing(0);
+		expect(keeper.settle()).toBe(WAITING);
+		doc.remove(alert);
+		doc.activeElement = doc.body;
+		keeper.replacing(0);
+		expect(keeper.settle()).toBe(heading);
+	});
+
 	it('keeps the first place the save bar was about, and Revert goes there over the last edit', () => {
 		const field = (name: string) =>
 			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);
