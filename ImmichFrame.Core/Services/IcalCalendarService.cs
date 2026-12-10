@@ -79,9 +79,15 @@ public class IcalCalendarService : ICalendarService
     public static string ToHttp(string link) =>
         System.Text.RegularExpressions.Regex.Replace(link, "^webcals?://", "https://", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    /// <summary>A calendar's events from the start of today, for <paramref name="days"/> days, as the frame shows them.</summary>
+    /// <summary>
+    /// A calendar's events from the start of today, for <paramref name="days"/> days, as the frame
+    /// shows them: each occurrence of a repeating event at its own time. To-dos and journal entries
+    /// aren't appointments.
+    /// </summary>
     public static IEnumerable<IAppointment> Upcoming(Calendar calendar, int days) =>
-        calendar.GetOccurrences(DateTime.Today, DateTime.Today.AddDays(Math.Clamp(days, 1, MaxDaysAhead))).Select(x => x.ToAppointment());
+        calendar.GetOccurrences(DateTime.Today, DateTime.Today.AddDays(Math.Clamp(days, 1, MaxDaysAhead)))
+            .Where(x => x.Source is Ical.Net.CalendarComponents.CalendarEvent)
+            .Select(x => x.ToAppointment());
 
     public async Task<List<string>> GetCalendars(IEnumerable<(string? auth, string url)> calendars)
     {

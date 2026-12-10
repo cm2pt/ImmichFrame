@@ -7,41 +7,38 @@ namespace ImmichFrame.WebApi.Helpers
 {
     public static class CalendarExtensionMethods
     {
+        /// <summary>
+        /// One occurrence of an event, at its own time: a repeating event's occurrences each have
+        /// their own date, which the event's DTSTART (the series' first) doesn't.
+        /// </summary>
         public static IAppointment ToAppointment(this Occurrence occurrence)
         {
-            if (occurrence.Source.GetType() == typeof(CalendarEvent)) {
-                return ((CalendarEvent)occurrence.Source).ToAppointment();
-            }
-
+            var calEvent = occurrence.Source as CalendarEvent;
+            var start = Local(occurrence.Period.StartTime);
             return new Appointment
             {
-                //Summary = occurrence.Period.Duration.Summary,
-                //Description = occurrence.Source.Description,
-                StartTime = occurrence.Period.StartTime.AsSystemLocal,
-                Duration = occurrence.Period.Duration,
-                EndTime = occurrence.Period.EndTime.AsSystemLocal,
-                Location = ""
-            };
-        }
-        public static IAppointment ToAppointment(this CalendarEvent calEvent)
-        {
-            var start = calEvent.Start.AsSystemLocal;
-            return new Appointment
-            {
-                Summary = calEvent.Summary,
-                Description = calEvent.Description,
+                Summary = calEvent?.Summary ?? "",
+                Description = calEvent?.Description ?? "",
                 StartTime = start,
-                Duration = calEvent.Duration,
-                EndTime = calEvent.End?.AsSystemLocal ?? EndWithoutDtEnd(calEvent, start),
-                Location = calEvent.Location
+                Duration = occurrence.Period.Duration,
+                EndTime = End(occurrence.Period, start),
+                Location = calEvent?.Location ?? ""
             };
         }
 
-        // An event may leave out DTEND (RFC 5545 3.6.1): it then lasts its DURATION, or the day
-        // when it's all day, or ends when it starts.
-        private static DateTime EndWithoutDtEnd(CalendarEvent calEvent, DateTime start) =>
-            calEvent.Duration > TimeSpan.Zero ? start + calEvent.Duration
-            : calEvent.IsAllDay ? start.AddDays(1)
-            : start;
+        // An event may leave out DTEND (RFC 5545 3.6.1). Its period then ends after its DURATION,
+        // which for an all-day event is the day (Ical.Net leaves the period's end at its start), or
+        // when it starts.
+        private static DateTime End(Period period, DateTime start)
+        {
+            var end = period.EndTime == null ? start : Local(period.EndTime);
+            return end > start ? end : start + period.Duration;
+        }
+
+        // In the server's time. A time with a zone (TZID, or UTC) is converted: Ical.Net's
+        // AsSystemLocal keeps its wall-clock time ("15:00 New York" as 15:00 here). A floating
+        // time or a date is the same everywhere, as written.
+        private static DateTime Local(IDateTime time) =>
+            time.HasTime && !string.IsNullOrEmpty(time.TzId) ? time.AsUtc.ToLocalTime() : time.AsSystemLocal;
     }
 }
