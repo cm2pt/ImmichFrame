@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import LookCalendars from './look-calendars.svelte';
+import CalendarLinkField from './calendar-link-field.svelte';
+import LivePreview from './live-preview.svelte';
+import { AdminPreview } from './admin-preview.svelte';
 import { calendarStates, rememberCalendar } from './calendar-checks.svelte';
 
 const link = 'https://cal.example.test/family.ics';
@@ -47,42 +50,76 @@ describe('no events', () => {
 	});
 });
 
+const field = (
+	props: Partial<{ value: string; problem: string; failed: string | null; checking: boolean }>
+) =>
+	render(CalendarLinkField, {
+		props: {
+			value: 'https://cal.example.test/a.ics',
+			problem: '',
+			failed: null,
+			checking: false,
+			onsubmit: () => {},
+			oncancel: () => {},
+			...props
+		}
+	}).body;
+const tag = (html: string, pattern: RegExp) => pattern.exec(html)?.[0] ?? '';
+const submit = (html: string) => tag(html, /<button[^>]*type="submit"[^>]*>[^<]*/);
+const classes = (element: string) => (/class="([^"]*)"/.exec(element)?.[1] ?? '').split(/\s+/);
+
 describe('Add Calendar…', () => {
 	// REGRESSION: Add was disabled while it checked, so keyboard and VoiceOver focus fell to the
 	// page through "Checking…" and after a failure; then a second press could hit Add Anyway.
-	it('stays focusable while it checks, and sends focus to the link when the check fails', () => {
-		const submit = /<button\s+type="submit"[\s\S]*?>/.exec(source)![0];
-		expect(submit).toContain('aria-disabled={adder.checking || undefined}');
-		expect(submit).not.toMatch(/(?<![-\w])disabled=\{[^}]*checking/);
+	it('stays focusable while it checks', () => {
+		const checking = submit(field({ checking: true }));
+		expect(checking).toContain('aria-disabled="true"');
+		expect(checking).not.toMatch(/\sdisabled(=|\s|>)/);
+		expect(checking).toMatch(/>Checking…$/);
+		expect(submit(field({ value: '' }))).toMatch(/\sdisabled(=""|\s|>)/);
+		expect(submit(field({ failed: 'The calendar’s server can’t be reached.' }))).toMatch(
+			/>Add Anyway$/
+		);
+	});
+
+	// Focus is moved by the page's script after the check fails, which server rendering doesn't
+	// run: only that line is checked here.
+	it('sends focus to the link when the check fails', () => {
 		expect(source).toMatch(
 			/result\.failed\) document\.getElementById\('calendar-link'\)\?\.focus\(\)/
 		);
-		expect(source).toContain('id="calendar-link"');
+		expect(field({})).toContain('id="calendar-link"');
 	});
 });
 
 describe('the calendar link field on a phone', () => {
 	// REGRESSION: on an iPhone, "Add Anyway" squeezed the link to about 40% of the row.
 	it('takes the whole row on a compact width, with Cancel and Add under it', () => {
-		const input = /<input\b[^>]*id="calendar-link"[\s\S]*?\/>/.exec(source)![0];
-		expect(input).toMatch(/\bbasis-full\b/);
-		expect(input).toMatch(/\bsm:basis-0\b/);
-		expect(source).toMatch(/<form\b[^>]*class="[^"]*\bflex-wrap\b/);
+		const body = field({ failed: 'The calendar’s server can’t be reached.' });
+		expect(classes(tag(body, /<form[^>]*>/))).toContain('flex-wrap');
+		const input = classes(tag(body, /<input[^>]*id="calendar-link"[^>]*>/));
+		expect(input).toContain('basis-full');
+		expect(input).toContain('sm:basis-0');
 	});
 
 	// REGRESSION: after a failed check the red reason came under Cancel / Add Anyway, away from
 	// the link it is about.
 	it('puts the reason between the link and Cancel / Add Anyway, and under the row when wider', () => {
-		const form = /<form\b[\s\S]*?<\/form>/.exec(source)![0];
-		const link = form.indexOf('id="calendar-link"');
-		const reason = form.indexOf('id="calendar-problem"');
-		const cancel = form.indexOf('>Cancel</button');
+		const body = field({ failed: 'The calendar’s server can’t be reached.' });
+		const link = body.indexOf('id="calendar-link"');
+		const reason = body.indexOf('id="calendar-problem"');
+		const cancel = body.indexOf('>Cancel</button');
 		expect(link).toBeGreaterThan(-1);
 		expect(reason).toBeGreaterThan(link);
 		expect(cancel).toBeGreaterThan(reason);
-		const p = /<p\s+id="calendar-problem"[^>]*>/.exec(form)![0];
-		expect(p).toMatch(/\bbasis-full\b/);
-		expect(p).toMatch(/\bsm:order-last\b/);
+		const p = classes(tag(body, /<p[^>]*id="calendar-problem"[^>]*>/));
+		expect(p).toContain('basis-full');
+		expect(p).toContain('sm:order-last');
+		expect(body).toContain('aria-describedby="calendar-problem"');
+	});
+
+	it('says nothing under the link when there’s nothing wrong', () => {
+		expect(field({})).not.toContain('calendar-problem');
 	});
 });
 
@@ -90,9 +127,44 @@ describe('the preview’s events', () => {
 	// REGRESSION: the preview painted "No events…" on the photo, where the frame shows nothing,
 	// and its events didn't look like the frame's cards.
 	it('draws the frame’s cards, and nothing when there are no events', () => {
-		expect(preview).not.toMatch(/agenda\.empty/);
-		expect(preview).toContain('eventCard(');
-		expect(preview).toContain('background:rgb(75 85 99/.9)');
+		const at = (h: number) => {
+			const d = new Date();
+			d.setHours(h, 0, 0, 0);
+			return d.toISOString();
+		};
+		const drawn = () =>
+			render(LivePreview, {
+				props: {
+					general: { webcalendars: [link], calendarDaysAhead: 3 },
+					preview: new AdminPreview()
+				}
+			}).body;
+		const cards = (html: string) =>
+			[...html.matchAll(/style="background:rgb\(75 85 99\/\.9\)"[^>]*>([\s\S]*?)<\/div>/g)].map(
+				(m) =>
+					m[1]
+						.replace(/<[^>]*>/g, ' ')
+						.replace(/\s+/g, ' ')
+						.trim()
+			);
+		const events = ['Gym', 'Lesson', 'Dinner', 'Film', 'Bath'].map((summary, i) => ({
+			summary,
+			startTime: at(18 + i),
+			endTime: at(19 + i)
+		}));
+		rememberCalendar(link, { ok: true, name: 'Family', events, days: 3 });
+		// Every event is drawn; the preview hides those that don't fit once it's on screen.
+		expect(cards(drawn()).map((c) => c.split(' ').pop())).toEqual([
+			'Gym',
+			'Lesson',
+			'Dinner',
+			'Film',
+			'Bath'
+		]);
+		rememberCalendar(link, { ok: true, name: 'Family', events: [], days: 3 });
+		const empty = drawn();
+		expect(cards(empty)).toEqual([]);
+		expect(empty).not.toContain('No events');
 	});
 
 	// Server rendering doesn't run actions, so only the wiring is checked here; the fitting itself

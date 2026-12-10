@@ -16,6 +16,7 @@
 	} from './calendar-checks.svelte';
 	import { calendarNames, calendarSource, previewEvents } from './calendar-words';
 	import { CalendarAdd } from './calendar-add.svelte';
+	import CalendarLinkField from './calendar-link-field.svelte';
 
 	interface Props {
 		general: GeneralSettings;
@@ -77,9 +78,6 @@
 
 	let newCalendar = $state('');
 	let addingCalendar = $state(false);
-	function focusOnMount(node: HTMLInputElement) {
-		node.focus();
-	}
 	// A calendar is a web link (http, https or webcal); anything else can't be fetched.
 	const calendarLink = (raw: string) => isCalendarLink(raw.trim());
 	const asHttp = calendarKey;
@@ -191,55 +189,16 @@
 			</div>
 		{/each}
 		{#if addingCalendar}
-			<!-- On a phone the link gets the whole width, with Cancel and Add under it: next to
-			     "Add Anyway" it would be too narrow to read. -->
-			<form
-				class="border-sep flex min-h-11 flex-wrap items-center gap-x-3 border-t py-1.5 first:border-t-0"
-				onsubmit={async (e) => {
-					e.preventDefault();
+			<CalendarLinkField
+				bind:value={newCalendar}
+				problem={calendarProblem}
+				failed={failedNow?.message ?? null}
+				checking={adder.checking}
+				onsubmit={async () => {
 					if (await addCalendar()) closeCalendarField();
 				}}
-			>
-				<input
-					id="calendar-link"
-					use:focusOnMount
-					bind:value={newCalendar}
-					placeholder="https://… .ics"
-					aria-label="Calendar link"
-					aria-invalid={!!calendarProblem || !!failedNow}
-					aria-describedby={calendarProblem || failedNow ? 'calendar-problem' : undefined}
-					class="min-w-0 flex-1 basis-full bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] sm:basis-0 md:text-[0.875rem]"
-					onkeydown={(e) => e.key === 'Escape' && cancelCalendar()}
-				/>
-				{#if calendarProblem || failedNow}
-					<!-- A typing mistake is announced as it shows; a failed check is read with the link,
-					     where focus goes (announcing it too would say it twice). On a phone it sits
-					     between the link and Cancel / Add Anyway; on a wider screen, under the row. -->
-					<p
-						id="calendar-problem"
-						class="basis-full pb-2 text-[0.8125rem] mac:text-[13px] text-[#d70015] sm:order-last dark:text-[#ff6961]"
-						aria-live={calendarProblem ? 'polite' : undefined}
-					>
-						{calendarProblem || failedNow?.message}
-					</p>
-				{/if}
-				<div class="ml-auto flex items-center gap-3">
-					<button
-						type="button"
-						class="if-hit text-label-2 text-[0.875rem] mac:text-[13px]"
-						onclick={cancelCalendar}>Cancel</button
-					>
-					<!-- Focusable while it checks (aria-disabled, pressing it does nothing), so focus
-					     doesn't fall to the page through "Checking…". -->
-					<button
-						type="submit"
-						class="if-hit text-[0.875rem] mac:text-[13px] font-semibold whitespace-nowrap text-primary disabled:opacity-40 aria-disabled:opacity-40"
-						disabled={!newCalendar.trim() || !!calendarProblem}
-						aria-disabled={adder.checking || undefined}
-						>{adder.checking ? 'Checking…' : failedNow ? 'Add Anyway' : 'Add'}</button
-					>
-				</div>
-			</form>
+				oncancel={cancelCalendar}
+			/>
 		{:else}
 			<button
 				id="add-calendar"
