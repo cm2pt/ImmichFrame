@@ -125,6 +125,9 @@ describe('the save bar', () => {
 			.split(' ');
 		expect(link).toEqual(expect.arrayContaining(['-mx-1', 'px-1']));
 		expect(link.filter((c) => /^-?m[lrx]?-|^p[lrx]-/.test(c)).sort()).toEqual(['-mx-1', 'px-1']);
+		// REGRESSION: the focus ring (3 px, set 1 px outside) then reached over the colon before it:
+		// it is drawn inside the padding instead, over the global ring's offset (hence the !).
+		expect(link).toContain('focus-visible:-outline-offset-3!');
 	});
 
 	it('says the whole sentence as the link when the row doesn’t say why', () => {
