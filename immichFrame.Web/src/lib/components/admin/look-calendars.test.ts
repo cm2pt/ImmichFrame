@@ -79,4 +79,11 @@ describe('the preview’s events', () => {
 		expect(preview).toContain('eventCard(');
 		expect(preview).toContain('background:rgb(75 85 99/.9)');
 	});
+
+	// REGRESSION: on an iPhone the third card covered the photo's date and caption.
+	it('stops the cards above the photo’s date and caption', () => {
+		expect(preview).toMatch(/<div\b[^>]*use:fitAboveInfo[^>]*>\s*\{#each agendaCards/);
+		expect(preview).toMatch(/<div\s+data-preview-info[\s\S]*?\{#each captions/);
+		expect(preview).toContain('cardsThatFit(');
+	});
 });

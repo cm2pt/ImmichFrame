@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { calendarNames, calendarSource, eventCard, previewEvents } from './calendar-words';
+import {
+	calendarNames,
+	calendarSource,
+	cardsThatFit,
+	eventCard,
+	previewEvents
+} from './calendar-words';
 
 const mum = 'https://calendar.google.com/calendar/ical/mum%40example.com/private-a1/basic.ics';
 const dad = 'https://calendar.google.com/calendar/ical/dad%40example.com/private-b2/basic.ics';
@@ -101,5 +107,15 @@ describe('eventCard', () => {
 		expect(card(new Date(2026, 11, 12), new Date(2026, 11, 13), 'Trip').when).toBe(
 			'Sat 00:00 - Sun 00:00'
 		);
+	});
+});
+
+describe('cardsThatFit', () => {
+	// REGRESSION: on an iPhone the third card covered the photo's date and caption.
+	it('keeps the cards that end above the photo’s date and caption, whole, from the first', () => {
+		expect(cardsThatFit([200, 420, 640], 700)).toBe(3);
+		expect(cardsThatFit([200, 420, 640], 600)).toBe(2);
+		expect(cardsThatFit([200, 420, 640], 100)).toBe(0);
+		expect(cardsThatFit([], 100)).toBe(0);
 	});
 });

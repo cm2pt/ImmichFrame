@@ -114,3 +114,12 @@ export function eventCard(
 	}
 	return { when: `${day(start)} ${time(start)} - ${day(end)} ${time(end)}`, summary };
 }
+
+/**
+ * How many of the preview's event cards are drawn: those that end, whole, above `limit` (the top
+ * of the photo's date and caption), from the first. Each card's bottom is in the stage's pixels.
+ */
+export function cardsThatFit(bottoms: number[], limit: number): number {
+	const over = bottoms.findIndex((b) => b > limit);
+	return over < 0 ? bottoms.length : over;
+}

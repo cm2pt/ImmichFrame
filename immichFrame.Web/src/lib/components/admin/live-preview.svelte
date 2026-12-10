@@ -2,7 +2,7 @@
 	import { weatherPlace } from './weather-place.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { calendarStates, refreshCalendars } from './calendar-checks.svelte';
-	import { eventCard, previewEvents } from './calendar-words';
+	import { cardsThatFit, eventCard, previewEvents } from './calendar-words';
 	import { calendarKey } from './admin-editor.svelte';
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
@@ -163,6 +163,41 @@
 			)
 		)
 	);
+
+	// The event cards stop above the photo's date and caption: as many as fit whole are drawn.
+	// Their text keeps a legible size however small the preview is, so a phone shows fewer.
+	// Measured in the stage's own pixels (the scale transform doesn't change them).
+	function fitAboveInfo(node: HTMLElement) {
+		const stageEl = node.parentElement!;
+		const resized = new ResizeObserver(() => update());
+		let info: HTMLElement | null = null;
+		function update() {
+			const now = stageEl.querySelector<HTMLElement>('[data-preview-info]');
+			if (now !== info) {
+				if (info) resized.unobserve(info);
+				info = now;
+				if (info) resized.observe(info);
+			}
+			const limit = (info ? info.offsetTop : stageEl.offsetHeight) - 12;
+			const cards = [...node.children] as HTMLElement[];
+			const shown = cardsThatFit(
+				cards.map((c) => node.offsetTop + c.offsetTop + c.offsetHeight),
+				limit
+			);
+			cards.forEach((c, i) => (c.style.visibility = i < shown ? '' : 'hidden'));
+		}
+		resized.observe(node);
+		// The date and caption come and go with their settings.
+		const changed = new MutationObserver(() => update());
+		changed.observe(stageEl, { childList: true });
+		update();
+		return {
+			destroy() {
+				resized.disconnect();
+				changed.disconnect();
+			}
+		};
+	}
 
 	const text = $derived(general.primaryColor || '#f5deb3');
 	const box = $derived(general.secondaryColor || '#000000');
@@ -368,7 +403,7 @@
 		{/if}
 
 		{#if agendaCards.length}
-			<div class="absolute top-0 right-0 m-[1.25em] max-w-[20%] min-w-[10%]">
+			<div class="absolute top-0 right-0 m-[1.25em] max-w-[20%] min-w-[10%]" use:fitAboveInfo>
 				{#each agendaCards as card, i (i)}
 					<div
 						class="mb-[0.5em] rounded-[0.375em] p-[0.75em] text-left"
@@ -415,6 +450,7 @@
 
 		{#if captions.length}
 			<div
+				data-preview-info
 				class="absolute right-0 bottom-0 max-w-[45%] p-1 text-right"
 				style="{boxStyle('right')};text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 			>
