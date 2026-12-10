@@ -392,6 +392,25 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 		expect(keeper.settle()).toBe(heading);
 	});
 
+	it('marks focus afresh for each replacement once the last one has settled', () => {
+		const field = (name: string) =>
+			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);
+		const doc = new FakeDocument(title(), field('Webhook'), field('Weather'));
+		const keeper = keeperFor(doc);
+		const fresh = () => doc.querySelectorAll('input');
+		fresh()[0].focus();
+		keeper.replacing(0);
+		keeper.settle();
+		fresh()[1].focus();
+		keeper.replacing(0);
+		const [webhook, weather] = doc.querySelectorAll('[data-setting]');
+		doc.remove(webhook);
+		doc.remove(weather);
+		doc.add(field('Webhook'));
+		doc.add(field('Weather'));
+		expect(keeper.settle()).toBe(fresh()[1]);
+	});
+
 	it('keeps the first place the save bar was about, and Revert goes there over the last edit', () => {
 		const field = (name: string) =>
 			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);
