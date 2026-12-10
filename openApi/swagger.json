@@ -3691,6 +3691,9 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ServerSettings"
           }
         },
         "additionalProperties": false

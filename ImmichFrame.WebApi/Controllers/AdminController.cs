@@ -24,6 +24,9 @@ namespace ImmichFrame.WebApi.Controllers
     public class SettingsUpdateResultDto
     {
         public List<string> Warnings { get; set; } = new();
+
+        /// <summary>The settings as saved, as GET would return them now (keys as placeholders).</summary>
+        public ServerSettings? Settings { get; set; }
     }
 
     public class AccountTestResultDto
@@ -192,7 +195,8 @@ namespace ImmichFrame.WebApi.Controllers
 
             return Ok(new SettingsUpdateResultDto
             {
-                Warnings = AccountWarnings(validated.Accounts, checks)
+                Warnings = AccountWarnings(validated.Accounts, checks),
+                Settings = saved.ForAdmin
             });
         }
 
