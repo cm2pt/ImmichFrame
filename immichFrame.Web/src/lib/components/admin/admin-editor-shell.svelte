@@ -20,6 +20,7 @@
 	import { sidebarLabel, sidebarRing, sidebarSelected } from './sidebar-row';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LargeTitle from './large-title.svelte';
+	import PaneBar from './pane-bar.svelte';
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
 	import PageAdvanced from './page-advanced.svelte';
@@ -398,8 +399,14 @@
 	let backText = $derived(
 		labelWidth + 34 <= sideRoom ? backLabel : backWordWidth + 34 <= sideRoom ? 'Back' : ''
 	);
+	// An iPad's pane bar: the page has no large title under it, so it turns solid as soon as the
+	// page scrolls.
+	let paneScrolled = $state(false);
 	$effect(() => {
-		const onScroll = () => (scrolled = window.scrollY > 44);
+		const onScroll = () => {
+			scrolled = window.scrollY > 44;
+			paneScrolled = window.scrollY > 0;
+		};
 		onScroll();
 		window.addEventListener('scroll', onScroll, { passive: true });
 		return () => window.removeEventListener('scroll', onScroll);
@@ -812,13 +819,21 @@
 	<div class="flex">
 		<!-- Desktop sidebar: its own surface, flush left. Brand, search, sections; status and
 		     actions at the bottom. -->
-		<div class="bg-sidebar border-sep hidden w-60 shrink-0 border-r backdrop-blur-xl split:block">
+		<div
+			class="bg-sidebar border-sep hidden w-60 shrink-0 border-r backdrop-blur-xl split:block ipad:w-[320px]"
+		>
 			<aside class="sticky top-0 flex h-dvh flex-col justify-between px-2.5 pt-5 pb-4">
 				<div>
-					<div class="mb-4 flex items-center gap-2.5 px-2">
+					<div class="mb-4 flex items-center gap-2.5 px-2 ipad:hidden">
 						<img src="/logo.svg" alt="" class="h-7 w-7" />
 						<span class="text-[0.9375rem] font-semibold tracking-tight">ImmichFrame</span>
 					</div>
+					<!-- A touch iPad: the app's large title heads the sidebar, as in iPadOS Settings. -->
+					<p
+						class="mt-6 mb-3 hidden px-2 text-[34px] leading-tight font-bold tracking-[-0.025em] ipad:block"
+					>
+						ImmichFrame
+					</p>
 					<SettingsSearch
 						onpick={jumpTo}
 						general={editor.settings.General ?? {}}
@@ -831,7 +846,7 @@
 								{@const selected = page === p.id}
 								<a
 									href="#{p.id}"
-									class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] {selected
+									class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] ipad:min-h-11 ipad:rounded-[10px] {selected
 										? sidebarSelected
 										: `hover:bg-black/5 dark:hover:bg-white/10 ${sidebarRing}`}"
 									aria-current={selected ? 'page' : undefined}
@@ -858,7 +873,7 @@
 					<a
 						href={resolve('/')}
 						target="_blank"
-						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] hover:bg-black/5 dark:hover:bg-white/10 {sidebarRing}"
+						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-[0.875rem] hover:bg-black/5 ipad:min-h-11 ipad:rounded-[10px] dark:hover:bg-white/10 {sidebarRing}"
 					>
 						<span class="text-label-2 flex w-6 justify-center"
 							><Glyph name="externalLink" size={16} /></span
@@ -867,7 +882,7 @@
 					</a>
 					<button
 						type="button"
-						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] hover:bg-black/5 dark:hover:bg-white/10 {sidebarRing}"
+						class="flex items-center gap-2.5 rounded-[6px] px-2 py-[5px] text-left text-[0.875rem] hover:bg-black/5 ipad:min-h-11 ipad:rounded-[10px] dark:hover:bg-white/10 {sidebarRing}"
 						onclick={lock}
 					>
 						<span class="text-label-2 flex w-6 justify-center"><Glyph name="lock" size={16} /></span
@@ -1014,20 +1029,10 @@
 						>{title}</span
 					>
 				</div>
+				<PaneBar {title} back={drill?.back} scrolled={paneScrolled} onback={back} />
 				<div class="mx-auto max-w-[44rem]">
 					{#key page}
 						<div in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
-							{#if drill}
-								<!-- Desktop only: the phone's nav bar already carries the back button. -->
-								<button
-									type="button"
-									class="if-not-mac -ml-1 mb-1 hidden items-center gap-0.5 rounded-md text-[0.875rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary split:inline-flex"
-									onclick={back}
-								>
-									<Glyph name="chevronLeft" size={18} stroke={2.2} />
-									{drill.back}
-								</button>
-							{/if}
 							<h1
 								data-page-title
 								tabindex="-1"
@@ -1145,7 +1150,7 @@
 			transition:fly={{ y: 16, duration: 200 }}
 			bind:offsetHeight={barHeight}
 		>
-			<div class="if-savebar-fade p-4 split:ml-[15rem]">
+			<div class="if-savebar-fade p-4 split:ml-[15rem] ipad:ml-[320px]">
 				<!-- Opaque, unlike the toast: it always says what's wrong in red, and the page's own
 				     text showing faintly through would blur those words. -->
 				<div
@@ -1248,7 +1253,7 @@
 		{@const banner = !!toast.tone || toast.text.length > 40}
 		{#key toast.id}
 			<div
-				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] split:ml-[15rem]"
+				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] split:ml-[15rem] ipad:ml-[320px]"
 				transition:fly|global={{ y: 12, duration: 200 }}
 				bind:offsetHeight={toastHeight}
 			>

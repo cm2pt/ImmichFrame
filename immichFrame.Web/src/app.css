@@ -424,6 +424,17 @@ img.icon-weather {
 @media (min-width: 768px),
 	(min-width: 700px) and (pointer: coarse),
 	(min-width: 700px) and (pointer: none) {
+	/* Beside the sidebar the pane's bar shows the title (a Mac's toolbar, an iPad's nav bar, as
+	   System Settings and iPadOS Settings have them); the heading stays for VoiceOver and focus,
+	   out of sight. */
+	.if-admin h1[data-page-title] {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
 	.if-admin .if-savebar-fade {
 		background: linear-gradient(to top, #f5f5f7 45%, rgb(245 245 247 / 0));
 	}
@@ -627,18 +638,6 @@ html.dark.if-admin-root {
 	}
 	.if-admin .if-shell .if-mac-only {
 		display: flex;
-	}
-	.if-admin .if-not-mac {
-		display: none !important;
-	}
-	/* The toolbar shows the title; the heading stays for VoiceOver and focus, out of sight. */
-	.if-admin h1[data-page-title] {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 }
 /* A touch iPad has the sidebar too, at iPadOS Settings' sizes: 17 pt rows, 13 pt small print.
