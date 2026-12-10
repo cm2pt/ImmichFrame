@@ -96,9 +96,10 @@
 	let backRoom = $state(0);
 	let parentWidth = $state(0);
 	let backWordWidth = $state(0);
-	// The room beside the chevron (22 px, and its 2 px gap) in the bar's first column.
+	// The room beside the chevron (22 px, its 2 px gap and the button's 8 px end padding) in the
+	// bar's first column.
 	const backText = $derived(
-		pushedBackText(parentName, { parent: parentWidth, back: backWordWidth, room: backRoom - 24 })
+		pushedBackText(parentName, { parent: parentWidth, back: backWordWidth, room: backRoom - 32 })
 	);
 	let place = $state({ left: 0, top: 0, up: false, maxList: 288 });
 	function measure() {
@@ -248,9 +249,11 @@
 			id="{uid}-results"
 			role="listbox"
 			aria-label="{noun}s"
-			class="mt-1.5 overflow-y-auto overscroll-contain {phone
-				? 'min-h-0 flex-1'
-				: ''} {matches.length ? '' : 'hidden'}"
+			class="overflow-y-auto overscroll-contain {pushed
+				? 'bg-group rounded-group mt-3 min-h-0 flex-initial p-2'
+				: phone
+					? 'mt-1.5 min-h-0 flex-1'
+					: 'mt-1.5'} {matches.length ? '' : 'hidden'}"
 			style={phone ? '' : `max-height:${place.maxList}px`}
 		>
 			{#each matches as item, i (item.id)}
@@ -375,24 +378,24 @@
 				aria-modal="true"
 				aria-label="Add {noun}"
 				tabindex="-1"
-				class="relative flex flex-col bg-[#f5f5f7] px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] dark:bg-[#1c1c1e] {pushed
+				class="relative flex flex-col bg-[#f5f5f7] pb-[calc(env(safe-area-inset-bottom)+12px)] dark:bg-[#1c1c1e] {pushed
 					? 'h-[calc(100%-env(safe-area-inset-top)-24px)] rounded-t-[10px]'
-					: 'max-h-[85dvh] min-h-[50dvh] rounded-t-[12px]'}"
+					: 'max-h-[85dvh] min-h-[50dvh] rounded-t-[12px] px-4'}"
 				transition:fly={pushed
 					? { x: 60, duration: 260, easing: cubicOut }
 					: { y: 40, duration: 240, easing: cubicOut }}
 			>
-				{#if !pushed}
-					<span
-						class="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 dark:bg-white/25"
-					></span>
-				{/if}
-				<div class="grid grid-cols-[1fr_auto_1fr] items-center {pushed ? 'pt-3 pb-2.5' : 'py-2.5'}">
-					{#if pushed}
+				<!-- The grabber stays: pushed inside a sheet, this is still that sheet. -->
+				<span class="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 dark:bg-white/25"
+				></span>
+				{#if pushed}
+					<!-- The sheet's own nav bar (its height, padding and hairline), so only its words
+					     change: Back with the sheet's name, and this page's title in the same place. -->
+					<div class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5">
 						<div class="relative min-w-0 justify-self-stretch" bind:clientWidth={backRoom}>
 							<button
 								type="button"
-								class="-ml-1 flex max-w-full items-center gap-0.5 text-[1.0625rem] mac:text-[13px] whitespace-nowrap text-primary"
+								class="flex max-w-full items-center gap-0.5 rounded-md py-1 pr-2 text-[1.0625rem] mac:text-[13px] whitespace-nowrap text-primary"
 								aria-label={parentName ? `Back to ${parentName}` : 'Back'}
 								onclick={onclose}
 								><Glyph name="chevronLeft" size={22} stroke={2.2} />{#if backText}<span
@@ -411,24 +414,28 @@
 								bind:offsetWidth={backWordWidth}>Back</span
 							>
 						</div>
-					{:else}
+						<h2 class="truncate text-[1.0625rem] mac:text-[13px] font-semibold">Add {noun}</h2>
+						<span></span>
+					</div>
+					<!-- The search field on the sheet's background, the list a card under it as tall as
+					     its rows, as iOS lists are. -->
+					<div class="flex min-h-0 flex-1 flex-col px-4 pt-4">
+						{@render body()}
+					</div>
+				{:else}
+					<div class="grid grid-cols-[1fr_auto_1fr] items-center py-2.5">
 						<button
 							type="button"
 							class="justify-self-start text-[1.0625rem] mac:text-[13px] text-primary"
 							onclick={onclose}>Cancel</button
 						>
-					{/if}
-					<h2 class="text-[1.0625rem] mac:text-[13px] font-semibold">Add {noun}</h2>
-					<span></span>
-				</div>
-				<!-- Pushed inside a sheet, the list is a card as tall as its rows, as iOS lists are. -->
-				<div
-					class="bg-group rounded-group flex min-h-0 flex-col p-2 {pushed
-						? 'flex-initial'
-						: 'flex-1'}"
-				>
-					{@render body()}
-				</div>
+						<h2 class="text-[1.0625rem] mac:text-[13px] font-semibold">Add {noun}</h2>
+						<span></span>
+					</div>
+					<div class="bg-group rounded-group flex min-h-0 flex-1 flex-col p-2">
+						{@render body()}
+					</div>
+				{/if}
 			</div>
 		</div>
 	{:else}
