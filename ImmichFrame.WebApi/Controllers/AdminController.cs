@@ -335,7 +335,7 @@ namespace ImmichFrame.WebApi.Controllers
         [ProducesResponseType(typeof(CalendarCheckDto), StatusCodes.Status200OK)]
         public async Task<ActionResult<CalendarCheckDto>> CheckCalendar([FromBody] CalendarCheckRequestDto request)
         {
-            return await CalendarCheck.Check(_httpClientFactory.CreateClient(CalendarCheck.HttpClientName), request);
+            return await CalendarCheck.Check(_httpClientFactory.CreateClient(CalendarCheck.HttpClientName), request, HttpContext.RequestAborted);
         }
 
         [HttpGet("Screens", Name = "GetScreens")]

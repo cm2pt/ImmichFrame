@@ -159,5 +159,82 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
                 throw new HttpRequestException("no route");
         }
+
+        // REGRESSION: the time limit only covered the answer's headers. A calendar that sent its
+        // headers and then its body slowly kept the page on "Checking…" for over a minute.
+        [Test]
+        public async Task ABodyThatNeverEnds_DidntAnswerInTime()
+        {
+            using var http = new HttpClient(new EndlessBody()) { Timeout = TimeSpan.FromMilliseconds(200) };
+            var check = CalendarCheck.Check(http, new CalendarCheckRequestDto { Url = "https://cal.example.test/a.ics" });
+
+            var first = await Task.WhenAny(check, Task.Delay(TimeSpan.FromSeconds(10)));
+
+            Assert.That(first, Is.SameAs(check), "the check gave up within its time limit");
+            Assert.Multiple(() =>
+            {
+                Assert.That(check.Result.Ok, Is.False);
+                Assert.That(check.Result.Message, Does.Contain("didn’t answer in time"));
+            });
+        }
+
+        // REGRESSION: a redirect to file:// made .NET throw UriFormatException, which became a 500.
+        [TestCase(typeof(UriFormatException))]
+        [TestCase(typeof(InvalidOperationException))]
+        [TestCase(typeof(NotSupportedException))]
+        public async Task ALinkThatGoesSomewhereItCantFetch_CantBeReached(Type error)
+        {
+            using var http = new HttpClient(new Throws((Exception)Activator.CreateInstance(error, "bad redirect")!));
+            var result = await CalendarCheck.Check(http, new CalendarCheckRequestDto { Url = "https://cal.example.test/a.ics" });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Ok, Is.False);
+                Assert.That(result.Message, Does.Contain("can’t be reached"));
+            });
+        }
+
+        private sealed class Throws(Exception error) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                throw error;
+        }
+
+        /// <summary>Answers at once, then sends a calendar's first line and nothing more.</summary>
+        private sealed class EndlessBody : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Endless()) });
+        }
+
+        private sealed class Endless : Stream
+        {
+            private bool _sent;
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => 0; set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                if (!_sent)
+                {
+                    _sent = true;
+                    var line = "BEGIN:VCALENDAR\r\n"u8;
+                    line.CopyTo(buffer.Span);
+                    return line.Length;
+                }
+
+                // Like a network stream with nothing more to read: waits until it's cancelled.
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+        }
     }
 }

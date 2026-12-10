@@ -58,7 +58,13 @@ namespace ImmichFrame.WebApi.Helpers
 
         public const int MaxEvents = 20;
 
-        public static async Task<CalendarCheckDto> Check(HttpClient http, CalendarCheckRequestDto request)
+        /// <summary>
+        /// Checks the link within the client's timeout (<see cref="Timeout"/> for the named client),
+        /// which here covers the whole body as well as the answer; <paramref name="aborted"/> stops
+        /// it when the page goes away.
+        /// </summary>
+        public static async Task<CalendarCheckDto> Check(HttpClient http, CalendarCheckRequestDto request,
+            CancellationToken aborted = default)
         {
             var link = (request.Url ?? string.Empty).Trim();
             var split = IcalCalendarService.SplitCredentials(link);
@@ -70,6 +76,8 @@ namespace ImmichFrame.WebApi.Helpers
             }
 
             string text;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+            limit.CancelAfter(http.Timeout);
             try
             {
                 using var message = new HttpRequestMessage(HttpMethod.Get, uri);
@@ -78,7 +86,7 @@ namespace ImmichFrame.WebApi.Helpers
                     message.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(calendar.auth)));
                 }
 
-                using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead);
+                using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, limit.Token);
                 if (!response.IsSuccessStatusCode)
                 {
                     return Failed(DescribeStatus(response.StatusCode));
@@ -89,7 +97,7 @@ namespace ImmichFrame.WebApi.Helpers
                     return Failed(TooLarge);
                 }
 
-                var read = await ReadAtMost(await response.Content.ReadAsStreamAsync(), MaxBytes);
+                var read = await ReadAtMost(await response.Content.ReadAsStreamAsync(limit.Token), MaxBytes, limit.Token);
                 if (read == null)
                 {
                     return Failed(TooLarge);
@@ -97,9 +105,18 @@ namespace ImmichFrame.WebApi.Helpers
 
                 text = read;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or TimeoutException or IOException)
+            catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
             {
-                return Failed(ex is HttpRequestException ? "The calendar’s server can’t be reached. Check the link." : "The calendar’s server didn’t answer in time. Try again later.");
+                return Failed(NoAnswer);
+            }
+            catch (Exception ex) when (ex is TimeoutException or IOException && !aborted.IsCancellationRequested)
+            {
+                return Failed(NoAnswer);
+            }
+            // A redirect to somewhere that isn't a web address (file://) fails before any request.
+            catch (Exception ex) when (ex is HttpRequestException or UriFormatException or InvalidOperationException or NotSupportedException)
+            {
+                return Failed("The calendar’s server can’t be reached. Check the link.");
             }
 
             return Read(text, request.DaysAhead);
@@ -156,6 +173,8 @@ namespace ImmichFrame.WebApi.Helpers
         private const string NotACalendar =
             "That link opens a web page, not a calendar. Use the calendar’s .ics address (its secret or public iCal link).";
 
+        private const string NoAnswer = "The calendar’s server didn’t answer in time. Try again later.";
+
         private const string TooLarge = "That calendar is too large to load.";
 
         internal static string DescribeStatus(HttpStatusCode status) => status switch
@@ -170,13 +189,13 @@ namespace ImmichFrame.WebApi.Helpers
         private static CalendarCheckDto Failed(string message) => new() { Ok = false, Message = message };
 
         /// <summary>The stream as text, or null when it's longer than <paramref name="max"/> bytes.</summary>
-        private static async Task<string?> ReadAtMost(Stream stream, int max)
+        private static async Task<string?> ReadAtMost(Stream stream, int max, CancellationToken cancel)
         {
             await using var _ = stream;
             using var buffer = new MemoryStream();
             var chunk = new byte[81920];
             int count;
-            while ((count = await stream.ReadAsync(chunk)) > 0)
+            while ((count = await stream.ReadAsync(chunk, cancel)) > 0)
             {
                 if (buffer.Length + count > max) return null;
                 buffer.Write(chunk, 0, count);
