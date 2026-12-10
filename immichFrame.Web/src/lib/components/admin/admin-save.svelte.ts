@@ -209,6 +209,9 @@ export class SaveEngine {
 	 * leave event, a field's commit as it blurs) until it's back or edited again. */
 	private closingSent: string | null = null;
 	private closingOk = true;
+	/** The merges made during the undo or redo being sent: what it pushes onto the other stack
+	 * is moved onto them too (see rebaseHistory). */
+	private rebases: { from: string; onto: string }[] = [];
 	/** The edits as they were when saving paused (Cancel): saving resumes once they change. */
 	private pausedAt: string | null = null;
 	private toastId = 0;
@@ -328,9 +331,10 @@ export class SaveEngine {
 		const editor = this.editor;
 		if (!editor.dirty) return true;
 		const now = normalize(editor.settings);
-		// Already sent as the page closes (beforeunload, then pagehide): once is enough. Still
-		// false if that send couldn't outlive the page or has failed since (Stay, then close).
-		if (closing && this.closingSent === now) return this.closingOk && !this.error;
+		// Already sent as the page closes (beforeunload, then pagehide, then visibilitychange):
+		// once is enough. Still false if that send couldn't outlive the page or has failed since
+		// (Stay, then close).
+		if (this.closingSent === now) return this.closingOk && !this.error;
 		if (!closing && this.env.typingIn()) return true;
 		if (
 			this.signedOut ||
@@ -400,8 +404,11 @@ export class SaveEngine {
 			const text = last.whole
 				? SETTINGS_BACK
 				: undoWords(JSON.parse(now), editor.snapshot(), names);
+			this.rebases = [];
 			if ((await this.send({ undoText: text })) === 'saved') {
-				this.redoStack.push({ saved: now, whole: last.whole });
+				const redo = this.carried({ saved: now, whole: last.whole });
+				if (redo) this.redoStack.push(redo);
+				else this.redoStack = [];
 				this.redoDepth = this.redoStack.length;
 			}
 		});
@@ -424,9 +431,12 @@ export class SaveEngine {
 			const text = next.whole
 				? 'Settings changed again'
 				: redoWords(JSON.parse(now), editor.snapshot(), this.env.names);
+			this.rebases = [];
 			if ((await this.send({ redoText: text })) !== 'saved') {
 				// Not done (the bar says why): it can be tried again once that's sorted.
-				this.redoStack.push(next);
+				const again = this.carried(next);
+				if (again) this.redoStack.push(again);
+				else this.redoStack = [];
 				this.redoDepth = this.redoStack.length;
 			}
 		});
@@ -446,6 +456,7 @@ export class SaveEngine {
 		this.theirs = null;
 		this.theirsVersion = null;
 		this.merges = 0;
+		this.rebases = [];
 		this.closingSent = null;
 		this.pausedAt = null;
 		this.note = null;
@@ -486,7 +497,10 @@ export class SaveEngine {
 		this.conflict = 'none';
 		this.pausedAt = null;
 		this.merges = 0;
-		return this.save(this.useMerge());
+		// Said as a merge when anything of theirs is still in what's saved.
+		const merged = !!this.merge()?.keptTheirs;
+		const basedOn = this.useMerge();
+		return this.enqueue(() => this.send({ basedOn, merged }));
 	}
 	/** Puts this page's edits merged into the server's version on the page, and says what the
 	 * save is based on: that version (checked again, so a newer change is caught), or, when the
@@ -494,11 +508,40 @@ export class SaveEngine {
 	private useMerge(): string | true {
 		const merge = this.merge();
 		if (!merge || !this.theirs) return true;
+		this.rebaseHistory(this.editor.saved, this.theirs);
 		this.editor.settings = merge.settings;
 		// What the server holds now is theirs: a newer conflict merges against it.
 		this.editor.saved = this.theirs;
 		this.editor.version++;
 		return this.theirsVersion ?? true;
+	}
+	/**
+	 * The other device's changes now lie under this page's: every step Undo and Redo can take is
+	 * moved onto them (the step's own changes, made over theirs), so going back or forward never
+	 * takes theirs away. A step that changes a setting they changed too can't be moved: it goes,
+	 * with every older one (or, for Redo, the whole stack), as after Reload.
+	 */
+	private rebaseHistory(from: string, onto: string) {
+		this.rebases.push({ from, onto });
+		const move = (entry: UndoEntry) => rebased(entry, from, onto);
+		const undo: UndoEntry[] = [];
+		for (let i = this.undoStack.length - 1; i >= 0; i--) {
+			const moved = move(this.undoStack[i]);
+			if (!moved) break;
+			undo.unshift(moved);
+		}
+		this.undoStack = undo;
+		this.undoDepth = undo.length;
+		const redo = this.redoStack.map(move);
+		this.redoStack = redo.every((e) => e !== null) ? (redo as UndoEntry[]) : [];
+		this.redoDepth = this.redoStack.length;
+	}
+	/** A step taken before the merges made during the undo or redo just sent, moved onto them. */
+	private carried(entry: UndoEntry): UndoEntry | null {
+		let moved: UndoEntry | null = entry;
+		for (const { from, onto } of this.rebases) moved = moved && rebased(moved, from, onto);
+		this.rebases = [];
+		return moved;
 	}
 	/** This page's edits merged into the server's version, when that could be read. */
 	private merge() {
@@ -695,4 +738,11 @@ export class SaveEngine {
 		if (editor.dirty && !this.waitingUndos) this.schedule();
 		return 'saved';
 	}
+}
+
+/** An undo or redo step made on `from`, moved onto `onto`: its own changes over theirs. Null
+ * when it changes a setting `onto` changed too (moving it would undo theirs). */
+function rebased(entry: UndoEntry, from: string, onto: string): UndoEntry | null {
+	const merge = mergeSettings(JSON.parse(from), JSON.parse(entry.saved), JSON.parse(onto));
+	return merge.both.length ? null : { ...entry, saved: normalize(merge.settings) };
 }

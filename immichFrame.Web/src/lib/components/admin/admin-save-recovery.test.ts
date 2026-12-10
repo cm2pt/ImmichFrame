@@ -119,6 +119,26 @@ describe('changed somewhere else', () => {
 		});
 		server.calls[1].answer(saved);
 		await kept;
+		// Their layout is still there: said as a merge, not as theirs replaced.
+		expect(engine.toast).toMatchObject({
+			text: 'Saved, with changes from another device',
+			undo: true
+		});
+	});
+
+	it('Keep Mine where nothing of theirs is left says so', async () => {
+		const { editor, server, engine } = setup({ General: { interval: 10 }, Accounts: [] });
+		await edit(editor, engine, () => (editor.settings.General!.interval = 20));
+		server.calls[0].answer({
+			kind: 'conflict',
+			theirs: { General: { interval: 30 }, Accounts: [] },
+			version: '"8"'
+		});
+		await settle();
+		const kept = engine.keepMine();
+		await settle();
+		server.calls[1].answer(saved);
+		await kept;
 		expect(engine.toast).toMatchObject({ text: 'Kept your changes', undo: true });
 	});
 
