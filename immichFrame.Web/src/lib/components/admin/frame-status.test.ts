@@ -5,6 +5,7 @@ import {
 	screensOnline,
 	SHORT_MAX,
 	TEXT_MAX,
+	troubleCount,
 	troubleSentence
 } from './frame-status';
 
@@ -65,9 +66,9 @@ describe('what the card says is wrong with the accounts', () => {
 	});
 
 	it('counts the accounts when there are several', () => {
-		expect(frameStatus({ accounts: 3, broken: 1, troubles: ['key'], liveScreens: 0 }).text).toBe(
-			'Immich didn’t accept the API key for 1 account. The others still show photos.'
-		);
+		expect(
+			frameStatus({ accounts: 4, broken: 2, troubles: ['connect', 'connect'], liveScreens: 0 }).text
+		).toBe('2 accounts can’t connect to Immich. The others still show photos.');
 		expect(troubleSentence(['key', 'key'], false)).toBe(
 			'Immich didn’t accept the API keys for 2 accounts.'
 		);
@@ -107,6 +108,42 @@ describe('what the card says is wrong with the accounts', () => {
 	});
 });
 
+describe('counting in fewer words', () => {
+	// REGRESSION: when the accounts couldn't be named, the counted sentence and "The other account
+	// still shows photos." ran to four lines on an iPhone.
+	it('a count too long for the card is said in fewer words, naming what still works', () => {
+		expect(
+			frameStatus({
+				accounts: 3,
+				broken: 2,
+				troubles: ['key', 'key'],
+				names: ['Grandma and Grandpa’s Holidays', 'Old Laptop'],
+				working: ['Family'],
+				liveScreens: 0
+			}).text
+		).toBe('Immich didn’t accept 2 API keys. Family still shows photos.');
+		expect(troubleCount(['keyFile'])).toBe('ImmichFrame can’t read 1 key file.');
+		expect(troubleCount(['setup', 'setup'])).toBe('2 accounts aren’t set up.');
+		expect(troubleCount(['setup'])).toBe('1 account isn’t set up.');
+		expect(troubleCount(['key', 'connect'])).toBe('2 accounts need attention.');
+	});
+
+	// Three lines on a 390-point iPhone hold 85 characters of the card's text (measured).
+	it('the shortest count keeps to three lines on a 390-point iPhone', () => {
+		for (const trouble of ['key', 'keyFile', 'setup', 'connect'] as const) {
+			for (const broken of [1, 2, 12]) {
+				const text = frameStatus({
+					accounts: broken + 1,
+					broken,
+					troubles: Array(broken).fill(trouble),
+					liveScreens: 0
+				}).text;
+				expect(text.length, text).toBeLessThanOrEqual(85);
+			}
+		}
+	});
+});
+
 describe('naming the accounts', () => {
 	const card = (over: Partial<Parameters<typeof frameStatus>[0]>) =>
 		frameStatus({ accounts: 2, broken: 1, liveScreens: 0, ...over });
@@ -137,9 +174,7 @@ describe('naming the accounts', () => {
 				names: ['A', 'B', 'C'],
 				working: ['D']
 			}).text
-		).toBe(
-			'Immich didn’t accept the API keys for 3 accounts. The other account still shows photos.'
-		);
+		).toBe('Immich didn’t accept 3 API keys. D still shows photos.');
 		expect(
 			card({ broken: 2, troubles: ['key', 'connect'], names: ['Family', 'Grandma'] }).text
 		).toBe('2 accounts need attention.');
@@ -163,15 +198,29 @@ describe('naming the accounts', () => {
 			names: ['Grandma and Grandpa’s Holidays'],
 			working: ['Family']
 		});
-		expect(long.text).toBe(
-			'Immich didn’t accept the API key for 1 account. The other account still shows photos.'
-		);
+		expect(long.text).toBe('Immich didn’t accept 1 API key. Family still shows photos.');
 		expect(long.short).toBe('1 account needs attention.');
 
 		const usual = card({ troubles: ['key'], names: ['Grandma'], working: ['Family'] });
 		expect(usual.text.length).toBeLessThanOrEqual(TEXT_MAX);
 		expect(usual.short).toBe('Immich didn’t accept Grandma’s API key.');
 		expect(usual.short!.length).toBeLessThanOrEqual(SHORT_MAX);
+
+		// Every account broken: named up to TEXT_MAX characters, counted past it.
+		const only = (name: string) =>
+			card({ accounts: 1, troubles: ['key'], names: [name], working: [] }).text;
+		const fits = 'Grandma and Grandpa’s Summer Holiday 1'; // makes the sentence 70 characters
+		expect(only(fits)).toBe(`Immich didn’t accept ${fits}’s API key.`);
+		expect(only(fits).length).toBe(TEXT_MAX);
+		expect(only(`${fits}2`)).toBe('Immich didn’t accept the account’s API key.');
+		expect(
+			card({
+				broken: 2,
+				troubles: ['key', 'key'],
+				names: ['Grandma and Grandpa’s Holidays', 'Family'],
+				working: []
+			}).text
+		).toBe('Immich didn’t accept the API keys for 2 accounts.');
 
 		// Already short: no short form.
 		const one = card({ accounts: 1, troubles: ['connect'], names: ['Dad'], working: [] });

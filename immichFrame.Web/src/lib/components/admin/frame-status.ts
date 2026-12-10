@@ -46,6 +46,25 @@ export function troubleSentence(troubles: AccountTrouble[], only: boolean): stri
 	}
 }
 
+/**
+ * The same trouble counted in the fewest words ("Immich didn’t accept 2 API keys."), for when the
+ * longer count leaves no room for what still works.
+ */
+export function troubleCount(troubles: AccountTrouble[]): string {
+	const n = troubles.length;
+	if (new Set(troubles).size > 1) return `${plural(n, 'account')} need attention.`;
+	switch (troubles[0]) {
+		case 'key':
+			return `Immich didn’t accept ${plural(n, 'API key')}.`;
+		case 'keyFile':
+			return `ImmichFrame can’t read ${plural(n, 'key file')}.`;
+		case 'setup':
+			return `${plural(n, 'account')} ${n === 1 ? 'isn’t' : 'aren’t'} set up.`;
+		default:
+			return `${plural(n, 'account')} can’t connect to Immich.`;
+	}
+}
+
 /** "Grandma", "Family and Grandma". */
 const both = (names: string[]) => names.join(' and ');
 
@@ -75,7 +94,8 @@ export function namedTrouble(trouble: AccountTrouble, names: string[]): string {
 /**
  * The longest status text, in characters, that keeps the card to three lines: `text` on a phone
  * 375 points wide (and so anywhere wider), `short` on one 320 points wide. Measured with the
- * card's own type; past them the card counts the accounts instead of naming them.
+ * card's own type; past them the card counts the accounts instead of naming them, and past
+ * that counts them in fewer words (which still keeps to three lines 390 points wide).
  */
 export const TEXT_MAX = 70;
 export const SHORT_MAX = 42;
@@ -151,10 +171,14 @@ export function frameStatus({
 			working?.length === left && left <= 2
 				? `${both(working)} still ${left === 1 ? 'shows' : 'show'} photos.`
 				: null;
+		const count = troubleCount(what);
 		const text =
-			[named && namedOthers && `${named} ${namedOthers}`, named && `${named} ${others}`].find(
-				within(TEXT_MAX)
-			) ?? `${troubleSentence(what, false)} ${others}`;
+			[
+				named && namedOthers && `${named} ${namedOthers}`,
+				named && `${named} ${others}`,
+				`${troubleSentence(what, false)} ${others}`,
+				namedOthers && `${count} ${namedOthers}`
+			].find(within(TEXT_MAX)) ?? `${count} ${others}`;
 		return { tone: 'warn', title: 'Showing Some Photos', text, short: short(text), action: check };
 	}
 	if (liveScreens === null)
