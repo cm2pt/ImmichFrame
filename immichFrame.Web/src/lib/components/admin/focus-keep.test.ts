@@ -392,6 +392,25 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 		expect(keeper.settle()).toBe(heading);
 	});
 
+	// REGRESSION: on an iPhone, a tapped Reload took no focus (Safari doesn't focus a tapped
+	// button), so nothing was marked and focus stayed on <body> once the alert went.
+	it('puts focus on the page title after a Reload tapped in an alert', () => {
+		const { doc, keeper, heading } = afterTurnOff();
+		const alert = doc.add(
+			el('div', { role: 'alertdialog', 'data-if-modal': '' }, [el('button', { text: 'Reload' })])
+		);
+		doc.activeElement = doc.body;
+		keeper.replacing(0);
+		expect(keeper.settle()).toBe(WAITING);
+		doc.remove(alert);
+		keeper.replacing(0);
+		expect(keeper.settle()).toBe(heading);
+		// The next replacement with nothing focused and no alert takes nothing again.
+		doc.activeElement = doc.body;
+		keeper.replacing(0);
+		expect(keeper.settle()).toBeNull();
+	});
+
 	it('marks focus afresh for each replacement once the last one has settled', () => {
 		const field = (name: string) =>
 			el('div', { 'data-setting': name }, [el('label', { text: name }), el('input')]);

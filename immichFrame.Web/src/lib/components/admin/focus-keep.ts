@@ -147,6 +147,9 @@ export class FocusKeeper {
 	private before: FocusMark | null = null;
 	/** A replacement is still to settle. */
 	private unsettled = false;
+	/** It came while a sheet or an alert was open (Reload in “Settings changed somewhere
+	 * else”): the page had no focus to keep, and gets some once the alert is gone. */
+	private behindModal = false;
 	/** Set by an undo or Revert: where focus goes once the page has re-rendered, and what had
 	 * focus when it started. */
 	private next: Undoing | null = null;
@@ -212,8 +215,12 @@ export class FocusKeeper {
 	 * WAITING, and is asked again. */
 	settle(): HTMLElement | null | typeof WAITING {
 		const doc = this.doc();
-		if (doc.querySelectorAll('[data-if-modal]').length) return WAITING;
-		this.unsettled = false;
+		if (doc.querySelectorAll('[data-if-modal]').length) {
+			this.behindModal = true;
+			return WAITING;
+		}
+		const behindModal = this.behindModal;
+		this.unsettled = this.behindModal = false;
 		const next = this.next;
 		this.next = null;
 		if (next?.to) {
@@ -222,6 +229,8 @@ export class FocusKeeper {
 			if (!focusLost(active, doc.body) && active !== next.from) return null;
 			return focusMarked(next.to, doc);
 		}
-		return this.before || next ? restoreFocus(this.before, doc) : null;
+		// Safari doesn't focus a tapped button, so a tapped Reload leaves nothing marked: the
+		// page title takes focus then, as after Revert.
+		return this.before || next || behindModal ? restoreFocus(this.before, doc) : null;
 	}
 }
