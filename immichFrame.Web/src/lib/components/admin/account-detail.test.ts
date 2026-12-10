@@ -79,6 +79,28 @@ describe('focus after a failed check', () => {
 	});
 });
 
+describe('a saved key Immich refused, on the account’s page', () => {
+	// REGRESSION: Replace… read only “Replace…”: not that the key is Not Accepted, nor why.
+	it('describes Replace… by the key’s state and the reason', () => {
+		const body = render(AccountDetail, {
+			props: {
+				account: { immichServerUrl: 'http://immich.example:2283', apiKey: 'saved-key:made-up' },
+				status: undefined,
+				problem: 'Immich didn’t accept the API key. Check that it’s copied in full.',
+				ontest: () => {},
+				onedit: () => {},
+				inline: true
+			}
+		}).body;
+		const ids = body.match(/<button[^>]*aria-describedby="([^"]+)"[^>]*>Replace…/)![1].split(' ');
+		const text = (id: string) => body.match(new RegExp(`id="${id}"[^>]*>([^<]*)<`))?.[1];
+		expect(ids.map(text)).toEqual([
+			'Not Accepted',
+			'Immich didn’t accept the API key. Check that it’s copied in full.'
+		]);
+	});
+});
+
 describe('Return in the new-key field', () => {
 	// REGRESSION: Return moved focus to Replace…, and the same key press then pressed it, opening
 	// the field again.

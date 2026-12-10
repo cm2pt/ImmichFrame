@@ -191,6 +191,10 @@
 	let canRetry = $derived(worthRetrying(problem));
 	// Switched to a key file that isn't entered yet: the key's problem no longer applies.
 	let shownProblem = $derived(useFile && !account.apiKeyFile?.trim() ? null : problem);
+	// On the account's page, why it can't connect, under the server and key (not while checking).
+	let problemLine = $derived(
+		inline && !!shownProblem && !keyFileProblem && !(checking && status?.testing)
+	);
 	// In the new account's sheet, a check that failed is said under the server and key group.
 	let sheetProblem = $derived(
 		!inline && status && !status.testing && !status.success ? (status.message ?? null) : null
@@ -330,6 +334,7 @@
 			<span class="flex items-center gap-3">
 				{#if refusedKey}
 					<span
+						id="{uid}-key-state"
 						class="text-[0.9375rem] mac:text-[13px] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
 						>Not Accepted</span
 					>
@@ -337,9 +342,13 @@
 					<span class="text-label-2 text-[0.9375rem] mac:text-[13px] md:text-[0.875rem]">Saved</span
 					>
 				{/if}
+				<!-- While the key is refused, Replace… reads that, and why. -->
 				<button
 					id="{uid}-replace"
 					type="button"
+					aria-describedby={refusedKey
+						? describedBy(`${uid}-key-state`, problemLine && `${uid}-why`)
+						: undefined}
 					class="text-[0.9375rem] mac:text-[13px] text-primary md:text-[0.875rem]"
 					onclick={startReplace}>Replace…</button
 				>
@@ -417,11 +426,12 @@
 			<ActivitySpinner />
 			Checking…
 		</p>
-	{:else if inline && shownProblem && !keyFileProblem}
+	{:else if problemLine}
 		<!-- Why it can't connect, in secondary text with a red dot, and the way to try again. -->
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
 			<span class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 			<p
+				id="{uid}-why"
 				class="text-label-2 min-w-0 flex-1 text-[0.875rem] mac:text-[11px] leading-snug [overflow-wrap:anywhere] md:text-[0.8125rem]"
 			>
 				{shownProblem}
