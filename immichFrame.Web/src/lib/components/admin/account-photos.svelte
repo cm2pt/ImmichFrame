@@ -12,7 +12,7 @@
 	import Sheet from './sheet.svelte';
 	import Segmented from './segmented.svelte';
 	import SettingRow from './setting-row.svelte';
-	import Toggle from './toggle.svelte';
+	import ToggleRow from './toggle-row.svelte';
 
 	interface Props {
 		account: ServerAccountSettings;
@@ -189,59 +189,40 @@
 </script>
 
 <PageCard title="Include" footer={includeFooter}>
-	<SettingRow
+	<ToggleRow
 		title="Favorites"
 		description={library.favoriteCount != null
 			? `${formatCount(library.favoriteCount)} photos with a heart`
 			: 'Photos with a heart'}
-	>
-		{#snippet control()}
-			<Toggle
-				aria-label="Favorites"
-				checked={get('showFavorites')}
-				onCheckedChange={(v) => (account.showFavorites = v)}
-			/>
-		{/snippet}
-	</SettingRow>
-	<SettingRow
+		checked={get('showFavorites')}
+		onchange={(v) => (account.showFavorites = v)}
+	/>
+	<ToggleRow
 		title="In any album"
 		description="Every photo you’ve put in an album, new albums included"
-	>
-		{#snippet control()}
-			<Toggle
-				aria-label="In any album"
-				checked={get('showAssetsInAlbums')}
-				onCheckedChange={(v) => (account.showAssetsInAlbums = v)}
-			/>
-		{/snippet}
-	</SettingRow>
-	<SettingRow
+		checked={get('showAssetsInAlbums')}
+		onchange={(v) => (account.showAssetsInAlbums = v)}
+	/>
+	<ToggleRow
 		title="Memories"
 		description="On this day and birthdays from past years, refreshed daily"
-	>
-		{#snippet control()}
-			<Toggle aria-label="Memories" checked={memoriesOn} onCheckedChange={setMemories} />
-		{/snippet}
-	</SettingRow>
+		checked={memoriesOn}
+		onchange={setMemories}
+	/>
 	{#if memoriesOn}
-		<SettingRow title="On this day" nested>
-			{#snippet control()}
-				<Toggle
-					aria-label="On this day"
-					checked={get('showOnThisDayMemories')}
-					onCheckedChange={(v) => setMemoryKind('showOnThisDayMemories', v)}
-				/>
-			{/snippet}
-		</SettingRow>
-		<SettingRow title="Birthdays" description="People with a birth date in Immich" nested>
-			{#snippet control()}
-				<Toggle
-					aria-label="Birthdays"
-					checked={get('showBirthdayMemories')}
-					onCheckedChange={(v) => setMemoryKind('showBirthdayMemories', v)}
-				/>
-			{/snippet}
-		</SettingRow>
+		<ToggleRow
+			title="On this day"
+			nested
+			checked={get('showOnThisDayMemories')}
+			onchange={(v) => setMemoryKind('showOnThisDayMemories', v)}
+		/>
+		<ToggleRow
+			title="Birthdays"
+			description="People with a birth date in Immich"
+			nested
+			checked={get('showBirthdayMemories')}
+			onchange={(v) => setMemoryKind('showBirthdayMemories', v)}
+		/>
 	{/if}
 	<!-- Albums, people and tags as one row each, Apple-style: the value, and a sheet to change it. -->
 	{#each pickRows as row (row.key)}
@@ -476,24 +457,17 @@
 			/>
 		{/snippet}
 	</SettingRow>
-	<SettingRow title="Videos">
-		{#snippet control()}
-			<Toggle
-				aria-label="Videos"
-				checked={get('showVideos')}
-				onCheckedChange={(v) => (account.showVideos = v)}
-			/>
-		{/snippet}
-	</SettingRow>
-	<SettingRow title="Archived photos" description="Photos hidden from the Immich timeline">
-		{#snippet control()}
-			<Toggle
-				aria-label="Archived photos"
-				checked={get('showArchived')}
-				onCheckedChange={(v) => (account.showArchived = v)}
-			/>
-		{/snippet}
-	</SettingRow>
+	<ToggleRow
+		title="Videos"
+		checked={get('showVideos')}
+		onchange={(v) => (account.showVideos = v)}
+	/>
+	<ToggleRow
+		title="Archived photos"
+		description="Photos hidden from the Immich timeline"
+		checked={get('showArchived')}
+		onchange={(v) => (account.showArchived = v)}
+	/>
 </PageCard>
 
 <!-- A date, or a button naming what "no date" means ("Today"), as Calendar does: an empty date

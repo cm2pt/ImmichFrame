@@ -74,3 +74,9 @@ export function holdFocus(
 		});
 	};
 }
+
+/** Moves a modal to the end of <body>, out of any clipping or stacking parent. */
+export function portal(node: HTMLElement) {
+	document.body.appendChild(node);
+	return { destroy: () => node.remove() };
+}

@@ -6,7 +6,6 @@
 	export interface SearchHit {
 		title: string;
 		page: string;
-		pageTitle: string;
 		/** A screen inside the page (Clock & Captions inside Slideshow & Look). */
 		sub?: 'captions' | 'weather';
 		/** With several accounts, the account a Photos setting belongs to. */
@@ -258,7 +257,6 @@
 		general: GeneralSettings;
 		/** The accounts' names. With more than one, each Photos setting is found once per account. */
 		accounts?: string[];
-		autofocus?: boolean;
 		/** True while there's a query: the results take the place of the sections list. */
 		searching?: boolean;
 		/** The phone's root list shows results as a grouped card; the sidebar as plain rows. */
@@ -274,7 +272,6 @@
 		onpick,
 		general,
 		accounts = [],
-		autofocus = false,
 		searching = $bindable(false),
 		variant = 'sidebar',
 		query = $bindable(''),
@@ -317,7 +314,6 @@
 			.filter((r): r is { entry: Entry; score: number } => r !== null)
 			.sort((a, b) => a.score - b.score)
 			.flatMap(({ entry }) => {
-				const pageTitle = pageTitles[entry.page];
 				const blocked = entry.gate && !entry.gate.ok(general);
 				// A Photos setting belongs to an account: one result per account when there are several.
 				const perAccount =
@@ -327,7 +323,6 @@
 					const hit: SearchHit = {
 						title: entry.title,
 						page: entry.page,
-						pageTitle,
 						sub: entry.sub,
 						account
 					};
@@ -338,7 +333,6 @@
 							? {
 									title: entry.gate!.unlock,
 									page: entry.page,
-									pageTitle,
 									sub: entry.gate!.sub,
 									account
 								}
@@ -354,8 +348,7 @@
 								{
 									title: name,
 									page: 'photos',
-									pageTitle: 'Photos',
-									target: { title: name, page: 'photos', pageTitle: 'Photos', account }
+									target: { title: name, page: 'photos', account }
 								}
 							]
 						: []
@@ -401,10 +394,6 @@
 	$effect(() => {
 		void hits;
 		active = 0;
-	});
-
-	$effect(() => {
-		if (autofocus) input?.focus();
 	});
 
 	// The query and results stay after a pick, as in System Settings and iOS Settings: the next

@@ -115,8 +115,12 @@ export function getPreview(count: number) {
 }
 
 /** The preview image as an object URL; the caller revokes it. */
-export async function getPreviewImageUrl(id: string): Promise<string | null> {
-	const res = await fetch(`/api/Admin/Preview/${encodeURIComponent(id)}/Image`, authOpts());
+export function getPreviewImageUrl(id: string): Promise<string | null> {
+	return objectUrl(`/api/Admin/Preview/${encodeURIComponent(id)}/Image`);
+}
+
+async function objectUrl(path: string): Promise<string | null> {
+	const res = await fetch(path, authOpts());
 	return res.ok ? URL.createObjectURL(await res.blob()) : null;
 }
 
@@ -142,20 +146,26 @@ async function inTurn<T>(task: () => Promise<T>): Promise<T> {
 
 export type ThumbnailKind = 'person' | 'asset';
 
+/** The address and key an account connects with: two accounts with the same one are the same
+ * connection (library requests, connection checks and thumbnails are shared by it). */
+export const connectionOf = (account: ServerAccountSettings) =>
+	JSON.stringify([account.immichServerUrl ?? '', account.apiKey ?? '', account.apiKeyFile ?? '']);
+
 // The server finds an account by its place in the SAVED settings, while the page numbers them
 // as they are being edited (one removed or added shifts the rest). So the page's index is
 // mapped to the saved one by the account's identity, and an unsaved account gets no image.
 const identity = (account: ServerAccountSettings | undefined) =>
-	account
-		? [account.immichServerUrl ?? '', account.apiKey ?? '', account.apiKeyFile ?? ''].join('\n')
-		: null;
+	account ? connectionOf(account) : null;
 let savedAccounts: string[] = [];
 let editedAccounts: () => ServerAccountSettings[] = () => [];
 
-/** After loading or saving: the accounts the server now holds. Forgets the cached images,
- * whose paths now point at other places (the ones on screen stay valid: they're not revoked). */
+/** After loading or saving: the accounts the server now holds. When they changed, forgets the
+ * cached images, whose paths now point at other places (the ones on screen stay valid: they're
+ * not revoked). A save that left the accounts as they were keeps them. */
 export function setSavedAccounts(accounts: ServerAccountSettings[]) {
-	savedAccounts = accounts.map((a) => identity(a) ?? '');
+	const ids = accounts.map((a) => identity(a) ?? '');
+	if (ids.length === savedAccounts.length && ids.every((id, i) => id === savedAccounts[i])) return;
+	savedAccounts = ids;
 	thumbnails.clear();
 }
 
@@ -173,10 +183,7 @@ function savedIndex(editedIndex: number): number | null {
 function cachedImage(path: string): Promise<string | null> {
 	let url = thumbnails.get(path);
 	if (!url) {
-		url = inTurn(async () => {
-			const res = await fetch(path, authOpts());
-			return res.ok ? URL.createObjectURL(await res.blob()) : null;
-		}).catch(() => null);
+		url = inTurn(() => objectUrl(path)).catch(() => null);
 		thumbnails.set(path, url);
 	}
 	return url;

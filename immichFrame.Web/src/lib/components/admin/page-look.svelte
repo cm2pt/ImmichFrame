@@ -2,7 +2,6 @@
 	import { tick } from 'svelte';
 	import { weatherPlace } from './weather-place.svelte';
 	import PopupSelect from './popup-select.svelte';
-	import Toggle from './toggle.svelte';
 	import Glyph from './glyph.svelte';
 	import FieldRow from './field-row.svelte';
 	import { languageCodes, languageName, sameLanguage } from './language-names';
@@ -11,12 +10,12 @@
 	import { calendarKey, isCalendarLink, isFullWebAddress, isLatLong } from './admin-editor.svelte';
 	import { isColour, isLanguage, isTextSize } from './admin-rules';
 	import { radioGroup } from './radio-group';
-	import { generalField } from './admin-fields';
 	import PageCard from './page-card.svelte';
 	import Sheet from './sheet.svelte';
 	import Segmented from './segmented.svelte';
-	import SettingField from './setting-field.svelte';
+	import FormatField from './format-field.svelte';
 	import SettingRow from './setting-row.svelte';
+	import ToggleRow from './toggle-row.svelte';
 	import * as adminApi from '$lib/services/admin';
 
 	interface Props {
@@ -492,58 +491,47 @@
 <div class="flex flex-col gap-6">
 	{#if captions}
 		<PageCard title="Show" footer="Shown in the corners of every slide.">
-			<SettingRow title="Clock" description="With today’s date, and the weather when it’s set up">
-				{#snippet control()}
-					<Toggle
-						aria-label="Clock"
-						checked={get('showClock')}
-						onCheckedChange={(v) => (general.showClock = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+			<ToggleRow
+				title="Clock"
+				description="With today’s date, and the weather when it’s set up"
+				checked={get('showClock')}
+				onchange={(v) => (general.showClock = v)}
+			/>
 			{#if get('showClock')}
 				<SettingRow title="Time format" nested>
-					{#snippet control()}<SettingField
-							field={generalField('clockFormat', '')}
+					{#snippet control()}<FormatField
+							key="clockFormat"
 							name="Time format"
 							{target}
 						/>{/snippet}
 				</SettingRow>
 				<SettingRow title="Date format" nested>
-					{#snippet control()}<SettingField
-							field={generalField('clockDateFormat', '')}
+					{#snippet control()}<FormatField
+							key="clockDateFormat"
 							name="Date format"
 							{target}
 						/>{/snippet}
 				</SettingRow>
 			{/if}
-			<SettingRow title="Date taken">
-				{#snippet control()}
-					<Toggle
-						aria-label="Date taken"
-						checked={get('showPhotoDate')}
-						onCheckedChange={(v) => (general.showPhotoDate = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+			<ToggleRow
+				title="Date taken"
+				checked={get('showPhotoDate')}
+				onchange={(v) => (general.showPhotoDate = v)}
+			/>
 			{#if get('showPhotoDate')}
 				<SettingRow title="Date taken format" nested>
-					{#snippet control()}<SettingField
-							field={generalField('photoDateFormat', '')}
+					{#snippet control()}<FormatField
+							key="photoDateFormat"
 							name="Date taken format"
 							{target}
 						/>{/snippet}
 				</SettingRow>
 			{/if}
-			<SettingRow title="Place">
-				{#snippet control()}
-					<Toggle
-						aria-label="Place"
-						checked={get('showImageLocation')}
-						onCheckedChange={(v) => (general.showImageLocation = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+			<ToggleRow
+				title="Place"
+				checked={get('showImageLocation')}
+				onchange={(v) => (general.showImageLocation = v)}
+			/>
 			{#if get('showImageLocation')}
 				<SettingRow title="Place format" nested>
 					{#snippet control()}<PopupSelect
@@ -569,62 +557,38 @@
 						/>{/snippet}
 				</SettingRow>
 			{/if}
-			<SettingRow title="People">
-				{#snippet control()}
-					<Toggle
-						aria-label="People"
-						checked={get('showPeopleDesc')}
-						onCheckedChange={(v) => (general.showPeopleDesc = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+			<ToggleRow
+				title="People"
+				checked={get('showPeopleDesc')}
+				onchange={(v) => (general.showPeopleDesc = v)}
+			/>
 			{#if get('showPeopleDesc')}
-				<SettingRow
+				<ToggleRow
 					title="Ages"
 					description="How old each person was, from birthdays in Immich"
 					nested
-				>
-					{#snippet control()}
-						<Toggle
-							aria-label="Ages"
-							checked={get('showPeopleAge')}
-							onCheckedChange={(v) => (general.showPeopleAge = v)}
-						/>
-					{/snippet}
-				</SettingRow>
+					checked={get('showPeopleAge')}
+					onchange={(v) => (general.showPeopleAge = v)}
+				/>
 			{/if}
-			<SettingRow title="Album name">
-				{#snippet control()}
-					<Toggle
-						aria-label="Album name"
-						checked={get('showAlbumName')}
-						onCheckedChange={(v) => (general.showAlbumName = v)}
-					/>
-				{/snippet}
-			</SettingRow>
-			<SettingRow title="Tags">
-				{#snippet control()}
-					<Toggle
-						aria-label="Tags"
-						checked={get('showTagsDesc')}
-						onCheckedChange={(v) => (general.showTagsDesc = v)}
-					/>
-				{/snippet}
-			</SettingRow>
-			<SettingRow
+			<ToggleRow
+				title="Album name"
+				checked={get('showAlbumName')}
+				onchange={(v) => (general.showAlbumName = v)}
+			/>
+			<ToggleRow
+				title="Tags"
+				checked={get('showTagsDesc')}
+				onchange={(v) => (general.showTagsDesc = v)}
+			/>
+			<ToggleRow
 				title="Description"
 				description={get('showImageDesc')
 					? 'The photo’s description in Immich. Cameras often fill it with file names like DJI_0073.JPG'
 					: 'The photo’s description in Immich'}
-			>
-				{#snippet control()}
-					<Toggle
-						aria-label="Description"
-						checked={get('showImageDesc')}
-						onCheckedChange={(v) => (general.showImageDesc = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+				checked={get('showImageDesc')}
+				onchange={(v) => (general.showImageDesc = v)}
+			/>
 		</PageCard>
 
 		<PageCard title="Text and colors">
@@ -961,18 +925,12 @@
 								/>
 							{/snippet}
 						</SettingRow>
-						<SettingRow
+						<ToggleRow
 							title="Weather description"
 							description="e.g. “light rain” under the temperature"
-						>
-							{#snippet control()}
-								<Toggle
-									aria-label="Weather description"
-									checked={get('showWeatherDescription')}
-									onCheckedChange={(v) => (general.showWeatherDescription = v)}
-								/>
-							{/snippet}
-						</SettingRow>
+							checked={get('showWeatherDescription')}
+							onchange={(v) => (general.showWeatherDescription = v)}
+						/>
 					{/if}
 				</div>
 			{/if}
@@ -1112,15 +1070,11 @@
 						>{/if}
 				{/snippet}
 			</SettingRow>
-			<SettingRow title="Progress bar">
-				{#snippet control()}
-					<Toggle
-						aria-label="Progress bar"
-						checked={get('showProgressBar')}
-						onCheckedChange={(v) => (general.showProgressBar = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+			<ToggleRow
+				title="Progress bar"
+				checked={get('showProgressBar')}
+				onchange={(v) => (general.showProgressBar = v)}
+			/>
 		</PageCard>
 
 		<PageCard
@@ -1181,18 +1135,12 @@
 					/>
 				{/snippet}
 			</SettingRow>
-			<SettingRow
+			<ToggleRow
 				title="Full resolution"
 				description="Sharper on big screens. Needs Full-size images turned on in Immich"
-			>
-				{#snippet control()}
-					<Toggle
-						aria-label="Full resolution"
-						checked={get('useFullResolution')}
-						onCheckedChange={(v) => (general.useFullResolution = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+				checked={get('useFullResolution')}
+				onchange={(v) => (general.useFullResolution = v)}
+			/>
 			<SettingRow title="Movement">
 				{#snippet control()}
 					<Segmented
@@ -1208,15 +1156,11 @@
 					/>
 				{/snippet}
 			</SettingRow>
-			<SettingRow title="Video sound">
-				{#snippet control()}
-					<Toggle
-						aria-label="Video sound"
-						checked={get('playAudio')}
-						onCheckedChange={(v) => (general.playAudio = v)}
-					/>
-				{/snippet}
-			</SettingRow>
+			<ToggleRow
+				title="Video sound"
+				checked={get('playAudio')}
+				onchange={(v) => (general.playAudio = v)}
+			/>
 		</PageCard>
 
 		<PageCard title="On the photo" footer="What shows in the corners of every slide.">

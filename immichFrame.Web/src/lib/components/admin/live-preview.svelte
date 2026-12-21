@@ -4,7 +4,7 @@
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
-	import { holdFocus } from './modal-focus';
+	import { holdFocus, portal } from './modal-focus';
 	import { formatExample } from './format-presets';
 	import type { AdminPreview } from './admin-preview.svelte';
 
@@ -59,10 +59,6 @@
 
 	// The side column is sticky, which traps fixed children under the header; render the
 	// large preview at the end of <body> instead.
-	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
-		return { destroy: () => node.remove() };
-	}
 
 	let now = $state(new Date());
 	let slide = $state(0);

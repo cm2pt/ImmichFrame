@@ -27,24 +27,11 @@ namespace ImmichFrame.WebApi.Helpers
                 _settings = settings;
             }
 
-            private bool IsAuthenticated(HttpRequest request)
-            {
-                var secret = _settings.AuthenticationSecret;
-                if (string.IsNullOrEmpty(secret))
-                {
-                    return true;
-                }
-
-                var header = request.Headers.Authorization.ToString();
-                return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-                    && header["Bearer ".Length..].Trim() == secret;
-            }
-
-            private static bool SentSecret(HttpRequest request)
+            /// <summary>The secret a request sent as "Authorization: Bearer …", or null.</summary>
+            private static string? BearerToken(HttpRequest request)
             {
                 var header = request.Headers.Authorization.ToString();
-                return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-                    && header["Bearer ".Length..].Trim().Length > 0;
+                return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
             }
 
             public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
@@ -55,13 +42,15 @@ namespace ImmichFrame.WebApi.Helpers
                 {
                     var userAgent = request.Headers.UserAgent.FirstOrDefault();
                     var address = context.HttpContext.Connection.RemoteIpAddress?.ToString();
-                    if (IsAuthenticated(request))
+                    var secret = _settings.AuthenticationSecret;
+                    var sent = BearerToken(request);
+                    if (string.IsNullOrEmpty(secret) || sent == secret)
                     {
                         await _registry.RecordAsync(clientIdentifier, userAgent, address);
                     }
                     else
                     {
-                        _registry.RecordRejected(clientIdentifier, userAgent, address, SentSecret(request));
+                        _registry.RecordRejected(clientIdentifier, userAgent, address, !string.IsNullOrEmpty(sent));
                     }
                 }
 

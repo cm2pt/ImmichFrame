@@ -2,7 +2,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { holdFocus } from './modal-focus';
+	import { holdFocus, portal } from './modal-focus';
 
 	interface Props {
 		title: string;
@@ -39,10 +39,6 @@
 	const returnId = untrack(() => returnFocusTo);
 
 	// At the end of <body>, so no sticky or transformed parent can trap it.
-	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
-		return { destroy: () => node.remove() };
-	}
 
 	$effect(() => {
 		const timer = setTimeout(() => panel?.focus(), 30);

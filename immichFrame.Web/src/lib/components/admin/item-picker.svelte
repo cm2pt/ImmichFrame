@@ -3,7 +3,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import Btn from './btn.svelte';
-	import { holdFocus } from './modal-focus';
+	import { holdFocus, portal } from './modal-focus';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import Thumbnail from './thumbnail.svelte';
@@ -182,10 +182,6 @@
 	}
 
 	// At the end of <body>, so no parent can clip it, and with the admin's styles.
-	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
-		return { destroy: () => node.remove() };
-	}
 	function focusOnMount(node: HTMLInputElement) {
 		// Not on a phone: the keyboard would cover half the sheet before anything is chosen.
 		// A frame later, once the portal has moved the panel (moving a node drops its focus).

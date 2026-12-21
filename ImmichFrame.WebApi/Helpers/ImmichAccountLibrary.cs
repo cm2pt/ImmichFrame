@@ -76,9 +76,7 @@ namespace ImmichFrame.WebApi.Helpers
 
         public static async Task<AccountLibraryDto> Load(IAccountSettings account, IHttpClientFactory httpClientFactory)
         {
-            var httpClient = httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
-            httpClient.UseApiKey(account.ApiKey);
-            var immichApi = new ImmichApi(account.ImmichServerUrl, httpClient);
+            var immichApi = httpClientFactory.CreateImmichApi(account.ImmichServerUrl, account.ApiKey);
 
             using var cts = new CancellationTokenSource(RequestTimeout);
             var token = cts.Token;
@@ -213,9 +211,7 @@ namespace ImmichFrame.WebApi.Helpers
         /// </summary>
         public static async Task<MatchingCountDto> CountMatching(IAccountSettings account, IHttpClientFactory httpClientFactory)
         {
-            var httpClient = httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
-            httpClient.UseApiKey(account.ApiKey);
-            var immichApi = new ImmichApi(account.ImmichServerUrl, httpClient);
+            var immichApi = httpClientFactory.CreateImmichApi(account.ImmichServerUrl, account.ApiKey);
             using var cts = new CancellationTokenSource(RequestTimeout);
             var token = cts.Token;
 

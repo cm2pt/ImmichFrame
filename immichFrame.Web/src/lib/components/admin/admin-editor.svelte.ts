@@ -14,18 +14,19 @@ export class AdminEditor {
 	/** Bumped whenever the document is replaced, so editors with local state remount. */
 	version = $state(0);
 
-	dirty = $derived(normalize(this.settings) !== this.saved);
+	/** The document as saving would send it, serialized once per change. */
+	private current = $derived(normalize(this.settings));
+	private savedFlat = $derived(flatten(JSON.parse(this.saved)));
+
+	dirty = $derived(this.current !== this.saved);
 
 	/** The individual settings that differ from the saved copy, as flat keys
 	 * ("General.showClock", "Accounts.0.albums", "Accounts.length"). */
 	changedKeys = $derived.by(() => {
 		if (!this.dirty) return [];
-		const before = flatten(JSON.parse(this.saved));
-		const after = flatten(JSON.parse(normalize(this.settings)));
-		const keys = [...Object.keys(before), ...Object.keys(after)].filter(
-			(k, i, all) => all.indexOf(k) === i
-		);
-		return keys.filter((key) => before[key] !== after[key]);
+		const before = this.savedFlat;
+		const after = flatten(JSON.parse(this.current));
+		return Object.keys({ ...before, ...after }).filter((key) => before[key] !== after[key]);
 	});
 
 	/** How many settings on screen differ from the saved copy (for "3 unsaved changes"): some

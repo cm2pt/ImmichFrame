@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.WebApi.Database;
@@ -248,12 +250,13 @@ public class SettingsService : ISettingsProvider
             return;
         }
 
+        var source = DetectImportSource();
         db.SettingsDocuments.Add(new SettingsDocument
         {
             Id = 1,
             Json = Serialize(raw),
             UpdatedAtUtc = DateTime.UtcNow,
-            ImportedFrom = DetectImportSource(),
+            ImportedFrom = source,
             Version = 1
         });
         await db.SaveChangesAsync();
@@ -261,7 +264,6 @@ public class SettingsService : ISettingsProvider
         _raw = raw;
         _version = 1;
         _current = validated;
-        var source = DetectImportSource();
         _logger.LogInformation("Imported existing configuration ({source}) into the database. The database is now the source of truth; later changes to the file are ignored.", source);
         _logger.LogInformation(
             "To keep {source} as the source of truth and disable the admin UI, set {env}=file and restart. The config directory can then be read-only.",
@@ -329,14 +331,13 @@ public class SettingsService : ISettingsProvider
     /// </summary>
     internal static void CheckAdminInput(ServerSettings raw)
     {
-        static bool IsWebAddress(string? value) => IsWebLink(value);
 
         var accounts = raw.AccountsImpl?.ToList() ?? [];
         for (var i = 0; i < accounts.Count; i++)
         {
             var account = accounts[i];
             var name = CleanName(account.Name) is { Length: > 0 } clean ? clean : $"Account {i + 1}";
-            if (!IsWebAddress(account.ImmichServerUrl))
+            if (!IsWebLink(account.ImmichServerUrl))
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
             if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
                 throw new SettingsNotValidException($"{name}: there’s no key file at {account.ApiKeyFile} on the ImmichFrame server.");
@@ -376,7 +377,7 @@ public class SettingsService : ISettingsProvider
         {
             if (value < min || value > max || (whole && value != Math.Floor(value)))
                 throw new SettingsNotValidException(
-                    $"“{row}” must be {(whole ? "a whole" : "a")} number of {unit} from {min.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} to {max.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)}.");
+                    $"“{row}” must be {(whole ? "a whole" : "a")} number of {unit} from {min.ToString("N0", CultureInfo.InvariantCulture)} to {max.ToString("N0", CultureInfo.InvariantCulture)}.");
         }
         void OneOf(string? value, string what, params string[] allowed)
         {
@@ -398,15 +399,15 @@ public class SettingsService : ISettingsProvider
             throw new SettingsNotValidException("The text size must be a CSS size, like 17px.");
         if (!IsLanguage(general.Language ?? ""))
             throw new SettingsNotValidException("The language isn’t one the frame can show.");
-        if (!string.IsNullOrWhiteSpace(general.WeatherIconUrl) && !IsWebAddress(general.WeatherIconUrl.Replace("{IconId}", "x")))
+        if (!string.IsNullOrWhiteSpace(general.WeatherIconUrl) && !IsWebLink(general.WeatherIconUrl.Replace("{IconId}", "x")))
             throw new SettingsNotValidException("The weather icon address must be a web address.");
         // webcal:// is https:// for a calendar app, so "webcal://x" and "https://x" are one calendar
         // (listed twice, its events would show twice).
         var calendarsSeen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var calendar in general.Webcalendars ?? [])
         {
-            var asHttp = System.Text.RegularExpressions.Regex.Replace(calendar ?? "", "^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?://", "https://");
-            if (!IsWebAddress(asHttp))
+            var asHttp = WebcalAsHttps(calendar ?? "");
+            if (!IsWebLink(asHttp))
                 throw new SettingsNotValidException($"The calendar “{calendar}” isn’t a link (https:// or webcal://).");
             if (!calendarsSeen.Add(CalendarKey(asHttp)))
                 throw new SettingsNotValidException($"The calendar “{calendar}” is listed twice.");
@@ -426,7 +427,7 @@ public class SettingsService : ISettingsProvider
             if (!string.IsNullOrEmpty(pattern) && !IsDateFnsPattern(pattern))
                 throw new SettingsNotValidException($"{what} can’t be read: letters must be date codes, other text in 'quotes'.");
         }
-        if (!string.IsNullOrWhiteSpace(general.Webhook) && !IsWebAddress(general.Webhook))
+        if (!string.IsNullOrWhiteSpace(general.Webhook) && !IsWebLink(general.Webhook))
             throw new SettingsNotValidException("The webhook must be a web address, like https://example.com/hook.");
         if (!string.IsNullOrWhiteSpace(general.WeatherLatLong) && !IsLatLong(general.WeatherLatLong))
             throw new SettingsNotValidException("The weather location must be latitude, longitude, like 38.72, -9.14.");
@@ -443,9 +444,9 @@ public class SettingsService : ISettingsProvider
         // valid patterns; then the format tokens, where an unquoted letter must be one of its
         // formatters and D, DD, YY and YYYY throw without extra options.
         const string formatters = "GyYRuQqMLwIdDEeciabBhHKkmsSXxOztT";
-        var longTokens = System.Text.RegularExpressions.Regex.Matches(pattern, @"P+p+|P+|p+|''|'(''|[^'])+('|\z)|.", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var longTokens = Regex.Matches(pattern, @"P+p+|P+|p+|''|'(''|[^'])+('|\z)|.", RegexOptions.Singleline);
         var rest = string.Concat(longTokens.Select(m => m.Value[0] is 'P' or 'p' ? "" : m.Value));
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(rest, @"[yYQqMLwIdDecihHKkms]o|([A-Za-z0-9_])\1*|''|'(''|[^'])+('|\z)|.", System.Text.RegularExpressions.RegexOptions.Singleline))
+        foreach (Match m in Regex.Matches(rest, @"[yYQqMLwIdDecihHKkms]o|([A-Za-z0-9_])\1*|''|'(''|[^'])+('|\z)|.", RegexOptions.Singleline))
         {
             var token = m.Value;
             var first = token[0];
@@ -465,9 +466,9 @@ public class SettingsService : ISettingsProvider
     private static readonly HashSet<string> ColourNames = new("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent".Split(' '), StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Languages = new("af ar arDZ arEG arMA arSA arTN az be beTarask bg bn bs ca ckb cs cy da de deAT el en enAU enCA enGB enIE enIN enNZ enUS enZA eo es et eu faIR fi fr frCA frCH fy gd gl gu he hi hr ht hu hy id is it itCH ja jaHira ka kk km kn ko lb lt lv mk mn ms mt nb nl nlBE nn oc pl pt ptBR ro ru se sk sl sq sr srLatn sv ta te th tr ug uk uz uzCyrl vi zhCN zhHK zhTW".Split(' '), StringComparer.Ordinal);
 
-    private static readonly System.Text.RegularExpressions.Regex WebLink = new(
+    private static readonly Regex WebLink = new(
         @"^[Hh][Tt][Tt][Pp][Ss]?://([^\s\u0085\uFEFF\\/?#@]+@)?([A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*|\[[0-9A-Fa-f:.]+\])(:([0-9]{1,5}))?([/?#][^\s\u0085\uFEFF\\]*)?\z",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A web address the frame and the page both read the same way (admin-rules.ts isWebLink):
@@ -524,12 +525,11 @@ public class SettingsService : ISettingsProvider
 
     /// <summary>One calendar however its link is written (admin-editor.svelte.ts calendarKey): webcal://
     /// is https://, and the scheme and host name ignore case.</summary>
-    internal static string CalendarKey(string url)
-    {
-        var asHttp = System.Text.RegularExpressions.Regex.Replace(url, "^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?://", "https://");
-        return System.Text.RegularExpressions.Regex.Replace(asHttp, "^([A-Za-z]+://)([^/?#]*)",
+    internal static string CalendarKey(string url) =>
+        Regex.Replace(WebcalAsHttps(url), "^([A-Za-z]+://)([^/?#]*)",
             m => m.Groups[1].Value.ToLowerInvariant() + m.Groups[2].Value.ToLowerInvariant());
-    }
+
+    private static string WebcalAsHttps(string url) => Regex.Replace(url, "^[Ww][Ee][Bb][Cc][Aa][Ll][Ss]?://", "https://");
 
     /// <summary>
     /// A key file's content, trimmed; null when it can't be read (permissions, gone since the
@@ -561,20 +561,19 @@ public class SettingsService : ISettingsProvider
 
     /// <summary>A CSS size the frame can use: "17px", "1.2rem", "110%".</summary>
     internal static bool IsTextSize(string value) =>
-        System.Text.RegularExpressions.Regex.IsMatch(value, @"^[0-9]+(\.[0-9]+)?(px|rem|em|%)\z");
+        Regex.IsMatch(value, @"^[0-9]+(\.[0-9]+)?(px|rem|em|%)\z");
 
     /// <summary>A language the frame has a locale for: "pt", "ptBR" or "pt-BR" (one hyphen, after the language).</summary>
     internal static bool IsLanguage(string value) =>
         Languages.Contains(value)
-        || (System.Text.RegularExpressions.Regex.IsMatch(value, @"^[a-z]{2,3}-[A-Za-z]+\z") && Languages.Contains(value.Replace("-", "")));
+        || (Regex.IsMatch(value, @"^[a-z]{2,3}-[A-Za-z]+\z") && Languages.Contains(value.Replace("-", "")));
 
     /// <summary>A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a CSS colour name.</summary>
-    internal static bool IsColour(string value)
+    internal static bool IsColour(string v)
     {
-        var v = value;
-        return System.Text.RegularExpressions.Regex.IsMatch(v, @"^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\z")
-               || System.Text.RegularExpressions.Regex.IsMatch(v, @"^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\([^)]*\)\z")
-               || (System.Text.RegularExpressions.Regex.IsMatch(v, @"^[A-Za-z]+\z") && ColourNames.Contains(v));
+        return Regex.IsMatch(v, @"^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\z")
+               || Regex.IsMatch(v, @"^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\([^)]*\)\z")
+               || (Regex.IsMatch(v, @"^[A-Za-z]+\z") && ColourNames.Contains(v));
     }
 
     /// <summary>"38.72,-9.14" or "38.72, -9.14": two numbers, within the ranges a place can have.</summary>
@@ -582,11 +581,10 @@ public class SettingsService : ISettingsProvider
     {
         var parts = value.Split(',').Select(p => p.Trim(' ', '\t')).ToArray();
         // The same format the page accepts (no exponents, no thousands separators).
-        if (parts.Length != 2 || parts.Any(p => !System.Text.RegularExpressions.Regex.IsMatch(p, @"^[+-]?[0-9]+(\.[0-9]+)?\z")))
+        if (parts.Length != 2 || parts.Any(p => !Regex.IsMatch(p, @"^[+-]?[0-9]+(\.[0-9]+)?\z")))
             return false;
-        return parts.Length == 2
-               && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat)
-               && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lon)
+        return double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat)
+               && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon)
                && lat is >= -90 and <= 90 && lon is >= -180 and <= 180;
     }
 
@@ -809,6 +807,8 @@ public class SettingsService : ISettingsProvider
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16]
             .ToLowerInvariant();
 
+    public static bool IsSavedKey([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) => value?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) == true;
+
     internal static string MaskKey(string key) => SavedKeyPrefix + Fingerprint(key);
 
     /// <summary>The settings for the admin page: as <see cref="GetRawSettings"/>, with each Immich
@@ -847,7 +847,7 @@ public class SettingsService : ISettingsProvider
 
     private static string? ResolveFrom(string? value, IEnumerable<string?> keys)
     {
-        if (value == null || !value.StartsWith(SavedKeyPrefix, StringComparison.Ordinal)) return value;
+        if (!IsSavedKey(value)) return value;
         var fingerprint = value[SavedKeyPrefix.Length..];
         return keys.FirstOrDefault(k => !string.IsNullOrEmpty(k) && Fingerprint(k) == fingerprint);
     }
@@ -890,13 +890,13 @@ public class SettingsService : ISettingsProvider
 
         foreach (var account in raw.AccountsImpl ?? new List<ServerAccountSettings>())
         {
-            if (account.ApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) != true) continue;
+            if (!IsSavedKey(account.ApiKey)) continue;
             account.ApiKey = await Resolve(account.ApiKey)
                 ?? throw new SettingsNotValidException(
                     $"{(string.IsNullOrWhiteSpace(account.Name) ? "An account" : CleanName(account.Name))}: its saved API key was changed somewhere else. Reload the page, then try again.");
         }
         if (raw.GeneralSettingsImpl is { } general
-            && general.WeatherApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) == true)
+            && IsSavedKey(general.WeatherApiKey))
         {
             general.WeatherApiKey = await Resolve(general.WeatherApiKey)
                 ?? throw new SettingsNotValidException(

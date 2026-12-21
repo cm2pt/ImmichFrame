@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Btn from './btn.svelte';
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import PageCard from './page-card.svelte';
 	import Glyph from './glyph.svelte';
 	import type { ServerAccountSettings, SettingsHistoryEntryDto } from '$lib/immichFrameApi';
@@ -40,7 +40,7 @@
 		}
 	}
 
-	onMount(load);
+	// Runs on mount too.
 	$effect(() => {
 		void refreshKey;
 		load();

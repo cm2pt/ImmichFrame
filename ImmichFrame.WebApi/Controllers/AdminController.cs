@@ -148,7 +148,7 @@ namespace ImmichFrame.WebApi.Controllers
         {
             // Secrets in the body: keep them out of browser and proxy caches.
             Response.Headers.CacheControl = "no-store";
-            Response.Headers.ETag = $"\"{_settingsService.CurrentVersion}\"";
+            SetETag(_settingsService.CurrentVersion);
             return _settingsService.GetSettingsForAdmin();
         }
 
@@ -173,36 +173,20 @@ namespace ImmichFrame.WebApi.Controllers
             catch (SettingsConflictException ex)
             {
                 _logger.LogWarning("Refused a settings update made from an older version (now {version})", ex.CurrentVersion);
-                Response.Headers.ETag = $"\"{ex.CurrentVersion}\"";
+                SetETag(ex.CurrentVersion);
                 return Problem(detail: "The settings were changed somewhere else since this page loaded them.", statusCode: StatusCodes.Status409Conflict);
             }
-            Response.Headers.ETag = $"\"{_settingsService.CurrentVersion}\"";
+            SetETag(_settingsService.CurrentVersion);
 
-            // Non-blocking checks: saving is allowed even if a server is currently unreachable
-            // (e.g. pre-provisioning), but the admin should know about it.
-            var checks = await Task.WhenAll(validated.Accounts
-                .Select(account => ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
-
-            return Ok(new SettingsUpdateResultDto
-            {
-                Warnings = AccountWarnings(validated.Accounts, checks)
-            });
+            return Ok(await WarningsFor(validated.Accounts));
         }
 
         [HttpPost("Settings/TestAccount", Name = "TestAccount")]
         public async Task<AccountTestResultDto> TestAccount([FromBody] ServerAccountSettings account)
         {
-            if (!UseSavedKey(account))
+            if (PrepareAccount(account, ex => ImmichErrors.DescribeSettings(ex, account.ApiKeyFile)) is { } error)
             {
-                return new AccountTestResultDto { Success = false, Message = KeyForOtherServer };
-            }
-            try
-            {
-                account.ValidateAndInitialize(); // resolves ApiKeyFile if given
-            }
-            catch (Exception ex)
-            {
-                return new AccountTestResultDto { Success = false, Message = ImmichErrors.DescribeSettings(ex, account.ApiKeyFile) };
+                return new AccountTestResultDto { Success = false, Message = error };
             }
 
             var check = await ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory);
@@ -225,17 +209,9 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Library", Name = "GetAccountLibrary")]
         public async Task<AccountLibraryDto> GetAccountLibrary([FromBody] ServerAccountSettings account)
         {
-            if (!UseSavedKey(account))
+            if (PrepareAccount(account, ex => ImmichErrors.DescribeSettings(ex, account.ApiKeyFile)) is { } error)
             {
-                return new AccountLibraryDto { Success = false, Message = KeyForOtherServer };
-            }
-            try
-            {
-                account.ValidateAndInitialize(); // resolves ApiKeyFile if given
-            }
-            catch (Exception ex)
-            {
-                return new AccountLibraryDto { Success = false, Message = ImmichErrors.DescribeSettings(ex, account.ApiKeyFile) };
+                return new AccountLibraryDto { Success = false, Message = error };
             }
 
             return await ImmichAccountLibrary.Load(account, _httpClientFactory);
@@ -248,17 +224,9 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Library/Count", Name = "CountMatchingAssets")]
         public async Task<MatchingCountDto> CountMatchingAssets([FromBody] ServerAccountSettings account)
         {
-            if (!UseSavedKey(account))
+            if (PrepareAccount(account, ex => ex.Message) is { } error)
             {
-                return new MatchingCountDto { Message = KeyForOtherServer };
-            }
-            try
-            {
-                account.ValidateAndInitialize(); // resolves ApiKeyFile if given
-            }
-            catch (Exception ex)
-            {
-                return new MatchingCountDto { Message = ex.Message };
+                return new MatchingCountDto { Message = error };
             }
 
             return await ImmichAccountLibrary.CountMatching(account, _httpClientFactory);
@@ -367,12 +335,7 @@ namespace ImmichFrame.WebApi.Controllers
                 return Problem(detail: $"Settings version {version} is not in the history.", statusCode: StatusCodes.Status404NotFound);
             }
 
-            var checks = await Task.WhenAll(restored.Accounts
-                .Select(account => ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
-            return Ok(new SettingsUpdateResultDto
-            {
-                Warnings = AccountWarnings(restored.Accounts, checks)
-            });
+            return Ok(await WarningsFor(restored.Accounts));
         }
 
         /// <summary>
@@ -450,20 +413,43 @@ namespace ImmichFrame.WebApi.Controllers
             "The saved API key belongs to another server address. Enter the key again to use it with this address.";
 
         /// <summary>
-        /// Puts the real key in place of a placeholder, but only the key of a saved account on the
-        /// same server: a saved key is never sent to an address that came in with the request.
-        /// False when the placeholder stands for no key on that server.
+        /// Readies account settings from the page for a call to Immich: puts the real key in place
+        /// of a placeholder (only the key of a saved account on the same server, so a saved key is
+        /// never sent to an address that came in with the request) and resolves ApiKeyFile.
+        /// Returns why it can't be used, or null.
         /// </summary>
-        private bool UseSavedKey(ServerAccountSettings account)
+        private string? PrepareAccount(ServerAccountSettings account, Func<Exception, string> describe)
         {
-            if (account.ApiKey?.StartsWith(SettingsService.SavedKeyPrefix, StringComparison.Ordinal) != true)
+            if (SettingsService.IsSavedKey(account.ApiKey))
             {
-                return true;
+                account.ApiKey = _settingsService.ResolveSavedKeyFor(account.ApiKey, account.ImmichServerUrl) ?? string.Empty;
+                if (account.ApiKey.Length == 0)
+                {
+                    return KeyForOtherServer;
+                }
             }
+            try
+            {
+                account.ValidateAndInitialize();
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return describe(ex);
+            }
+        }
 
-            var key = _settingsService.ResolveSavedKeyFor(account.ApiKey, account.ImmichServerUrl);
-            account.ApiKey = key ?? string.Empty;
-            return key != null;
+        private void SetETag(long version) => Response.Headers.ETag = $"\"{version}\"";
+
+        /// <summary>
+        /// Non-blocking checks after a save: saving is allowed even if a server is currently
+        /// unreachable (e.g. pre-provisioning), but the admin should know about it.
+        /// </summary>
+        private async Task<SettingsUpdateResultDto> WarningsFor(IEnumerable<IAccountSettings> accounts)
+        {
+            var list = accounts.ToList();
+            var checks = await Task.WhenAll(list.Select(account => ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
+            return new SettingsUpdateResultDto { Warnings = AccountWarnings(list, checks) };
         }
 
         private long? ExpectedVersion()
@@ -520,11 +506,9 @@ namespace ImmichFrame.WebApi.Controllers
                 return NotFound();
             }
 
-            var httpClient = _httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
-            httpClient.UseApiKey(account.ApiKey);
             try
             {
-                var file = await fetch(new ImmichApi(account.ServerUrl, httpClient));
+                var file = await fetch(_httpClientFactory.CreateImmichApi(account.ServerUrl, account.ApiKey));
                 HttpContext.Response.RegisterForDispose(file);
                 var contentType = file.Headers.TryGetValue("Content-Type", out var ct) ? ct.FirstOrDefault() : null;
                 Response.Headers.CacheControl = "private, max-age=3600";

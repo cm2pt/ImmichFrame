@@ -22,6 +22,7 @@
 
 <script lang="ts">
 	import Glyph from './glyph.svelte';
+	import { plural } from './admin-format';
 	import type { AdminPreview } from './admin-preview.svelte';
 
 	interface Props {
@@ -50,7 +51,6 @@
 		accountsBelow = false
 	}: Props = $props();
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 	// One line that answers "is the frame working?", and the one thing to do about it.
 	let status = $derived.by(

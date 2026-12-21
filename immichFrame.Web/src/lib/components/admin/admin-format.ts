@@ -55,3 +55,6 @@ export function savedAt(then: number, now = Date.now()): string {
 		});
 	return `${day}, ${time}`;
 }
+
+/** "1 change", "3 changes". */
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

@@ -35,7 +35,10 @@
 	async function load() {
 		error = '';
 		try {
-			const res = await adminApi.getScreens();
+			const [res, turnedAway] = await Promise.all([
+				adminApi.getScreens(),
+				adminApi.getRejectedScreens().catch(() => null)
+			]);
 			if (res.status !== 200) throw new Error();
 			// A screen that wasn't here a moment ago: say so, as setup says "Connected".
 			if (screens !== null) {
@@ -48,7 +51,6 @@
 			}
 			screens = res.data;
 			onscreens?.(res.data);
-			const turnedAway = await adminApi.getRejectedScreens().catch(() => null);
 			rejected = turnedAway?.status === 200 ? turnedAway.data : [];
 		} catch {
 			error = 'Couldn’t load the screens.';

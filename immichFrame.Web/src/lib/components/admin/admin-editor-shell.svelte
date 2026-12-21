@@ -3,9 +3,10 @@
 	import { resolve } from '$app/paths';
 	import { fade, fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
+	import type { ScreenDto, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import Btn from './btn.svelte';
+	import { plural } from './admin-format';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import { invalidFormats } from './format-presets';
@@ -707,12 +708,10 @@
 		editor.dirty
 			? describeUnsavedChanges(
 					editor.changedKeys,
-					(JSON.parse(editor.saved).Accounts ?? []).length,
-					(editor.settings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a))),
+					(savedSettings.Accounts ?? []).length,
+					accountNames,
 					valueAt,
-					((JSON.parse(editor.saved).Accounts ?? []) as ServerAccountSettings[]).map((a, i) =>
-						accountLabel(a, i, peekLibrary(a))
-					)
+					(savedSettings.Accounts ?? []).map((a, i) => accountLabel(a, i, peekLibrary(a)))
 				)
 			: null
 	);
@@ -739,7 +738,6 @@
 			document.removeEventListener('focusin', onFocus);
 		};
 	});
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 	// What keeps Save off: the editor's problems, then any custom pattern that can't be read, each
 	// a link to its row (under Clock & Captions; the switch that shows it when it's hidden).
 	const patternRows: Record<string, [string, string, string]> = {
@@ -1161,10 +1159,7 @@
 							<button
 								type="button"
 								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
-								onclick={() => {
-									const at = barProblems[0].at!;
-									jumpTo({ ...at, pageTitle: at.page });
-								}}
+								onclick={() => jumpTo(barProblems[0].at!)}
 								>{barProblems.length > 1
 									? `${barProblems[0].text.replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
 									: barProblems[0].text}</button

@@ -12,7 +12,7 @@
 <script lang="ts">
 	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { holdFocus } from './modal-focus';
+	import { holdFocus, portal } from './modal-focus';
 
 	interface Props {
 		title: string;
@@ -29,11 +29,6 @@
 	let panel: HTMLElement | undefined = $state();
 	let stacked = $derived(buttons.length > 2);
 	let cancel = $derived(buttons.find((b) => b.role === 'cancel'));
-
-	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
-		return { destroy: () => node.remove() };
-	}
 
 	let root: HTMLElement | undefined = $state();
 	$effect(() => {

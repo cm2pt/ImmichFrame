@@ -19,11 +19,8 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     {
         _generalSettings = generalSettings;
 
-        var httpClient = httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
         AccountSettings = accountSettings;
-
-        httpClient.UseApiKey(accountSettings.ApiKey);
-        _immichApi = new ImmichApi(accountSettings.ImmichServerUrl, httpClient);
+        _immichApi = httpClientFactory.CreateImmichApi(accountSettings.ImmichServerUrl, accountSettings.ApiKey);
 
         _apiCache = new ApiCache(RefreshInterval(generalSettings.RefreshAlbumPeopleInterval));
         _pool = BuildPool(accountSettings);
@@ -36,11 +33,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
     private IAssetPool BuildPool(IAccountSettings accountSettings)
     {
-        var hasSource = accountSettings.ShowFavorites
-            || accountSettings.ShowAssetsInAlbums
-            || (accountSettings.Albums?.Any() ?? false)
-            || (accountSettings.People?.Any() ?? false)
-            || (accountSettings.Tags?.Any() ?? false);
+        var hasSource = SearchFilters.HasConfiguredSource(accountSettings);
 
         // With every memory type switched off, treat memories as off rather than as an empty source.
         var showMemories = accountSettings.ShowMemories

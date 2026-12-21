@@ -30,9 +30,6 @@ export const formatCount = (n: number | null | undefined) =>
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const cache = new Map<string, AccountLibrary>();
 
-const connectionKey = (account: ServerAccountSettings) =>
-	JSON.stringify([account.immichServerUrl ?? '', account.apiKey ?? '', account.apiKeyFile ?? '']);
-
 export function hasConnection(account: ServerAccountSettings) {
 	return !!account.immichServerUrl && !!(account.apiKey || account.apiKeyFile);
 }
@@ -49,7 +46,7 @@ const failedAt = new Map<string, number>();
  * no request ever updates.
  */
 export function libraryFor(account: ServerAccountSettings, refresh = false): AccountLibrary {
-	const key = connectionKey(account);
+	const key = connectionOf(account);
 	const cached = cache.get(key);
 	if (cached) {
 		const retry =
@@ -145,7 +142,7 @@ export const monogramOf = (label: string) => (/^Account \d+$/.test(label) ? labe
 
 /** The cached library for an account, without starting a request (for labels while typing). */
 export function peekLibrary(account: ServerAccountSettings): AccountLibrary | undefined {
-	return cache.get(connectionKey(account));
+	return cache.get(connectionOf(account));
 }
 
 /** A server address as typed ("immich.local:2283"), with http:// added when it has no scheme. */
@@ -163,9 +160,7 @@ export function isWebAddress(address: string | null | undefined): boolean {
 	return isWebLink(withScheme(address ?? ''));
 }
 
-/** The address and key an account connects with, to tell whether a check still applies. */
-export const connectionOf = (account: ServerAccountSettings) =>
-	JSON.stringify([account.immichServerUrl ?? '', account.apiKey ?? '', account.apiKeyFile ?? '']);
+export const connectionOf = adminApi.connectionOf;
 
 /** A connection check's result while it still describes the account as it is now: editing the
  * address or the key makes an earlier "Can't connect…" no longer true. */
