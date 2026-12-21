@@ -158,9 +158,12 @@
 			} else if (res.status == 200) {
 				result = 'saved';
 				saveWarnings = res.data.warnings ?? [];
-				// A new admin password signs this browser in with it.
-				if (sent.General?.adminPassword && sent.General.adminPassword !== get(adminPasswordStore)) {
-					adminPasswordStore.set(sent.General.adminPassword);
+				// A new admin password signs this browser in with it. Only when this save changed it:
+				// with IMMICHFRAME_ADMIN_PASSWORD set, the stored one isn't the password in use.
+				const passwordBefore = (JSON.parse(editor.saved) as ServerSettings).General?.adminPassword;
+				const password = sent.General?.adminPassword;
+				if (password && password !== passwordBefore) {
+					adminPasswordStore.set(password);
 				}
 				editor.markSaved(sent);
 				adminApi.setSavedAccounts(sent.Accounts ?? []);

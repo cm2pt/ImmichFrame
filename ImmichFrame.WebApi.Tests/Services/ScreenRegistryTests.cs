@@ -172,15 +172,29 @@ namespace ImmichFrame.WebApi.Tests.Services
         }
 
         [Test]
-        public async Task Record_StopsAddingScreensAtTheCap()
+        public async Task Record_AtTheCap_ForgetsTheOldestUnnamedScreenToMakeRoom()
         {
-            var registry = CreateRegistry(withDb: false);
-            for (var i = 0; i < ScreenRegistry.MaxScreens + 5; i++)
+            var registry = CreateRegistry();
+            for (var i = 0; i < ScreenRegistry.MaxScreens; i++)
             {
                 await registry.RecordAsync($"screen-{i}", null, null);
+                _clock.Advance(TimeSpan.FromSeconds(1));
             }
+            // The oldest one has a name: the oldest unnamed one goes instead.
+            await registry.RenameAsync("screen-0", "Kitchen");
 
-            Assert.That(await registry.GetScreensAsync(), Has.Count.EqualTo(ScreenRegistry.MaxScreens));
+            await registry.RecordAsync("new-screen", null, null);
+
+            var ids = (await registry.GetScreensAsync()).Select(s => s.ClientIdentifier).ToList();
+            await using var db = _db.CreateDbContext();
+            Assert.Multiple(async () =>
+            {
+                Assert.That(ids, Has.Count.EqualTo(ScreenRegistry.MaxScreens));
+                Assert.That(ids, Does.Contain("new-screen"));
+                Assert.That(ids, Does.Contain("screen-0"));
+                Assert.That(ids, Does.Not.Contain("screen-1"));
+                Assert.That(await db.Screens.AnyAsync(s => s.ClientIdentifier == "screen-1"), Is.False);
+            });
         }
 
         [Test]

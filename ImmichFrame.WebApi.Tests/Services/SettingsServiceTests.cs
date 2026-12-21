@@ -665,8 +665,8 @@ namespace ImmichFrame.WebApi.Tests.Services
                 Assert.That(json, Does.Not.Contain("key-family").And.Not.Contain("key-grandma").And.Not.Contain("weather-secret"));
                 Assert.That(forAdmin.AccountsImpl.First().ApiKey, Does.StartWith(SettingsService.SavedKeyPrefix));
                 Assert.That(forAdmin.GeneralSettingsImpl!.WeatherApiKey, Does.StartWith(SettingsService.SavedKeyPrefix));
-                Assert.That(service.ResolveSavedKey(forAdmin.AccountsImpl.ElementAt(1).ApiKey), Is.EqualTo("key-grandma"));
-                Assert.That(service.ResolveSavedKey("typed-key"), Is.EqualTo("typed-key"));
+                Assert.That(service.ResolveSavedKeyFor(forAdmin.AccountsImpl.ElementAt(1).ApiKey, "http://immich.local"), Is.EqualTo("key-grandma"));
+                Assert.That(service.ResolveSavedKeyFor("typed-key", "http://immich.local"), Is.EqualTo("typed-key"));
             });
         }
 
@@ -712,6 +712,86 @@ namespace ImmichFrame.WebApi.Tests.Services
 
             var ex = Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
             Assert.That(ex!.Message, Does.Contain("Family").And.Contain("Reload the page"));
+        }
+        // Undo sends back the page's earlier document: a removed account's placeholder must still
+        // find its key, which only the kept history holds by then.
+        [Test]
+        public async Task UpdateAsync_PlaceholderOfARemovedAccount_ResolvesFromHistory()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.WeatherApiKey = "weather-old";
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local", ApiKey = "key-family" },
+                new() { Name = "Grandma", ImmichServerUrl = "http://immich.local", ApiKey = "key-grandma" }
+            };
+            await service.UpdateAsync(settings);
+            var before = service.GetSettingsForAdmin();
+
+            var removed = service.GetSettingsForAdmin();
+            removed.AccountsImpl = removed.AccountsImpl.Take(1).ToList();
+            removed.GeneralSettingsImpl!.WeatherApiKey = "weather-new";
+            await service.UpdateAsync(removed);
+
+            await service.UpdateAsync(before);
+
+            var raw = service.GetRawSettings();
+            Assert.Multiple(() =>
+            {
+                Assert.That(raw.AccountsImpl.Select(a => a.ApiKey), Is.EqualTo(new[] { "key-family", "key-grandma" }));
+                Assert.That(raw.GeneralSettingsImpl!.WeatherApiKey, Is.EqualTo("weather-old"));
+            });
+        }
+
+        // A connection test or lookup never sends a saved key to an address the request names.
+        [Test]
+        public async Task ResolveSavedKeyFor_OnlyResolvesOnTheOwningServer()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.WeatherApiKey = "weather-secret";
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local:2283", ApiKey = "key-family" }
+            };
+            await service.UpdateAsync(settings);
+            var forAdmin = service.GetSettingsForAdmin();
+            var immichPlaceholder = forAdmin.AccountsImpl.Single().ApiKey;
+            var weatherPlaceholder = forAdmin.GeneralSettingsImpl!.WeatherApiKey;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(service.ResolveSavedKeyFor(immichPlaceholder, "HTTP://immich.local:2283/"), Is.EqualTo("key-family"));
+                Assert.That(service.ResolveSavedKeyFor(immichPlaceholder, "https://attacker.example"), Is.Null);
+                Assert.That(service.ResolveSavedKeyFor(weatherPlaceholder, "http://immich.local:2283"), Is.Null);
+                Assert.That(service.ResolveSavedWeatherKey(weatherPlaceholder), Is.EqualTo("weather-secret"));
+                Assert.That(service.ResolveSavedWeatherKey(immichPlaceholder), Is.Null);
+            });
+        }
+
+        // The admin page numbers accounts as the raw settings list them, safe mode or not.
+        [Test]
+        public async Task AdminAccount_FollowsThePagesNumbering()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.AccountsImpl = new List<ServerAccountSettings>
+            {
+                new() { Name = "Family", ImmichServerUrl = "http://immich.local", ApiKey = "key-family" },
+                new() { Name = "Grandma", ImmichServerUrl = "http://other.local", ApiKey = "key-grandma" }
+            };
+            await service.UpdateAsync(settings);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(service.AdminAccount(1), Is.EqualTo(("http://other.local", "key-grandma")));
+                Assert.That(service.AdminAccount(2), Is.Null);
+                Assert.That(service.AdminAccount(-1), Is.Null);
+            });
         }
     }
 }

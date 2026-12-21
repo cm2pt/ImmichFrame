@@ -140,7 +140,7 @@ namespace ImmichFrame.WebApi.Controllers
         /// <summary>
         /// The settings for editing. Immich API keys and the weather key come as placeholders
         /// ("saved-key:…"), never as the keys themselves; a save that sends a placeholder back
-        /// keeps that key (SettingsService.ResolveSavedKey). The frame secret stays readable: the
+        /// keeps that key (SettingsService.ResolveSavedKeysAsync). The frame secret stays readable: the
         /// page shows it to set up screens.
         /// </summary>
         [HttpGet("Settings", Name = "GetAdminSettings")]
@@ -192,8 +192,10 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Settings/TestAccount", Name = "TestAccount")]
         public async Task<AccountTestResultDto> TestAccount([FromBody] ServerAccountSettings account)
         {
-            // A saved key arrives as its placeholder: use the real one.
-            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
+            if (!UseSavedKey(account))
+            {
+                return new AccountTestResultDto { Success = false, Message = KeyForOtherServer };
+            }
             try
             {
                 account.ValidateAndInitialize(); // resolves ApiKeyFile if given
@@ -223,8 +225,10 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Library", Name = "GetAccountLibrary")]
         public async Task<AccountLibraryDto> GetAccountLibrary([FromBody] ServerAccountSettings account)
         {
-            // A saved key arrives as its placeholder: use the real one.
-            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
+            if (!UseSavedKey(account))
+            {
+                return new AccountLibraryDto { Success = false, Message = KeyForOtherServer };
+            }
             try
             {
                 account.ValidateAndInitialize(); // resolves ApiKeyFile if given
@@ -244,8 +248,10 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Library/Count", Name = "CountMatchingAssets")]
         public async Task<MatchingCountDto> CountMatchingAssets([FromBody] ServerAccountSettings account)
         {
-            // A saved key arrives as its placeholder: use the real one.
-            account.ApiKey = _settingsService.ResolveSavedKey(account.ApiKey) ?? string.Empty;
+            if (!UseSavedKey(account))
+            {
+                return new MatchingCountDto { Message = KeyForOtherServer };
+            }
             try
             {
                 account.ValidateAndInitialize(); // resolves ApiKeyFile if given
@@ -262,14 +268,14 @@ namespace ImmichFrame.WebApi.Controllers
         [HttpPost("Weather/Place", Name = "GetWeatherPlace")]
         public Task<WeatherPlaceDto> GetWeatherPlace([FromBody] WeatherPlaceRequestDto request)
         {
-            request.ApiKey = _settingsService.ResolveSavedKey(request.ApiKey);
+            request.ApiKey = _settingsService.ResolveSavedWeatherKey(request.ApiKey);
             return WeatherPlace.Lookup(request);
         }
 
         [HttpPost("Weather/Search", Name = "SearchWeatherPlaces")]
         public Task<WeatherSearchDto> SearchWeatherPlaces([FromBody] WeatherSearchRequestDto request)
         {
-            request.ApiKey = _settingsService.ResolveSavedKey(request.ApiKey);
+            request.ApiKey = _settingsService.ResolveSavedWeatherKey(request.ApiKey);
             return WeatherPlace.Search(request);
         }
 
@@ -440,6 +446,26 @@ namespace ImmichFrame.WebApi.Controllers
                 })
                 .ToList();
 
+        private const string KeyForOtherServer =
+            "The saved API key belongs to another server address. Enter the key again to use it with this address.";
+
+        /// <summary>
+        /// Puts the real key in place of a placeholder, but only the key of a saved account on the
+        /// same server: a saved key is never sent to an address that came in with the request.
+        /// False when the placeholder stands for no key on that server.
+        /// </summary>
+        private bool UseSavedKey(ServerAccountSettings account)
+        {
+            if (account.ApiKey?.StartsWith(SettingsService.SavedKeyPrefix, StringComparison.Ordinal) != true)
+            {
+                return true;
+            }
+
+            var key = _settingsService.ResolveSavedKeyFor(account.ApiKey, account.ImmichServerUrl);
+            account.ApiKey = key ?? string.Empty;
+            return key != null;
+        }
+
         private long? ExpectedVersion()
         {
             var header = Request.Headers.IfMatch.ToString().Trim().Trim('"');
@@ -487,8 +513,9 @@ namespace ImmichFrame.WebApi.Controllers
         /// </summary>
         private async Task<IActionResult> ProxyThumbnail(int index, Func<ImmichApi, Task<FileResponse>> fetch)
         {
-            var account = _settingsService.Current.Accounts.ElementAtOrDefault(index);
-            if (account == null || string.IsNullOrWhiteSpace(account.ApiKey))
+            // By the page's numbering (the raw settings), not the running ones: in safe mode those
+            // leave out invalid accounts, and every later account would show another's images.
+            if (_settingsService.AdminAccount(index) is not { } account)
             {
                 return NotFound();
             }
@@ -497,7 +524,7 @@ namespace ImmichFrame.WebApi.Controllers
             httpClient.UseApiKey(account.ApiKey);
             try
             {
-                var file = await fetch(new ImmichApi(account.ImmichServerUrl, httpClient));
+                var file = await fetch(new ImmichApi(account.ServerUrl, httpClient));
                 HttpContext.Response.RegisterForDispose(file);
                 var contentType = file.Headers.TryGetValue("Content-Type", out var ct) ? ct.FirstOrDefault() : null;
                 Response.Headers.CacheControl = "private, max-age=3600";

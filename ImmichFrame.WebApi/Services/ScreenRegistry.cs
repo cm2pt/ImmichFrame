@@ -39,7 +39,8 @@ public class ScreenRegistry
 {
     public static readonly TimeSpan PersistInterval = TimeSpan.FromMinutes(1);
 
-    /// <summary>A cap on remembered screens, so a misbehaving client cannot fill the database.</summary>
+    /// <summary>A cap on remembered screens, so a misbehaving client cannot fill the database. When it is
+    /// reached, the screen not seen for longest (unnamed first) is forgotten to make room.</summary>
     public const int MaxScreens = 200;
 
     /// <summary>A cap on remembered rejections, which are kept in memory only.</summary>
@@ -97,7 +98,9 @@ public class ScreenRegistry
         {
             if (_screens.Count >= MaxScreens)
             {
-                return;
+                // Full: the screen not seen for longest makes room (an unnamed one first), so a
+                // new screen always shows up instead of being dropped for good.
+                await EvictOneAsync();
             }
 
             entry = _screens.GetOrAdd(id, _ => new Entry
@@ -257,9 +260,36 @@ public class ScreenRegistry
             return false;
         }
 
+        await DeleteAsync(clientIdentifier);
+        return true;
+    }
+
+    /// <summary>Drops the least recently seen screen, preferring one without a name.</summary>
+    private async Task EvictOneAsync()
+    {
+        var oldest = _screens
+            .Select(pair =>
+            {
+                lock (pair.Value)
+                {
+                    return (Id: pair.Key, Named: pair.Value.Record.Name != null, pair.Value.Record.LastSeenUtc);
+                }
+            })
+            .OrderBy(s => s.Named)
+            .ThenBy(s => s.LastSeenUtc)
+            .FirstOrDefault();
+        if (oldest.Id != null && _screens.TryRemove(oldest.Id, out _))
+        {
+            _logger.LogInformation("Screen list full: forgot '{id}', not seen since {lastSeen}", oldest.Id, oldest.LastSeenUtc);
+            await DeleteAsync(oldest.Id);
+        }
+    }
+
+    private async Task DeleteAsync(string clientIdentifier)
+    {
         if (_dbFactory == null)
         {
-            return true;
+            return;
         }
 
         await _writeLock.WaitAsync();
@@ -276,8 +306,6 @@ public class ScreenRegistry
         {
             _writeLock.Release();
         }
-
-        return true;
     }
 
     private async Task EnsureLoadedAsync()

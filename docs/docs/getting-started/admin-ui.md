@@ -30,6 +30,8 @@ set a readable one with `?client=Living%20room`). When a frame secret is set, on
 with the right secret are recorded. A screen that asks with a wrong secret, or none, is listed
 under *Turned away* instead (kept in memory for a week), so a device left with an old secret
 after you change it is easy to find. It leaves the list once it connects with the right one.
+Up to 200 screens are remembered; past that, the one not seen for longest (unnamed screens
+first) is forgotten to make room for a new one.
 
 Saved settings reach screens showing the web frame within a minute: each checks the frame's
 settings every 60 seconds and reloads when they change.
@@ -67,9 +69,12 @@ set `IMMICHFRAME_ADMIN_PASSWORD` and restart the container to regain access. It 
 open the admin UI when `IMMICHFRAME_CONFIG_SOURCE=file`.
 
 :::caution
-The admin UI exposes your Immich API keys to authenticated admins and transmits them in
-plain text. Run ImmichFrame behind HTTPS (e.g. a reverse proxy) if it is reachable from
-outside your trusted network.
+Saved Immich API keys and the weather key are never sent back to the browser: the page
+shows a placeholder, and *Test Connection* and the library pickers only use a saved key with
+the server address it was saved for (after changing an account's address, enter the key again
+to test it). Keys you type, the frame secret and the admin password still travel in plain
+text. Run ImmichFrame behind HTTPS (e.g. a reverse proxy) if it is reachable from outside your
+trusted network.
 :::
 
 ## Where settings are stored

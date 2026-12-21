@@ -273,7 +273,7 @@ public class SettingsService : ISettingsProvider
     public async Task<IServerSettings> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
     {
         EnsureMutable();
-        ResolveSavedKeys(raw);
+        await ResolveSavedKeysAsync(raw);
         CheckAdminInput(raw);
         var validated = NormalizeAndValidate(raw);
 
@@ -785,6 +785,19 @@ public class SettingsService : ISettingsProvider
     public ServerSettings GetRawSettings() => Clone(_raw);
 
     /// <summary>
+    /// A saved account's server and key, by its place in the list the admin page shows (the raw
+    /// settings: in safe mode <see cref="Current"/> leaves invalid accounts out, which would shift
+    /// every later one). Null for an unknown index or an account without a usable key.
+    /// </summary>
+    public (string ServerUrl, string ApiKey)? AdminAccount(int index)
+    {
+        var account = _raw.AccountsImpl?.ElementAtOrDefault(index);
+        if (account == null || string.IsNullOrWhiteSpace(account.ImmichServerUrl)) return null;
+        var key = !string.IsNullOrWhiteSpace(account.ApiKeyFile) ? ReadKeyFile(account.ApiKeyFile) : account.ApiKey;
+        return string.IsNullOrWhiteSpace(key) ? null : (account.ImmichServerUrl, key);
+    }
+
+    /// <summary>
     /// What the admin page gets instead of a saved key: "saved-key:" and a fingerprint of it (the
     /// first 16 hex digits of its SHA-256), which says which key it is without giving it away.
     /// A save, a connection test or a weather lookup that sends it back gets the real key in its
@@ -814,31 +827,78 @@ public class SettingsService : ISettingsProvider
         return settings;
     }
 
-    /// <summary>The real key behind a placeholder; anything else comes back as it is. Null for a
-    /// placeholder of a key that isn't saved any more.</summary>
-    public string? ResolveSavedKey(string? value)
+    /// <summary>
+    /// For a connection test or a library lookup: a placeholder only stands for the key of an
+    /// account on that same server, so a saved key can't be sent to an address typed into the
+    /// request. Null when no account on that server has it (moved, or not saved any more).
+    /// </summary>
+    public string? ResolveSavedKeyFor(string? value, string? serverUrl) =>
+        ResolveFrom(value, (_raw.AccountsImpl ?? [])
+            .Where(a => SameServer(a.ImmichServerUrl, serverUrl))
+            .Select(a => a.ApiKey));
+
+    /// <summary>For the weather lookups: a placeholder only stands for the saved weather key.</summary>
+    public string? ResolveSavedWeatherKey(string? value) =>
+        ResolveFrom(value, [_raw.GeneralSettingsImpl?.WeatherApiKey]);
+
+    internal static bool SameServer(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
+        && string.Equals(a.Trim().TrimEnd('/'), b.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+
+    private static string? ResolveFrom(string? value, IEnumerable<string?> keys)
     {
         if (value == null || !value.StartsWith(SavedKeyPrefix, StringComparison.Ordinal)) return value;
         var fingerprint = value[SavedKeyPrefix.Length..];
-        var raw = _raw;
-        return raw.AccountsImpl.Select(a => a.ApiKey)
-            .Append(raw.GeneralSettingsImpl?.WeatherApiKey ?? string.Empty)
-            .FirstOrDefault(k => !string.IsNullOrEmpty(k) && Fingerprint(k) == fingerprint);
+        return keys.FirstOrDefault(k => !string.IsNullOrEmpty(k) && Fingerprint(k) == fingerprint);
     }
 
-    private void ResolveSavedKeys(ServerSettings raw)
+    private static IEnumerable<string?> SavedKeys(ServerSettings settings) =>
+        (settings.AccountsImpl ?? []).Select(a => a.ApiKey)
+            .Append(settings.GeneralSettingsImpl?.WeatherApiKey);
+
+    /// <summary>
+    /// The keys of the kept previous versions. Undo sends back the page's earlier document, whose
+    /// placeholders can stand for a key that only an older version still holds (an account removed,
+    /// a key replaced): those resolve from here.
+    /// </summary>
+    private async Task<List<string?>> HistoryKeysAsync()
     {
+        if (_dbFactory == null) return [];
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var documents = await db.SettingsHistory.AsNoTracking().Select(h => h.Json).ToListAsync();
+        var keys = new List<string?>();
+        foreach (var json in documents)
+        {
+            try
+            {
+                keys.AddRange(SavedKeys(Deserialize(json)));
+            }
+            catch (Exception ex) when (ex is JsonException or SettingsNotValidException)
+            {
+                // An unreadable old version holds no key anyone can be asking for.
+            }
+        }
+        return keys;
+    }
+
+    private async Task ResolveSavedKeysAsync(ServerSettings raw)
+    {
+        var current = SavedKeys(_raw).ToList();
+        List<string?>? history = null;
+        async Task<string?> Resolve(string value) =>
+            ResolveFrom(value, current) ?? ResolveFrom(value, history ??= await HistoryKeysAsync());
+
         foreach (var account in raw.AccountsImpl ?? new List<ServerAccountSettings>())
         {
             if (account.ApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) != true) continue;
-            account.ApiKey = ResolveSavedKey(account.ApiKey)
+            account.ApiKey = await Resolve(account.ApiKey)
                 ?? throw new SettingsNotValidException(
                     $"{(string.IsNullOrWhiteSpace(account.Name) ? "An account" : CleanName(account.Name))}: its saved API key was changed somewhere else. Reload the page, then try again.");
         }
         if (raw.GeneralSettingsImpl is { } general
             && general.WeatherApiKey?.StartsWith(SavedKeyPrefix, StringComparison.Ordinal) == true)
         {
-            general.WeatherApiKey = ResolveSavedKey(general.WeatherApiKey)
+            general.WeatherApiKey = await Resolve(general.WeatherApiKey)
                 ?? throw new SettingsNotValidException(
                     "The saved weather key was changed somewhere else. Reload the page, then try again.");
         }
