@@ -17,8 +17,10 @@ namespace ImmichFrame.WebApi.Helpers
             {
                 switch (e)
                 {
-                    case ApiException { StatusCode: 401 or 403 }:
+                    case ApiException { StatusCode: 401 }:
                         return "Immich didn’t accept the API key. Check that it’s copied in full and still exists in Immich.";
+                    case ApiException { StatusCode: 403 }:
+                        return "The API key is missing a permission. Give it the ones in the ImmichFrame documentation.";
                     case ApiException { StatusCode: 404 }:
                         return $"{where} answered, but it isn’t an Immich server. Check the address; Immich usually listens on port 2283.";
                     case ApiException api when api.StatusCode >= 500:

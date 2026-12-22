@@ -7,6 +7,8 @@ namespace ImmichFrame.WebApi.Services;
 public class ScreenDto
 {
     public string ClientIdentifier { get; set; } = string.Empty;
+    /// <summary>The name given here, else the one it was opened with (<c>?client=Living%20Room</c>).
+    /// Null when its identifier is a generated one.</summary>
     public string? Name { get; set; }
     public DateTime FirstSeenUtc { get; set; }
     public DateTime LastSeenUtc { get; set; }
@@ -18,7 +20,7 @@ public class ScreenDto
 public class RejectedScreenDto
 {
     public string ClientIdentifier { get; set; } = string.Empty;
-    /// <summary>The name given to it, when it was a known screen before its secret went stale.</summary>
+    /// <summary>The name given to it when it was a known screen, else the one it was opened with.</summary>
     public string? Name { get; set; }
     public DateTime FirstRejectedUtc { get; set; }
     public DateTime LastRejectedUtc { get; set; }
@@ -182,24 +184,14 @@ public class ScreenRegistry
     {
         await EnsureLoadedAsync();
         Prune(Now);
-        return _rejected.Values
+        var rejected = _rejected.Values
             .Select(r =>
             {
                 lock (r)
                 {
-                    string? name = null;
-                    if (_screens.TryGetValue(r.ClientIdentifier, out var known))
-                    {
-                        lock (known)
-                        {
-                            name = known.Record.Name;
-                        }
-                    }
-
                     return new RejectedScreenDto
                     {
                         ClientIdentifier = r.ClientIdentifier,
-                        Name = name,
                         FirstRejectedUtc = DateTime.SpecifyKind(r.FirstRejectedUtc, DateTimeKind.Utc),
                         LastRejectedUtc = DateTime.SpecifyKind(r.LastRejectedUtc, DateTimeKind.Utc),
                         Attempts = r.Attempts,
@@ -211,6 +203,19 @@ public class ScreenRegistry
             })
             .OrderByDescending(r => r.LastRejectedUtc)
             .ToList();
+        var screens = Snapshot();
+        var names = DisplayNames(screens
+            .Select(s => (s.ClientIdentifier, s.Name))
+            .Concat(rejected
+                .Where(r => screens.All(s => s.ClientIdentifier != r.ClientIdentifier))
+                .OrderBy(r => r.FirstRejectedUtc)
+                .Select(r => (r.ClientIdentifier, (string?)null))));
+        foreach (var r in rejected)
+        {
+            r.Name = names[r.ClientIdentifier];
+        }
+
+        return rejected;
     }
 
     /// <summary>Clears a rejection. It comes back if the screen tries again with a wrong secret.</summary>
@@ -230,19 +235,80 @@ public class ScreenRegistry
     public async Task<IReadOnlyList<ScreenDto>> GetScreensAsync()
     {
         await EnsureLoadedAsync();
-        return _screens.Values
-            .Select(e =>
-            {
-                lock (e)
-                {
-                    return ToDto(e.Record);
-                }
-            })
-            .OrderByDescending(s => s.LastSeenUtc)
-            .ToList();
+        var screens = Snapshot();
+        var names = DisplayNames(screens.Select(s => (s.ClientIdentifier, s.Name)));
+        foreach (var screen in screens)
+        {
+            screen.Name = names[screen.ClientIdentifier];
+        }
+
+        return screens.OrderByDescending(s => s.LastSeenUtc).ToList();
     }
 
-    /// <summary>Names a screen. A blank name clears it. Returns false for an unknown screen.</summary>
+    /// <summary>The known screens with the names given here, first seen first.</summary>
+    private List<ScreenDto> Snapshot() => _screens.Values
+        .Select(e =>
+        {
+            lock (e)
+            {
+                return ToDto(e.Record);
+            }
+        })
+        .OrderBy(s => s.FirstSeenUtc)
+        .ThenBy(s => s.ClientIdentifier, StringComparer.Ordinal)
+        .ToList();
+
+    /// <summary>
+    /// What each screen is called: the name given here, else the identifier someone chose for it. No
+    /// two are the same: a chosen identifier that reads like another screen's name gets a number.
+    /// </summary>
+    private static Dictionary<string, string?> DisplayNames(IEnumerable<(string Id, string? Name)> screens)
+    {
+        var list = screens.ToList();
+        var taken = list.Select(s => SettingsService.NameKey(s.Name)).ToHashSet(StringComparer.Ordinal);
+        var names = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (id, given) in list)
+        {
+            var name = given ?? NameFromIdentifier(id);
+            if (given == null && name != null)
+            {
+                var chosen = name;
+                for (var n = 2; !taken.Add(SettingsService.NameKey(name)); n++)
+                {
+                    name = $"{Truncate(chosen, MaxNameLength - 1 - n.ToString().Length)} {n}";
+                }
+            }
+
+            names[id] = name;
+        }
+
+        return names;
+    }
+
+    // What a browser or an app makes up for itself: a GUID, a device's hexadecimal id, a MAC address.
+    private static readonly System.Text.RegularExpressions.Regex GeneratedIdentifier =
+        new("^[{(]?(?=.*[0-9])[0-9a-fA-F](?:[-:_]?[0-9a-fA-F]){11,}[)}]?\\z");
+
+    /// <summary>
+    /// A screen's identifier as its name, or null when nobody chose it (a generated one), when it
+    /// has nothing to read ("..") or when it's how screens without a name are listed.
+    /// </summary>
+    internal static string? NameFromIdentifier(string identifier)
+    {
+        var name = SettingsService.CleanName(identifier);
+        return GeneratedIdentifier.IsMatch(name) || !name.Any(char.IsLetterOrDigit) || IsReservedName(name)
+            ? null
+            : Truncate(name, MaxNameLength);
+    }
+
+    /// <summary>"Unnamed …" is how a screen without a name is listed, so it isn't a name of its own.</summary>
+    internal static bool IsReservedName(string name)
+    {
+        var key = SettingsService.NameKey(name);
+        return key == "unnamed" || key.StartsWith("unnamed ", StringComparison.Ordinal);
+    }
+
+    /// <summary>Names a screen. A blank name goes back to the one it was opened with. Returns false for an unknown screen.</summary>
     public async Task<bool> RenameAsync(string clientIdentifier, string? name)
     {
         await EnsureLoadedAsync();
@@ -265,7 +331,7 @@ public class ScreenRegistry
         return true;
     }
 
-    /// <summary>Forgets a screen. It reappears, unnamed, the next time it asks for photos.</summary>
+    /// <summary>Forgets a screen. It reappears, without the name given here, the next time it asks for photos.</summary>
     public async Task<bool> ForgetAsync(string clientIdentifier)
     {
         await EnsureLoadedAsync();

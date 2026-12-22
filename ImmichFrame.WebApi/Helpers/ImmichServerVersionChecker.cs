@@ -25,7 +25,8 @@ namespace ImmichFrame.WebApi.Helpers
             MinimumSupportedPatchVersion);
 
         /// <summary>
-        /// Checks a single account: is the Immich server reachable and running a supported version?
+        /// Checks a single account: is the Immich server reachable and running a supported version, and
+        /// does it know the API key?
         /// </summary>
         public static async Task<AccountCheckResult> CheckAccount(IAccountSettings account, IHttpClientFactory httpClientFactory)
         {
@@ -44,6 +45,13 @@ namespace ImmichFrame.WebApi.Helpers
                         versionString);
                 }
 
+                // The version is public, so it says nothing about the key.
+                if (await KeyRejected(immichApi, cts.Token) is { } rejected)
+                {
+                    return new AccountCheckResult(false, ImmichErrors.Describe(rejected, account.ImmichServerUrl), versionString,
+                        $"Immich server {account.ImmichServerUrl} did not accept the API key (401)");
+                }
+
                 return new AccountCheckResult(true,
                     $"Immich server {account.ImmichServerUrl} is running v{versionString}", versionString);
             }
@@ -51,6 +59,28 @@ namespace ImmichFrame.WebApi.Helpers
             {
                 return new AccountCheckResult(false, ImmichErrors.Describe(ex, account.ImmichServerUrl), null,
                     $"Could not determine Immich server version for {account.ImmichServerUrl}: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Asks for one photo, as the slideshow does (asset.read), so a key limited to the frame's own
+        /// permissions passes. Only a 401 means that Immich doesn't know the key: a 403 is a key it does
+        /// know, and any other failure says nothing about it.
+        /// </summary>
+        private static async Task<ApiException?> KeyRejected(ImmichApi immichApi, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await immichApi.SearchAssetsAsync(null, null, new MetadataSearchDto { Page = 1, Size = 1 }, cancellationToken);
+                return null;
+            }
+            catch (ApiException ex) when (ex.StatusCode == 401)
+            {
+                return ex;
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

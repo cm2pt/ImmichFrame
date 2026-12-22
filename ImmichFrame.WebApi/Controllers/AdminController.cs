@@ -269,7 +269,7 @@ namespace ImmichFrame.WebApi.Controllers
             // without a name is listed, so neither is a name of its own.
             var name = ScreenRegistry.Truncate(SettingsService.CleanName(rename.Name), ScreenRegistry.MaxNameLength) ?? "";
             var key = SettingsService.NameKey(name);
-            if (key == "unnamed" || key.StartsWith("unnamed "))
+            if (ScreenRegistry.IsReservedName(name))
             {
                 return Problem(detail: "“Unnamed …” is how screens without a name are listed. Choose another name.", statusCode: StatusCodes.Status409Conflict);
             }

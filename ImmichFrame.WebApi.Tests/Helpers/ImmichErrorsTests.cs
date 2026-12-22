@@ -25,6 +25,11 @@ namespace ImmichFrame.WebApi.Tests.Helpers
         public void WrongKey_SaysTheKeyWasRefused() => Assert.That(
             ImmichErrors.Describe(Api(401), "http://immich:2283"), Does.StartWith("Immich didn’t accept the API key."));
 
+        // A key Immich knows but that may not do this isn't a rejected key.
+        [Test]
+        public void ForbiddenKey_NamesThePermission() => Assert.That(
+            ImmichErrors.Describe(Api(403), "http://immich:2283"), Does.StartWith("The API key is missing a permission."));
+
         [Test]
         public void NotImmich_SaysSo() => Assert.That(
             ImmichErrors.Describe(Api(404), "http://router"), Does.StartWith("router answered, but it isn’t an Immich server."));

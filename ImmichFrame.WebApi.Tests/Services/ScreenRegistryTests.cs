@@ -101,6 +101,57 @@ namespace ImmichFrame.WebApi.Tests.Services
             });
         }
 
+        // REGRESSION: a screen opened with ?client=Living%20Room was listed as "Unnamed iPad 4".
+        [TestCase("Living Room", "Living Room")]
+        [TestCase("living-room", "living-room")]
+        [TestCase("  Frame_Kitchen ", "Frame_Kitchen")]
+        [TestCase("Décor 2", "Décor 2")]
+        [TestCase("facade", "facade")]
+        [TestCase("3f2504e0-4f89-41d3-9a0c-0305e82c3301", null)]
+        [TestCase("{3F2504E04F8941D39A0C0305E82C3301}", null)]
+        [TestCase("a1b2c3d4e5f60718", null)]
+        [TestCase("00:1b:44:11:3a:b7", null)]
+        [TestCase("..", null)]
+        [TestCase("Unnamed iPad", null)]
+        public async Task Screens_AreCalledWhatTheyWereOpenedAs(string id, string? expected)
+        {
+            var registry = CreateRegistry();
+            await registry.RecordAsync(id, null, null);
+            registry.RecordRejected(id + "x", null, null, sentSecret: false);
+
+            Assert.That((await registry.GetScreensAsync()).Single().Name, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public async Task Screens_GivenNamesWin_AndNoTwoAreTheSame()
+        {
+            var registry = CreateRegistry();
+            await registry.RecordAsync("kitchen", null, null);
+            await registry.RecordAsync("KITCHEN", null, null);
+            await registry.RecordAsync("Hall", null, null);
+            await registry.RecordAsync("b", null, null);
+            await registry.RenameAsync("b", "Hall");
+            registry.RecordRejected("Kitchen", null, null, sentSecret: true);
+
+            var names = (await registry.GetScreensAsync()).ToDictionary(s => s.ClientIdentifier, s => s.Name);
+            Assert.Multiple(async () =>
+            {
+                Assert.That(names["b"], Is.EqualTo("Hall"));
+                Assert.That(names["Hall"], Is.EqualTo("Hall 2"));
+                Assert.That(names.Values.Select(SettingsService.NameKey), Is.Unique);
+                Assert.That((await registry.GetRejectedAsync()).Single().Name, Is.EqualTo("Kitchen 3"));
+            });
+
+            await registry.RenameAsync("Hall", "Hallway");
+            await registry.RenameAsync("b", null);
+            names = (await registry.GetScreensAsync()).ToDictionary(s => s.ClientIdentifier, s => s.Name);
+            Assert.Multiple(() =>
+            {
+                Assert.That(names["Hall"], Is.EqualTo("Hallway"));
+                Assert.That(names["b"], Is.EqualTo("b"));
+            });
+        }
+
         [Test]
         public async Task Rename_BlankName_ClearsIt_AndUnknownScreenReturnsFalse()
         {
@@ -111,7 +162,7 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.Multiple(async () =>
             {
                 Assert.That(await registry.RenameAsync("tv", "   "), Is.True);
-                Assert.That((await registry.GetScreensAsync()).Single().Name, Is.Null);
+                Assert.That((await registry.GetScreensAsync()).Single().Name, Is.EqualTo("tv"), "back to what it was opened as");
                 Assert.That(await registry.RenameAsync("nope", "x"), Is.False);
             });
         }
