@@ -7,6 +7,7 @@
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import { radioGroup } from './radio-group';
+	import { MAX_NAME } from './admin-rules';
 
 	interface Props {
 		/** The saved frame secret (screens use the saved one, not an unsaved edit). */
@@ -14,9 +15,11 @@
 		ongotoaccess: () => void;
 		/** No screen has connected yet: the steps end with "Waiting for the screen…". */
 		waiting?: boolean;
+		/** Someone is setting a screen up: named it, copied its link, or picked what it is. */
+		onused?: () => void;
 	}
 
-	let { secret, ongotoaccess, waiting = false }: Props = $props();
+	let { secret, ongotoaccess, waiting = false, onused }: Props = $props();
 
 	type Device = 'appletv' | 'ios' | 'android' | 'browser';
 	let device = $state<Device>('appletv');
@@ -27,6 +30,8 @@
 		{ value: 'browser', label: 'Browser', glyph: 'monitor' }
 	];
 	let screenName = $state('');
+	const uid = $props.id();
+	let nameFull = $derived(screenName.length >= MAX_NAME);
 
 	const origin = typeof window === 'undefined' ? '' : window.location.origin;
 	const isLocal = /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(origin);
@@ -83,7 +88,10 @@
 				class="flex min-h-11 flex-col items-center gap-1.5 rounded-[10px] px-1 py-2.5 text-center text-[0.75rem] leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {selected
 					? 'bg-[var(--if-accent-fill)]/12 text-primary ring-2 ring-[var(--if-accent-fill)]'
 					: 'bg-fill hover:opacity-90'}"
-				onclick={() => (device = d.value)}
+				onclick={() => {
+					device = d.value;
+					onused?.();
+				}}
 			>
 				<Glyph name={d.glyph} size={26} stroke={1.6} />
 				<span class={selected ? 'font-semibold' : ''}>{d.label}</span>
@@ -95,9 +103,19 @@
 		<FieldRow
 			title="Name"
 			placeholder={`Optional, e.g. ${nameExample}`}
+			maxlength={MAX_NAME}
 			value={screenName}
-			oninput={(v) => (screenName = v)}
+			oninput={(v) => {
+				screenName = v;
+				onused?.();
+			}}
+			describedby={nameFull ? `${uid}-name` : undefined}
 		/>
+		{#if nameFull}
+			<p id="{uid}-name" class="text-label-2 pb-2.5 text-[0.8125rem]" aria-live="polite">
+				That’s the longest a name can be: {MAX_NAME} characters.
+			</p>
+		{/if}
 	{/if}
 	<div class="border-sep border-t py-3">
 		<div class="flex gap-5">
@@ -153,10 +171,10 @@
 		</p>
 	{/if}
 	{#if usesApp}
-		<ValueRow title="Server address" value={origin} copyable={!isLocal} />
-		{#if secret && !isLocal}<ValueRow title="Secret" value={secret} secret />{/if}
+		<ValueRow title="Server address" value={origin} copyable={!isLocal} oncopy={onused} />
+		{#if secret && !isLocal}<ValueRow title="Secret" value={secret} secret oncopy={onused} />{/if}
 	{:else}
-		<ValueRow title="Link" value={frameUrl} secret={!!secret} copyable={!isLocal} />
+		<ValueRow title="Link" value={frameUrl} secret={!!secret} copyable={!isLocal} oncopy={onused} />
 	{/if}
 	{#if !isLocal && !usesApp}
 		<div class="border-sep flex justify-center border-t py-4 sm:hidden">

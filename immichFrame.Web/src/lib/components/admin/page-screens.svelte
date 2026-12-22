@@ -59,12 +59,17 @@
 		}
 	}
 
+	// A screen is likely to connect for a few minutes after Add a Screen was last used.
+	let expectingUntil = 0;
+
 	onMount(() => {
 		load();
 		const timer = setInterval(load, 30_000);
-		// Every few seconds while there's no screen yet, so a new one appears while you watch.
+		// Every few seconds while there's no screen yet, or one is being set up, so a new one
+		// appears while you watch.
 		const fast = setInterval(() => {
-			if (screens?.length === 0) load();
+			if (document.hidden) return;
+			if (screens?.length === 0 || Date.now() < expectingUntil) load();
 		}, 4_000);
 		return () => {
 			clearInterval(timer);
@@ -127,10 +132,28 @@
 		target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 	}
 
+	// The row being forgotten, and where it was. Once it's gone (with the button that had focus),
+	// focus goes to the screen that took its place, else the one above, else the page title.
+	let forgetting = { id: '', index: 0 };
+	function askForget(screen: ScreenDto) {
+		const id = screen.clientIdentifier!;
+		forgetting = { id, index: (screens ?? []).findIndex((s) => s.clientIdentifier === id) };
+		confirmForget = screen;
+	}
+	function afterForget(): HTMLElement | null | undefined {
+		const menus = [...document.querySelectorAll<HTMLElement>('[id^="screen-menu-"]')];
+		return (
+			document.getElementById(`screen-menu-${forgetting.id}`) ??
+			menus[Math.min(forgetting.index, menus.length - 1)] ??
+			[...document.querySelectorAll<HTMLElement>('[data-page-title]')].find(
+				(el) => el.getClientRects().length > 0
+			)
+		);
+	}
+
 	async function forget(screen: ScreenDto) {
 		confirmForget = null;
 		actionError = '';
-		const index = (screens ?? []).findIndex((s) => s.clientIdentifier === screen.clientIdentifier);
 		try {
 			const res = await adminApi.forgetScreen(screen.clientIdentifier!);
 			if (res.status >= 400) throw new Error();
@@ -138,14 +161,9 @@
 			actionError = `Couldn’t forget ${screenName(screen)}. Try again.`;
 		}
 		await load();
-		// The row (and the button that had focus) is gone: land on the screen that took its place,
-		// else the one above, else the page title.
 		await tick();
-		const menus = [...document.querySelectorAll<HTMLElement>('[id^="screen-menu-"]')];
-		(
-			menus[Math.min(index, menus.length - 1)] ??
-			document.querySelector<HTMLElement>('[data-page-title]')
-		)?.focus();
+		// Does nothing while the alert is still fading out (the page is inert): it does the same then.
+		afterForget()?.focus();
 	}
 
 	const tiles: Record<string, { glyph: GlyphName; color: string }> = {
@@ -392,7 +410,7 @@
 								{
 									label: 'Forget…',
 									destructive: true,
-									onselect: () => (confirmForget = screen)
+									onselect: () => askForget(screen)
 								}
 							]}
 						/>
@@ -403,14 +421,19 @@
 	{/if}
 </PageCard>
 
-<AddScreen {secret} {ongotoaccess} waiting={screens !== null && screens.length === 0} />
+<AddScreen
+	{secret}
+	{ongotoaccess}
+	waiting={screens !== null && screens.length === 0}
+	onused={() => (expectingUntil = Date.now() + 5 * 60_000)}
+/>
 
 {#if confirmForget}
 	{@const screen = confirmForget}
 	<AlertDialog
 		title={`Forget “${screenName(screen)}”?`}
 		message="It’s listed again the next time it opens the frame, but a name you gave it here is gone."
-		returnFocusTo={`screen-menu-${screen.clientIdentifier}`}
+		returnFocusTo={afterForget}
 		buttons={[
 			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmForget = null) },
 			{ label: 'Forget', role: 'destructive', onclick: () => forget(screen) }

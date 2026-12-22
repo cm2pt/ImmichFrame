@@ -12,6 +12,7 @@
 <script lang="ts">
 	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { holdFocus, portal } from './modal-focus';
 
 	interface Props {
@@ -19,8 +20,8 @@
 		message?: string;
 		/** In reading order. Two short ones sit side by side; long ones, or three, stack, as in iOS. */
 		buttons: AlertButton[];
-		/** id of the element to focus again when the alert closes. */
-		returnFocusTo?: string;
+		/** id of the element to focus again when the alert closes, or what finds it then. */
+		returnFocusTo?: string | (() => HTMLElement | null | undefined);
 	}
 
 	let { title, message, buttons, returnFocusTo }: Props = $props();
@@ -82,7 +83,11 @@
 		aria-labelledby="{uid}-title"
 		aria-describedby={message ? `${uid}-message` : undefined}
 		class="relative w-[270px] overflow-hidden rounded-[14px] bg-[rgb(242_242_247/0.97)] text-center shadow-[0_16px_48px_rgb(0_0_0/0.25)] backdrop-blur-xl md:w-[260px] md:rounded-[12px] dark:bg-[rgb(44_44_46/0.97)]"
-		transition:scale={{ start: 1.08, duration: 180, easing: cubicOut }}
+		transition:scale={{
+			start: prefersReducedMotion.current ? 1 : 1.08,
+			duration: 180,
+			easing: cubicOut
+		}}
 	>
 		<div class="px-4 pt-5 pb-4">
 			<!-- A Mac alert carries the app's icon. -->

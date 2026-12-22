@@ -29,7 +29,7 @@ const focusable =
 /** Returns the clean-up to run when the modal closes. */
 export function holdFocus(
 	container: HTMLElement,
-	returnTo?: HTMLElement | string | null
+	returnTo?: HTMLElement | string | (() => HTMLElement | null | undefined) | null
 ): () => void {
 	const focused = document.activeElement as HTMLElement | null;
 	const active = focused && focused !== document.body ? focused : lastPressed;
@@ -69,7 +69,11 @@ export function holdFocus(
 		// An id is looked up now: the opener may have been re-rendered while the modal was open.
 		requestAnimationFrame(() => {
 			const opener =
-				typeof returnTo === 'string' ? document.getElementById(returnTo) : (returnTo ?? active);
+				typeof returnTo === 'string'
+					? document.getElementById(returnTo)
+					: typeof returnTo === 'function'
+						? returnTo()
+						: (returnTo ?? active);
 			if (opener?.isConnected) opener.focus({ preventScroll: true });
 		});
 	};

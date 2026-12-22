@@ -5,14 +5,16 @@
 		secret?: boolean;
 		/** Show a Copy button (default) */
 		copyable?: boolean;
+		oncopy?: () => void;
 	}
 
-	let { title, value, secret = false, copyable = true }: Props = $props();
+	let { title, value, secret = false, copyable = true, oncopy }: Props = $props();
 
 	let revealed = $state(false);
 	let copied = $state(false);
 
 	async function copy() {
+		oncopy?.();
 		try {
 			await navigator.clipboard.writeText(value);
 			copied = true;
