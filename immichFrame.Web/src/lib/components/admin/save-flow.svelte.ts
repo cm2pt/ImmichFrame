@@ -69,6 +69,8 @@ export class SaveFlow {
 	conflict: Conflict | null = $state.raw(null);
 	/** A conflict that was cancelled: nothing is saved by itself until the next edit. */
 	held: Conflict | null = $state.raw(null);
+	/** Another device saved since the page's settings were loaded: "as last saved" isn't what it has. */
+	private behind = false;
 	/** The settings before each save, and the version they were, newest last. */
 	private undoable: { saved: string; version: number | null; what: string }[] = $state.raw([]);
 	/** The next save's toast instead of the change itself ("Restored the settings…"). */
@@ -175,7 +177,7 @@ export class SaveFlow {
 			const { editor, blocked, notify, send } = this.page;
 			if (this.conflict) return;
 			if (editor.dirty) {
-				this.revert();
+				await this.revertNow();
 				return;
 			}
 			const last = this.undoable.at(-1);
@@ -269,8 +271,18 @@ export class SaveFlow {
 		});
 	}
 
-	/** Drops the edits that aren't saved. */
-	revert() {
+	/** Drops the edits that aren't saved. When another device saved since, shows what it did. */
+	revert(): Promise<void> {
+		this.stop();
+		return this.inTurn(() => this.revertNow());
+	}
+
+	private async revertNow() {
+		if (this.behind) await this.loadFresh();
+		else this.discard();
+	}
+
+	private discard() {
 		this.stop();
 		this.note = null;
 		this.held = null;
@@ -317,6 +329,7 @@ export class SaveFlow {
 
 	private ask(conflict: Conflict) {
 		this.held = null;
+		this.behind = true;
 		this.conflict = conflict;
 	}
 
@@ -346,7 +359,8 @@ export class SaveFlow {
 
 	private async loadFresh() {
 		this.undoable = [];
-		this.revert();
+		this.discard();
+		this.behind = false;
 		await this.page.load();
 	}
 
@@ -359,6 +373,7 @@ export class SaveFlow {
 				notify({ text: 'Couldn’t save.', tone: 'error', retry: () => this.flush() });
 				return;
 			}
+			this.behind = false;
 			if (editor.dirty && !blocked()) await this.save();
 			else this.schedule();
 		});

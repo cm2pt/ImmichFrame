@@ -111,6 +111,41 @@ describe('SaveFlow', () => {
 		expect(t.now()?.interval).toBe(10);
 	});
 
+	// REGRESSION: Revert after a cancelled conflict put back the values from before the other
+	// device's change, as if they were the saved ones.
+	it.each(['revert', 'undo'] as const)(
+		'after Cancel, %s shows what the other device saved',
+		async (how) => {
+			const t = setup();
+			t.elsewhere({ interval: 99 });
+			t.edit({ layout: 'splitview' });
+			await wait();
+			t.flow.cancelConflict();
+			expect(t.flow.held).not.toBeNull();
+			await Promise.all([t.flow[how](), wait()]);
+			expect(t.editor.settings.General).toMatchObject({ interval: 99, layout: 'single' });
+			expect(t.editor.dirty).toBe(false);
+			expect(t.flow.held).toBeNull();
+			// In step again: the next change saves without a question.
+			t.edit({ interval: 20 });
+			await wait();
+			expect(t.flow.conflict).toBeNull();
+			expect(t.now()?.interval).toBe(20);
+		}
+	);
+
+	it('Revert loads the other device’s settings after another edit too', async () => {
+		const t = setup();
+		t.elsewhere({ interval: 99 });
+		t.edit({ layout: 'splitview' });
+		await wait();
+		t.flow.cancelConflict();
+		t.page.blocked = true;
+		t.edit({ interval: 0 });
+		await Promise.all([t.flow.revert(), wait()]);
+		expect(t.editor.settings.General?.interval).toBe(99);
+	});
+
 	// REGRESSION: a value that was wrong for a moment stopped the changes made meanwhile from ever
 	// being saved: putting it right isn't an edit when the settings never had the wrong one.
 	it('saves once what blocked it is gone, without another edit', async () => {

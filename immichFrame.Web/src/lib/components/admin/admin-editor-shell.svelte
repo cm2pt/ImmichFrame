@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { fade, fly, slide } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { ScreenDto, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
@@ -108,8 +109,9 @@
 	}
 	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
 	// the bar goes, so focus lands on the page title rather than on nothing.
-	function revert() {
-		flow.revert();
+	async function revert() {
+		await flow.revert();
+		await tick();
 		[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
 			.find((el) => el.getClientRects().length > 0)
 			?.focus({ preventScroll: true });
@@ -1060,7 +1062,7 @@
 	{#if barVisible}
 		<div
 			class="if-savebar pointer-events-none fixed inset-x-0 bottom-0 z-40"
-			transition:fly={{ y: 16, duration: 200 }}
+			transition:fly={{ y: prefersReducedMotion.current ? 0 : 16, duration: 200 }}
 		>
 			<div class="if-savebar-fade p-4 md:ml-[15rem]">
 				<div
@@ -1072,11 +1074,11 @@
 					<div class="min-w-0 flex-1">
 						<p class="text-[0.8125rem] font-semibold">Not saved</p>
 						{#if !barProblems.length}
-							<button
-								type="button"
-								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
-								onclick={() => flow.review()}>The settings changed somewhere else.</button
+							<p
+								class="text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
 							>
+								The settings changed somewhere else.
+							</p>
 						{:else if barProblems[0]?.at}
 							<button
 								type="button"
@@ -1094,16 +1096,23 @@
 							</p>
 						{/if}
 					</div>
-					<Btn
-						variant="outline"
-						color="secondary"
-						size="small"
-						disabled={flow.saving}
-						class="if-hit"
-						onclick={revert}
-					>
-						Revert
-					</Btn>
+					<div class="flex shrink-0 gap-2">
+						<Btn
+							variant="outline"
+							color="secondary"
+							size="small"
+							disabled={flow.saving}
+							class="if-hit"
+							onclick={revert}
+						>
+							Revert
+						</Btn>
+						{#if !barProblems.length}
+							<Btn size="small" disabled={flow.saving} class="if-hit" onclick={() => flow.review()}>
+								Review…
+							</Btn>
+						{/if}
+					</div>
 				</div>
 			</div>
 		</div>
@@ -1114,7 +1123,7 @@
 		{#key toast.id}
 			<div
 				class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:ml-[15rem]"
-				transition:fly={{ y: 12, duration: 200 }}
+				transition:fly={{ y: prefersReducedMotion.current ? 0 : 12, duration: 200 }}
 			>
 				<div
 					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {toast.tone
