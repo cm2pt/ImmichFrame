@@ -14,13 +14,15 @@
 		onchange: (value: T) => void;
 		/** How to name a value that isn't one of the options (one set elsewhere, like "1.5 s"). */
 		otherLabel?: (value: T) => string;
+		/** Tabs over a list: segments across the full width, on phones too. */
+		inline?: boolean;
 	}
 
-	let { options, value, label, onchange, otherLabel }: Props = $props();
+	let { options, value, label, onchange, otherLabel, inline = false }: Props = $props();
 
 	// Four or more choices are a pop-up everywhere, as System Settings shows them; two or three
 	// short, equal modes stay a segmented control on a Mac.
-	let asMenu = $derived(options.length > 3);
+	let asMenu = $derived(!inline && options.length > 3);
 	let buttons: HTMLButtonElement[] = $state([]);
 	let selectedIndex = $derived(options.findIndex((o) => o.value === value));
 	// One tab stop for the group (the selected option, or the first); arrows move and select,
@@ -59,7 +61,7 @@
 
 <!-- A row of mutually exclusive choices on desktop; on phones a pop-up button, as iOS Settings
      shows choices. -->
-{#if true}
+{#if !inline}
 	<div class={asMenu ? 'w-full sm:w-auto' : 'w-full sm:hidden'} role="group" aria-label={label}>
 		<PopupSelect
 			{label}
@@ -81,9 +83,11 @@
 <div
 	role="radiogroup"
 	aria-label={label}
-	class="{asMenu
-		? 'hidden'
-		: 'hidden sm:inline-flex'} bg-fill relative max-w-full rounded-[9px] p-[2px]"
+	class="{inline
+		? 'flex'
+		: asMenu
+			? 'hidden'
+			: 'hidden sm:inline-flex'} if-segmented bg-fill relative max-w-full rounded-[9px] p-[2px]"
 >
 	{#if thumb.width}
 		<span
@@ -102,7 +106,9 @@
 			aria-checked={selected}
 			tabindex={index === focusIndex ? 0 : -1}
 			bind:this={buttons[index]}
-			class="relative z-[1] rounded-[7px] px-3 py-[3px] text-[0.8125rem] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary {selected
+			class="relative z-[1] {inline
+				? 'min-h-8 flex-1 md:min-h-0'
+				: ''} rounded-[7px] px-3 py-[3px] text-[0.8125rem] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary {selected
 				? 'font-semibold'
 				: 'font-medium opacity-80 hover:opacity-100'}"
 			onclick={() => onchange(option.value)}

@@ -2,7 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
-	import { accountDefaults, effective } from './admin-defaults';
+	import { accountDefaults, effective, memoriesOnly, showsMemories } from './admin-defaults';
 	import {
 		accountLabel,
 		commitConnection,
@@ -117,14 +117,16 @@
 		else draft = null;
 	}
 	// Add checks the connection first, as Mail does: on success the account is added; on failure
-	// the reason shows in the sheet and the button becomes Add Anyway (Immich may just be off).
+	// the reason shows in the sheet, the button tries again, and Add Anyway stands beside the
+	// reason (Immich may just be off).
 	let verifying = $state(false);
 	let verifiedFor: string | null = $state(null);
 	let failedFor: string | null = $state(null);
-	async function addDraft() {
+	let draftFailed = $derived(!!draft && failedFor === connectionOf(draft));
+	async function addDraft(anyway = false) {
 		if (!draft || !draftReady || verifying) return;
 		const key = connectionOf(draft);
-		if (verifiedFor !== key && failedFor !== key) {
+		if (verifiedFor !== key && !anyway) {
 			verifying = true;
 			draftStatus = { testing: true };
 			draftStatus = await check(draft);
@@ -146,6 +148,9 @@
 		if (status) statuses[index] = status;
 		// Choosing its photos is what comes next: go there (a second account makes a list).
 		if ((settings.Accounts?.length ?? 0) > 1) selected = index;
+		// From the top, where its name is, not from where the list was scrolled to.
+		await tick();
+		window.scrollTo({ top: 0 });
 	}
 
 	onMount(() => {
@@ -251,15 +256,16 @@
 	});
 
 	let total = $derived(
-		accounts.length && matching.length >= accounts.length && matching.every((n) => n != null)
-			? matching.reduce<number>((sum, n) => sum + (n ?? 0), 0)
+		accounts.length && accounts.every((a, i) => memoriesOnly(a) || matching[i] != null)
+			? accounts.reduce((sum, a, i) => sum + (memoriesOnly(a) ? 0 : (matching[i] ?? 0)), 0)
 			: null
 	);
 
-	const memoriesOn = (account: ServerAccountSettings) =>
-		!!effective(account, accountDefaults, 'showMemories');
-	const inRotation = (n: number, memories: boolean) =>
-		`${formatCount(n)} ${n === 1 ? 'photo' : 'photos'} in rotation${memories ? ', plus memories' : ''}.`;
+	// An account with only memories on adds nothing from its library, whatever its choices match.
+	const inRotation = (n: number, list: ServerAccountSettings[]) =>
+		list.every(memoriesOnly)
+			? 'Memories only'
+			: `${formatCount(n)} ${n === 1 ? 'photo' : 'photos'} in rotation${list.some(showsMemories) ? ', plus memories' : ''}`;
 
 	function summary(account: ServerAccountSettings, i: number) {
 		const library = libraries[i];
@@ -272,11 +278,14 @@
 			effective(account, accountDefaults, k);
 		const parts = [
 			get('showFavorites') && 'Favorites',
-			get('showMemories') && 'Memories',
+			get('showAssetsInAlbums') && 'All albums',
+			showsMemories(account) && (memoriesOnly(account) ? 'Memories only' : 'Memories'),
 			(account.albums?.length ?? 0) > 0 &&
 				`${account.albums!.length} album${account.albums!.length === 1 ? '' : 's'}`,
 			(account.people?.length ?? 0) > 0 &&
-				`${account.people!.length} ${account.people!.length === 1 ? 'person' : 'people'}`
+				`${account.people!.length} ${account.people!.length === 1 ? 'person' : 'people'}`,
+			(account.tags?.length ?? 0) > 0 &&
+				`${account.tags!.length} tag${account.tags!.length === 1 ? '' : 's'}`
 		].filter(Boolean);
 		return parts.length ? parts.join(', ') : 'The whole library';
 	}
@@ -301,10 +310,7 @@
 		>
 	</div>
 {:else if !single && (selected === null || !accounts[selected])}
-	<PageCard
-		title="Accounts"
-		footer={total != null ? inRotation(total, accounts.some(memoriesOn)) : undefined}
-	>
+	<PageCard title="Accounts" footer={total != null ? `${inRotation(total, accounts)}.` : undefined}>
 		{#each accounts as account, i (i)}
 			<button
 				type="button"
@@ -323,7 +329,7 @@
 							></span>{/if}{summary(account, i)}</span
 					>
 				</span>
-				{#if matching[i] != null}
+				{#if matching[i] != null && !memoriesOnly(account)}
 					<span
 						class="text-label-2 text-[0.875rem] tabular-nums transition-opacity {recounting
 							? 'opacity-40'
@@ -370,7 +376,7 @@
 			{[
 				hostOf(accounts[i].immichServerUrl),
 				matching[i] != null
-					? inRotation(matching[i]!, memoriesOn(accounts[i])).replace(/\.$/, '')
+					? inRotation(matching[i]!, [accounts[i]])
 					: unreachable(i)
 						? ''
 						: summary(accounts[i], i)
@@ -388,8 +394,6 @@
 				inline
 				account={accounts[i]}
 				otherNames={accounts.filter((_, j) => j !== i).map((a) => a.name ?? '')}
-				name={accountLabel(accounts[i], i, libraries[i])}
-				index={i}
 				immichName={libraries[i]?.userName}
 				{status}
 				problem={unreachable(i)
@@ -462,26 +466,16 @@
 		returnFocusTo="photos-add-account"
 		onclose={closeDraft}
 		confirm={{
-			label: verifying
-				? 'Verifying…'
-				: draft && failedFor === connectionOf(draft)
-					? 'Add Anyway'
-					: 'Add',
+			label: verifying ? 'Verifying…' : draftFailed ? 'Try Again' : 'Add',
 			disabled: !draftReady || verifying,
-			onconfirm: addDraft
+			onconfirm: () => addDraft()
 		}}
 	>
 		<AccountDetail
 			account={draft}
 			otherNames={accounts.map((a) => a.name ?? '')}
-			name="New Account"
-			testButton={false}
 			status={stillCurrent(draftStatus, draft)}
-			ontest={async () => {
-				if (!draft) return;
-				draftStatus = { testing: true };
-				draftStatus = await check(draft);
-			}}
+			onaddanyway={draftFailed && draftReady ? () => addDraft(true) : undefined}
 		/>
 	</Sheet>
 	{#if confirmDiscardDraft}

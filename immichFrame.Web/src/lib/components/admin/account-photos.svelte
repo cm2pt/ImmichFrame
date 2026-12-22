@@ -2,10 +2,10 @@
 	import { tick } from 'svelte';
 	import PopupSelect from './popup-select.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
-	import { accountDefaults, effective } from './admin-defaults';
+	import { accountDefaults, effective, hasSource, showsMemories } from './admin-defaults';
 	import { datesBackwards, validDays } from './admin-editor.svelte';
 	import { formatCount, libraryFor } from './admin-library.svelte';
-	import ItemList from './item-list.svelte';
+	import ItemChecklist from './item-checklist.svelte';
 	import NeverShow from './never-show.svelte';
 	import PageCard from './page-card.svelte';
 	import Glyph from './glyph.svelte';
@@ -29,19 +29,7 @@
 	const get = <K extends keyof ServerAccountSettings>(key: K) =>
 		effective(account, accountDefaults, key);
 
-	let hasSource = $derived(
-		get('showFavorites') ||
-			get('showAssetsInAlbums') ||
-			(account.albums?.length ?? 0) > 0 ||
-			(account.people?.length ?? 0) > 0 ||
-			(account.tags?.length ?? 0) > 0
-	);
-
-	// The frame reads Memories as off when both kinds are off (it then has nothing to pick from
-	// them), so the page does too.
-	let memoriesOn = $derived(
-		!!get('showMemories') && (!!get('showOnThisDayMemories') || !!get('showBirthdayMemories'))
-	);
+	let memoriesOn = $derived(showsMemories(account));
 	// As iOS does with a parent switch: turning off its last kind turns Memories off, and turning
 	// Memories on with no kind on brings both back.
 	function setMemories(on: boolean) {
@@ -59,9 +47,9 @@
 	}
 
 	let includeFooter = $derived.by(() => {
-		if (!hasSource)
+		if (!hasSource(account))
 			return memoriesOn
-				? 'Only memories: nothing else is picked.'
+				? 'Only memories show: nothing else is picked.'
 				: 'Nothing is picked, so the frame shows the whole library.';
 		return 'Each source adds photos: a photo shows if it matches any of them.';
 	});
@@ -70,11 +58,11 @@
 	const marks = (ids: readonly unknown[] | null | undefined, reason: string) =>
 		new Map((ids ?? []).map((id) => [String(id).toLowerCase(), reason]));
 	let includedMap = $derived(marks(account.albums, 'Shown'));
-	let excludedMap = $derived(marks(account.excludedAlbums, 'In Never show'));
+	let excludedMap = $derived(marks(account.excludedAlbums, 'In Never Show'));
 	let includedPeopleMap = $derived(marks(account.people, 'Shown'));
-	let excludedPeopleMap = $derived(marks(account.excludedPeople, 'In Never show'));
+	let excludedPeopleMap = $derived(marks(account.excludedPeople, 'In Never Show'));
 	let includedTagsMap = $derived(marks(account.tags, 'Shown'));
-	let excludedTagsMap = $derived(marks(account.excludedTags, 'In Never show'));
+	let excludedTagsMap = $derived(marks(account.excludedTags, 'In Never Show'));
 
 	const dateOnly = (iso: string | null | undefined) => (iso ?? '').substring(0, 10);
 	let badDays = $derived(account.imagesFromDays != null && !validDays(account.imagesFromDays));
@@ -169,7 +157,8 @@
 
 	// Which list is open in its sheet (albums, people, tags, never show).
 	let picking: 'albums' | 'people' | 'tags' | 'never' | null = $state(null);
-	const countOf = (n: number) => (n ? formatCount(n) : 'None');
+	// "None" would read as "none in Immich" while the lists are still on their way.
+	const countOf = (n: number) => (n ? formatCount(n) : loading ? 'Loading…' : 'None');
 	let pickRows = $derived([
 		{
 			key: 'albums' as const,
@@ -179,6 +168,17 @@
 		{ key: 'people' as const, title: 'People', value: countOf((account.people ?? []).length) },
 		{ key: 'tags' as const, title: 'Tags', value: countOf((account.tags ?? []).length) }
 	]);
+	let pickNote = $derived(
+		picking === 'albums'
+			? get('showAssetsInAlbums')
+				? '“In any album” is on, so every album already shows.'
+				: 'Every photo in these albums, favorite or not.'
+			: picking === 'people'
+				? 'Any photo with one of them in it.'
+				: picking === 'tags'
+					? 'Photos with any of these tags.'
+					: 'Photos in these albums, with these people or with these tags never show. Memories ignore this.'
+	);
 	let neverValue = $derived(
 		countOf(
 			(account.excludedAlbums ?? []).length +
@@ -262,68 +262,57 @@
 		returnFocusTo="pick-{picking}-{accountIndex}"
 		onclose={() => (picking = null)}
 	>
+		<p class="text-label-2 -mb-3 px-4 text-[0.8125rem] leading-snug md:px-0 md:text-center">
+			{pickNote}
+		</p>
 		{#if picking === 'albums'}
-			<PageCard
-				footer={get('showAssetsInAlbums')
-					? '“In any album” is on, so every album already shows.'
-					: 'Every photo in these albums, favorite or not.'}
+			<!-- With "In any album" on, picking albums adds nothing: shown dimmed and inert. -->
+			<div
+				inert={get('showAssetsInAlbums')}
+				class="transition-opacity {get('showAssetsInAlbums') ? 'opacity-40' : ''}"
 			>
-				<!-- With "In any album" on, picking albums adds nothing: shown dimmed and inert. -->
-				<div
-					inert={get('showAssetsInAlbums')}
-					class="transition-opacity {get('showAssetsInAlbums') ? 'opacity-40' : ''}"
-				>
-					<ItemList
-						noun="Album"
-						glyph="images"
-						{accountIndex}
-						selected={(account.albums ?? []) as string[]}
-						items={library.albums}
-						{loading}
-						usedElsewhere={excludedMap}
-						manualPattern={guid}
-						onchange={(ids) => (account.albums = ids)}
-					/>
-				</div>
-			</PageCard>
-		{:else if picking === 'people'}
-			<PageCard footer="Any photo with one of them in it.">
-				<ItemList
-					noun="Person"
+				<ItemChecklist
+					noun="albums"
+					glyph="images"
 					{accountIndex}
-					selected={(account.people ?? []) as string[]}
-					items={library.people}
+					selected={(account.albums ?? []) as string[]}
+					items={library.albums}
 					{loading}
-					usedElsewhere={excludedPeopleMap}
+					usedElsewhere={excludedMap}
 					manualPattern={guid}
-					onchange={(ids) => (account.people = ids)}
+					onchange={(ids) => (account.albums = ids)}
 				/>
-			</PageCard>
+			</div>
+		{:else if picking === 'people'}
+			<ItemChecklist
+				noun="people"
+				{accountIndex}
+				selected={(account.people ?? []) as string[]}
+				items={library.people}
+				{loading}
+				usedElsewhere={excludedPeopleMap}
+				manualPattern={guid}
+				onchange={(ids) => (account.people = ids)}
+			/>
 		{:else if picking === 'tags'}
-			<PageCard footer="Photos with any of these tags.">
-				<ItemList
-					noun="Tag"
-					glyph="tag"
-					selected={account.tags ?? []}
-					items={library.tags}
-					{loading}
-					usedElsewhere={excludedTagsMap}
-					manualPlaceholder="Tag, e.g. Family/Holidays"
-					onchange={(ids) => (account.tags = ids)}
-				/>
-			</PageCard>
+			<ItemChecklist
+				noun="tags"
+				glyph="tag"
+				selected={account.tags ?? []}
+				items={library.tags}
+				{loading}
+				usedElsewhere={excludedTagsMap}
+				manualPlaceholder="Tag, e.g. Family/Holidays"
+				onchange={(ids) => (account.tags = ids)}
+			/>
 		{:else}
-			<PageCard
-				footer="Photos in these albums, with these people or with these tags never show. Memories ignore this."
-			>
-				<NeverShow
-					{account}
-					{library}
-					{loading}
-					{accountIndex}
-					shown={{ albums: includedMap, people: includedPeopleMap, tags: includedTagsMap }}
-				/>
-			</PageCard>
+			<NeverShow
+				{account}
+				{library}
+				{loading}
+				{accountIndex}
+				shown={{ albums: includedMap, people: includedPeopleMap, tags: includedTagsMap }}
+			/>
 		{/if}
 	</Sheet>
 {/if}

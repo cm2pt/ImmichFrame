@@ -2,10 +2,10 @@
 	import { tick, untrack } from 'svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
-	import InlineConfirm from './inline-confirm.svelte';
 	import { commitConnection, isWebAddress, withScheme } from './admin-library.svelte';
-	import { nameKey } from './admin-rules';
+	import { MAX_NAME, nameKey } from './admin-rules';
 	import PageCard from './page-card.svelte';
+	import Spinner from './spinner.svelte';
 
 	export interface AccountStatus {
 		testing: boolean;
@@ -18,43 +18,39 @@
 
 	interface Props {
 		account: ServerAccountSettings;
-		name: string;
-		/** Its place in the saved settings, for the Immich profile picture. */
-		index?: number | null;
 		/** The Immich user the key belongs to, suggested as the name. */
 		immichName?: string | null;
 		status: AccountStatus | undefined;
-		ontest: () => void;
-		/** Absent for an account being added: there's nothing to remove yet. */
-		onremove?: () => void;
+		/** Checks the connection again (on the account's own page). */
+		ontest?: () => void;
+		/** Adds a new account although it couldn't connect. */
+		onaddanyway?: () => void;
 		/** The other accounts' names, to flag a name that's already taken. */
 		otherNames?: string[];
-		/** False for a new account: its Add checks the connection, so there's no Test button. */
-		testButton?: boolean;
-		/** On the account's own page: no header, no Test or Remove (the page has them), and the
-		 * connection problem, when there is one, under the server and key with Try Again. */
+		/** On the account's own page, rather than a new account's sheet: the connection problem, when
+		 * there is one, shows under the server and key with Try Again. */
 		inline?: boolean;
 		problem?: string | null;
 	}
 
 	let {
 		account,
-		name,
 		immichName,
 		status,
 		ontest,
-		onremove,
+		onaddanyway,
 		otherNames = [],
-		testButton = true,
 		inline = false,
 		problem = null
 	}: Props = $props();
 	let nameTaken = $derived(
 		!!nameKey(account.name) && otherNames.some((n) => nameKey(n) === nameKey(account.name))
 	);
+	// The field stops at the limit without a word: said once it's reached.
+	let nameFull = $derived((account.name?.length ?? 0) >= MAX_NAME);
 	// A new account's sheet starts in the address field, ready to type, as iOS does.
 	$effect(() => {
-		if (onremove || inline) return;
+		if (inline) return;
 		const t = setTimeout(
 			() => document.getElementById(`${uid}-server`)?.querySelector('input')?.focus(),
 			80
@@ -88,17 +84,11 @@
 		newKey = '';
 		editingKey = false;
 	}
-	let confirmRemove = $state(false);
 
 	const uid = $props.id();
 	let badAddress = $derived(
 		!!account.immichServerUrl?.trim() && !isWebAddress(account.immichServerUrl)
 	);
-	// Something to test: a web address and a key (typed, saved, or a key file).
-	let canTest = $derived(
-		isWebAddress(account.immichServerUrl) && !!(account.apiKey || account.apiKeyFile)
-	);
-
 	// Switching between a key and a key file only changes which field shows: the account keeps
 	// what it has until the other one is actually entered (then the old one is dropped).
 	function setUseFile(value: boolean) {
@@ -114,7 +104,13 @@
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
-<PageCard>
+<PageCard
+	footer={inline
+		? undefined
+		: useFile
+			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
+			: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'}
+>
 	<FieldRow
 		title="Server address"
 		id="{uid}-server"
@@ -147,7 +143,7 @@
 			value={account.apiKeyFile}
 			oninput={(v) => {
 				// A new account has nothing saved to keep: it takes the path as typed.
-				if (!onremove && !inline) account.apiKeyFile = v;
+				if (!inline) account.apiKeyFile = v;
 			}}
 			onchange={commitKeyFile}
 		/>
@@ -158,7 +154,7 @@
 				<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">Saved</span>
 				<button
 					type="button"
-					class="text-[0.9375rem] text-primary md:text-[0.875rem]"
+					class="if-hit text-[0.9375rem] text-primary md:text-[0.875rem]"
 					onclick={startReplace}>Replace…</button
 				>
 			</span>
@@ -211,6 +207,30 @@
 			}}
 		/>
 	{/if}
+	{#if !inline && status?.testing}
+		<p
+			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem]"
+			role="status"
+		>
+			<Spinner /> Verifying…
+		</p>
+	{:else if !inline && status && !status.success}
+		<!-- Right under the address and key it's about, with the way round it. -->
+		<div class="border-sep border-t py-2.5" role="alert">
+			<p
+				class="text-[0.875rem] leading-snug [overflow-wrap:anywhere] text-[#d70015] md:text-[0.8125rem] dark:text-[#ff6961]"
+			>
+				{status.message}
+			</p>
+			{#if onaddanyway}
+				<button
+					type="button"
+					class="if-hit mt-2 text-[0.875rem] text-primary md:text-[0.8125rem]"
+					onclick={onaddanyway}>Add Anyway</button
+				>
+			{/if}
+		</div>
+	{/if}
 	{#if inline && problem}
 		<!-- Why it can't connect, in secondary text with a red dot, and the way to try again. -->
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
@@ -233,67 +253,23 @@
      the group, not a row that reads like the main action. -->
 <button
 	type="button"
-	class="-mt-4 self-start px-4 text-left text-[0.8125rem] text-primary md:-mt-5"
+	class="if-hit -mt-4 self-start px-4 text-left text-[0.8125rem] text-primary md:-mt-5 md:text-[0.875rem]"
 	onclick={() => setUseFile(!useFile)}
 >
 	{useFile ? 'Use an API key instead' : 'Use a key file instead'}
 </button>
-{#if !inline}
-	<PageCard
-		footer={useFile
-			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, e.g. a Docker secret.'
-			: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'}
-	>
-		{#if testButton}
-			<button
-				type="button"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-primary disabled:text-[#8e8e93] md:text-[0.875rem]"
-				disabled={status?.testing || !canTest}
-				onclick={ontest}
-			>
-				{status?.testing ? 'Testing…' : 'Test Connection'}
-			</button>
-		{:else if status?.testing}
-			<p class="text-label-2 flex min-h-11 items-center gap-2 py-2 text-[0.875rem]" role="status">
-				<span
-					class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-					aria-hidden="true"
-				></span>
-				Verifying…
-			</p>
-		{/if}
-		{#if status && !status.testing}
-			<!-- The answer, right under the button that asked. -->
-			<p
-				class="border-sep flex gap-2 py-2.5 text-[0.875rem] leading-snug md:text-[0.8125rem] {testButton
-					? 'border-t'
-					: ''}"
-				aria-live="polite"
-			>
-				<span
-					class="mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full {status.success
-						? 'bg-[#30d158]'
-						: 'bg-[#ff3b30]'}"
-				></span>
-				<span class={status.success ? '' : 'text-[#d70015] dark:text-[#ff6961]'}
-					>{status.success ? `Connected to Immich ${status.version}.` : status.message}</span
-				>
-			</p>
-		{/if}
-	</PageCard>
-{/if}
 
 <!-- What's required first (where it comes from), then the optional name, in both the Add and the
      Edit sheet. -->
 <PageCard footer="Only for this page, e.g. Family or Grandma. The frame never shows it.">
 	<FieldRow
 		title="Name"
-		maxlength={40}
+		maxlength={MAX_NAME}
 		placeholder={immichName || 'Optional'}
 		value={account.name}
 		oninput={(v) => (account.name = v.trim() ? v : null)}
 		invalid={nameTaken}
-		describedby={nameTaken ? `${uid}-name` : undefined}
+		describedby={nameTaken || nameFull ? `${uid}-name` : undefined}
 	/>
 	{#if nameTaken}
 		<p
@@ -303,29 +279,9 @@
 		>
 			Another account already has this name.
 		</p>
+	{:else if nameFull}
+		<p id="{uid}-name" class="text-label-2 pb-2.5 text-[0.8125rem]" aria-live="polite">
+			That’s the longest a name can be: {MAX_NAME} characters.
+		</p>
 	{/if}
 </PageCard>
-
-{#if onremove && !inline}
-	<PageCard>
-		{#if confirmRemove}
-			<div class="pb-3">
-				<InlineConfirm
-					message={`Remove ${name}? Its photos leave the frame.`}
-					confirmLabel="Remove"
-					danger
-					onconfirm={onremove}
-					oncancel={() => (confirmRemove = false)}
-				/>
-			</div>
-		{:else}
-			<button
-				type="button"
-				class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] text-[#d70015] md:text-[0.875rem] dark:text-[#ff6961]"
-				onclick={() => (confirmRemove = true)}
-			>
-				Remove Account…
-			</button>
-		{/if}
-	</PageCard>
-{/if}

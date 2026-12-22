@@ -10,6 +10,9 @@ const colourNames = new Set(
 	)
 );
 
+/** The longest name an account or a screen can have (the server cuts screens' at the same). */
+export const MAX_NAME = 40;
+
 /** A colour the frame can paint: #rgb(a) / #rrggbb(aa), a CSS colour function, or a CSS colour name. */
 export function isColour(v: string): boolean {
 	return (

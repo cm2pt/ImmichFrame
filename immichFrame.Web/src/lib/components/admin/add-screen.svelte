@@ -3,6 +3,7 @@
 	import FieldRow from './field-row.svelte';
 	import ValueRow from './value-row.svelte';
 	import PageCard from './page-card.svelte';
+	import Spinner from './spinner.svelte';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import { radioGroup } from './radio-group';
@@ -101,7 +102,7 @@
 	<div class="border-sep border-t py-3">
 		<div class="flex gap-5">
 			<ol
-				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] leading-[1.45]"
+				class="min-w-0 flex-1 list-inside list-decimal space-y-0.5 text-[0.8125rem] md:text-[0.875rem] leading-[1.45]"
 			>
 				{#if device === 'appletv'}
 					<li>On the Apple TV, install <strong>ImmichFrame</strong> from the App Store.</li>
@@ -147,10 +148,7 @@
 			class="border-sep text-label-2 flex min-h-11 items-center gap-2 border-t py-2 text-[0.875rem] md:text-[0.8125rem]"
 			role="status"
 		>
-			<span
-				class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-				aria-hidden="true"
-			></span>
+			<Spinner />
 			Waiting for the screen to open the frame…
 		</p>
 	{/if}

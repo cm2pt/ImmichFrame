@@ -63,6 +63,24 @@ export function effective<T extends object, K extends keyof T>(
 	return value === null || value === undefined || (value as unknown) === '' ? defaults[key] : value;
 }
 
+const ofAccount = <K extends keyof ServerAccountSettings>(account: ServerAccountSettings, key: K) =>
+	effective(account, accountDefaults, key);
+
+/** Whether an account adds memories. The frame reads them as off when both kinds are off. */
+export const showsMemories = (account: ServerAccountSettings) =>
+	!!ofAccount(account, 'showMemories') &&
+	(!!ofAccount(account, 'showOnThisDayMemories') || !!ofAccount(account, 'showBirthdayMemories'));
+
+/** Whether anything is picked from the library; with nothing picked, the frame shows all of it. */
+export const hasSource = (account: ServerAccountSettings) =>
+	!!ofAccount(account, 'showFavorites') ||
+	!!ofAccount(account, 'showAssetsInAlbums') ||
+	[account.albums, account.people, account.tags].some((list) => (list?.length ?? 0) > 0);
+
+/** Memories and nothing else: the frame then leaves the library out (PooledImmichFrameLogic). */
+export const memoriesOnly = (account: ServerAccountSettings) =>
+	showsMemories(account) && !hasSource(account);
+
 /** Fields that hold secrets: never in downloads, never shown in history values. */
 export const generalSecrets = ['weatherApiKey', 'authenticationSecret', 'adminPassword'] as const;
 export const accountSecrets = ['apiKey'] as const;
