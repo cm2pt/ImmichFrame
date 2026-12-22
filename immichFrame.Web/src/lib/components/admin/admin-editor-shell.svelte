@@ -107,14 +107,17 @@
 		await flow.flush();
 		if (!editor.dirty && !flow.conflict) onlogout();
 	}
-	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
-	// the bar goes, so focus lands on the page title rather than on nothing.
-	async function revert() {
-		await flow.revert();
-		await tick();
+	// For a button that goes away when it's pressed: focus lands on the page title rather than on nothing.
+	function focusTitle() {
 		[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
 			.find((el) => el.getClientRects().length > 0)
 			?.focus({ preventScroll: true });
+	}
+	// Revert (in the bar while a change can't be saved) puts the settings back as last saved.
+	async function revert() {
+		await flow.revert();
+		await tick();
+		focusTitle();
 	}
 
 	type PageId = 'photos' | 'look' | 'screens' | 'security' | 'history' | 'advanced';
@@ -1180,6 +1183,7 @@
 							class="if-hit shrink-0 max-sm:ml-auto rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
 							title="Undo (⌘Z)"
 							onclick={() => {
+								focusTitle();
 								toast = null;
 								flow.undo();
 							}}>Undo</button
