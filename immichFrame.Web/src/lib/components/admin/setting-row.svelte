@@ -59,6 +59,7 @@
 		{/if}
 	</div>
 	{#if children}
-		<div class="mt-2.5 pb-0.5">{@render children()}</div>
+		<!-- Nothing, not even the gap, while what goes here is hidden. -->
+		<div class="mt-2.5 pb-0.5 empty:hidden">{@render children()}</div>
 	{/if}
 </div>

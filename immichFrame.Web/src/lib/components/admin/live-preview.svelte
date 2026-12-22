@@ -29,16 +29,16 @@
 	let viewW = $state(1280);
 	let viewH = $state(800);
 	let sideways = $derived(viewH > viewW && viewW < 700);
-	// The slide plus the row under it (summary and Done) turn together, so all of it reads the
-	// right way up once the phone is turned.
+	// Only the frame turns: the row under it (summary and Done) stays upright, in reach of a thumb.
 	const ROW = 60;
 	let bigWidth = $derived(
 		Math.floor(
 			sideways
-				? Math.min(viewH - 32, (viewW - 24 - ROW) * (16 / 9), 1280)
+				? Math.min(viewH - ROW - 48, (viewW - 24) * (16 / 9), 1280)
 				: Math.min(viewW - 32, (viewH - 32 - ROW) * (16 / 9), 1280)
 		)
 	);
+	let bigHeight = $derived(Math.round((bigWidth * 9) / 16));
 
 	let overlay: HTMLElement | undefined = $state();
 	let largerButton: HTMLElement | undefined = $state();
@@ -247,18 +247,26 @@
 		onkeydown={(e) => e.key === 'Escape' && (expanded = false)}
 		onclick={(e) => e.target === e.currentTarget && (expanded = false)}
 	>
-		<div class="shrink-0" style="width:{bigWidth}px;{sideways ? 'transform:rotate(90deg)' : ''}">
+		<div class="shrink-0" style="width:{sideways ? viewW - 32 : bigWidth}px">
+			<!-- As much room as the frame takes on screen, turned or not. -->
 			<div
-				class="relative overflow-hidden rounded-xl bg-black shadow-[0_0_0_0.5px_rgb(255_255_255/0.15)]"
-				style="width:{bigWidth}px;height:{Math.round((bigWidth * 9) / 16)}px"
+				class="relative mx-auto"
+				style="width:{sideways ? bigHeight : bigWidth}px;height:{sideways ? bigWidth : bigHeight}px"
 			>
-				{@render stage(bigWidth / STAGE_W)}
+				<div
+					class="absolute top-1/2 left-1/2 overflow-hidden rounded-xl bg-black shadow-[0_0_0_0.5px_rgb(255_255_255/0.15)]"
+					style="width:{bigWidth}px;height:{bigHeight}px;transform:translate(-50%,-50%){sideways
+						? ' rotate(90deg)'
+						: ''}"
+				>
+					{@render stage(bigWidth / STAGE_W)}
+				</div>
 			</div>
 			<div
 				class="flex items-center justify-between gap-3 pt-3 text-sm text-white/80"
 				style="height:{ROW}px"
 			>
-				<span class="truncate">{summary}</span>
+				<span class="line-clamp-2">{summary}</span>
 				{@render done()}
 			</div>
 		</div>
@@ -374,9 +382,15 @@
 
 		{#if get('showClock')}
 			<div class="absolute bottom-0 left-0 p-3 text-center" style={boxStyle('left')}>
+				<!-- Thin on the frame. Scaled down, strokes thinner than a pixel all but vanish, so a small
+				     preview draws them heavier, to look as light as the frame's do. -->
 				<p
-					class="mt-2 font-thin"
-					style="font-size:max(1.25em, var(--legible));text-shadow:2px 2px 4px rgb(0 0 0/.8)"
+					class="mt-2"
+					style="font-weight:{stageScale < 0.5
+						? 500
+						: stageScale < 1
+							? 300
+							: 100};font-size:max(1.25em, var(--legible));text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 				>
 					{clockDate}
 				</p>

@@ -103,12 +103,12 @@
 	<div class="md:hidden">
 		<button
 			type="button"
-			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] text-primary"
+			class="flex min-h-11 w-full items-center py-2 text-left text-[1.0625rem] text-primary md:text-[0.875rem]"
 			onclick={download}>Export Settings…</button
 		>
 		<button
 			type="button"
-			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[1.0625rem] text-primary"
+			class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[1.0625rem] text-primary md:text-[0.875rem]"
 			onclick={() => input?.click()}>Restore from File…</button
 		>
 	</div>

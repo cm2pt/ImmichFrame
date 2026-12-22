@@ -32,7 +32,6 @@
 		formatHint,
 		invalidFormats
 	} from './format-presets';
-	import { Field, Input, Text } from '@immich/ui';
 
 	interface Props {
 		key: FormatKey;
@@ -137,57 +136,60 @@
 	}
 </script>
 
-<Field>
-	<!-- In a row: the pop-up stays on the title's line, and the pattern field opens as a
-	     full-width line under the whole row (belowRow), as iOS shows a field under its choice. -->
-	<div class="flex flex-col items-end">
-		<PopupSelect
-			label={name}
-			options={formatOptions}
-			value={customFormat ? CUSTOM_FORMAT : textValue || defaultValue}
-			onchange={selectFormat}
-		/>
-		{#if customFormat}<div use:belowRow class="if-pattern pt-1 pb-0.5 text-left">
-				{@render custom('w-full')}
-			</div>{/if}
-	</div>
-</Field>
-
-{#snippet custom(cls: string)}
-	<div class={cls}>
-		<!-- Named for its row ("Time format: custom pattern"): three of these can be open at once. -->
-		<span id="{uid}-pattern-name" class="sr-only">{name}: custom pattern</span>
-		<Field label="Custom pattern" invalid={formatPreview === null}>
-			<Input
-				placeholder={presets[0] ?? ''}
-				value={customDraft}
-				aria-labelledby="{uid}-pattern-name"
-				aria-invalid={formatPreview === null}
-				aria-describedby="{uid}-format-help"
-				oninput={(e) => updateCustom(e.currentTarget.value)}
-			/>
-			<!-- Text, not HelperText: HelperText renders in the Field's slot, outside this live region. -->
-			<div id="{uid}-format-help" aria-live="polite">
-				{#if formatPreview === null}
-					<Text color="danger" size="small" class="pt-1">
-						That pattern can’t be read: letters must be date codes (like HH:mm), other text in
-						'quotes'. It isn’t used until it can be read.
-					</Text>
-				{:else}
-					<Text size="small" class="text-label-2 pt-1">
-						{formatPreview
-							? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
-							: defaultExample
-								? `Empty uses the default: ${defaultExample}. `
-								: ''}Patterns follow date-fns (<a
-							class="whitespace-nowrap text-primary"
-							href="https://date-fns.org/docs/format"
-							target="_blank"
-							rel="noopener noreferrer">date-fns.org/docs/format</a
-						>).
-					</Text>
-				{/if}
+<!-- In a row: the pop-up stays on the title's line, and the pattern opens as a line of its own
+     under the whole row (belowRow), a title and a field like every other text setting. -->
+<div class="flex flex-col items-end">
+	<PopupSelect
+		label={name}
+		options={formatOptions}
+		value={customFormat ? CUSTOM_FORMAT : textValue || defaultValue}
+		onchange={selectFormat}
+	/>
+	{#if customFormat}
+		<div use:belowRow class="if-pattern border-sep mt-2.5 -mb-1.5 border-t text-left">
+			<div class="flex min-h-11 items-center gap-4 py-1">
+				<label for="{uid}-pattern" class="shrink-0 text-[0.9375rem] md:text-[0.875rem]"
+					>Pattern</label
+				>
+				<!-- Named for its row ("Time format: custom pattern"): three of these can be open at once. -->
+				<span id="{uid}-pattern-name" class="sr-only">{name}: custom pattern</span>
+				<input
+					id="{uid}-pattern"
+					placeholder={presets[0] ?? ''}
+					value={customDraft}
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					aria-labelledby="{uid}-pattern-name"
+					aria-invalid={formatPreview === null}
+					aria-describedby="{uid}-format-help"
+					oninput={(e) => updateCustom(e.currentTarget.value)}
+					class="if-field min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem]"
+				/>
 			</div>
-		</Field>
-	</div>
-{/snippet}
+			<p
+				id="{uid}-format-help"
+				aria-live="polite"
+				class="pb-1 text-[0.8125rem] leading-snug md:text-[0.75rem] {formatPreview === null
+					? 'text-[#d70015] dark:text-[#ff6961]'
+					: 'text-label-2'}"
+			>
+				{#if formatPreview === null}
+					That pattern can’t be read: letters must be date codes (like HH:mm), other text in
+					'quotes'. It isn’t used until it can be read.
+				{:else}
+					{formatPreview
+						? `Shows as: ${formatPreview}${formatPreview.endsWith('.') ? '' : '.'} `
+						: defaultExample
+							? `Empty uses the default: ${defaultExample}. `
+							: ''}Patterns follow date-fns (<a
+						class="whitespace-nowrap text-primary"
+						href="https://date-fns.org/docs/format"
+						target="_blank"
+						rel="noopener noreferrer">date-fns.org/docs/format</a
+					>).
+				{/if}
+			</p>
+		</div>
+	{/if}
+</div>

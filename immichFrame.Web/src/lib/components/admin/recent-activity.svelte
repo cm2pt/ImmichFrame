@@ -307,6 +307,15 @@
 				</div>
 			{/each}
 		</PageCard>
+	{:else if !rows.length}
+		<PageCard
+			title="Recent changes"
+			footer="Each save is listed here, so you can go back to how things were."
+		>
+			<p class="text-label-2 flex min-h-11 items-center py-2 text-[0.9375rem] md:text-[0.875rem]">
+				No changes yet
+			</p>
+		</PageCard>
 	{:else}
 		{#each days as day, d (day.label)}
 			<PageCard

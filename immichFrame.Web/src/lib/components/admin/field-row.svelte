@@ -33,6 +33,19 @@
 	}: Props = $props();
 	const uid = $props.id();
 	let focused = $state(false);
+	// An address that doesn't fit beside its title goes on a line of its own under it, whole. It
+	// doesn't move while it's being typed.
+	let field: HTMLInputElement | undefined = $state();
+	let width: string | undefined = $state();
+	$effect(() => {
+		if (type !== 'url' || focused || !field) return;
+		const canvas = document.createElement('canvas').getContext('2d');
+		if (!canvas) return;
+		const { font, paddingLeft, paddingRight } = getComputedStyle(field);
+		canvas.font = font;
+		const text = canvas.measureText(value || placeholder).width;
+		width = `${Math.ceil(text + parseFloat(paddingLeft) + parseFloat(paddingRight)) + 2}px`;
+	});
 	// Long paths, while not being edited: the folder shrinks with an ellipsis and the file name
 	// always shows ("/private/tmp/c…/immich.key"), by the room there is, like Finder.
 	const parts = $derived.by(() => {
@@ -45,13 +58,16 @@
 
 <!-- A label on the left and a borderless, right-aligned field: iOS Settings' text rows. -->
 <div
-	class="border-sep flex min-h-11 items-center gap-4 border-t py-1 first:border-t-0"
+	class="border-sep flex min-h-11 items-center gap-x-4 border-t py-1 first:border-t-0 {width
+		? 'flex-wrap'
+		: ''}"
 	data-setting={title}
 	{id}
 >
 	<label for="{uid}-field" class="shrink-0 text-[0.9375rem] md:text-[0.875rem]">{title}</label>
-	<span class="relative flex min-w-0 flex-1">
+	<span class="relative flex max-w-full min-w-0 flex-1" style:flex-basis={width}>
 		<input
+			bind:this={field}
 			id="{uid}-field"
 			{type}
 			{placeholder}
@@ -65,7 +81,7 @@
 			aria-invalid={invalid || undefined}
 			aria-describedby={describedby}
 			{maxlength}
-			class="if-field min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none placeholder:text-[#8e8e93] md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {parts
+			class="if-field min-w-0 flex-1 bg-transparent py-2 text-right text-[1rem] outline-none md:-my-0.5 md:px-2 md:py-1.5 md:text-[0.875rem] {parts
 				? 'text-transparent'
 				: ''}"
 		/>

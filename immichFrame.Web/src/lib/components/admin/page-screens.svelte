@@ -4,12 +4,12 @@
 	import type { RejectedScreenDto, ScreenDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import AddScreen from './add-screen.svelte';
+	import AlertDialog from './alert-dialog.svelte';
 	import { describeDevice, relativeTime } from './admin-format';
-	import { cleanName } from './admin-rules';
+	import { cleanName, MAX_NAME } from './admin-rules';
 	import Btn from './btn.svelte';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
-	import InlineConfirm from './inline-confirm.svelte';
 	import PageCard from './page-card.svelte';
 	import RowMenu from './row-menu.svelte';
 
@@ -27,7 +27,7 @@
 	let error = $state('');
 	let renaming: string | null = $state(null);
 	let renameValue = $state('');
-	let confirmForget: string | null = $state(null);
+	let confirmForget: ScreenDto | null = $state(null);
 	let now = $state(Date.now());
 	// The screen that just connected, shown with a green confirmation for a few seconds.
 	let connected: string | null = $state(null);
@@ -103,12 +103,12 @@
 		await load();
 		await endRename(id);
 	}
-	// At most 40 characters, cut between whole characters (a pasted emoji never ends half-way).
+	// At most MAX_NAME characters, cut between whole characters (a pasted emoji never ends half-way).
 	function capName(value: string) {
-		if (value.length <= 40) return value;
+		if (value.length <= MAX_NAME) return value;
 		let out = '';
 		for (const { segment } of new Intl.Segmenter().segment(value)) {
-			if (out.length + segment.length > 40) break;
+			if (out.length + segment.length > MAX_NAME) break;
 			out += segment;
 		}
 		return out;
@@ -302,7 +302,7 @@
 						{#if renaming === screen.clientIdentifier}
 							<!-- The field takes the whole line on a narrow screen, with Save and Cancel under it. -->
 							<form
-								class="flex flex-wrap items-center justify-end gap-2"
+								class="flex flex-wrap items-center gap-2"
 								onsubmit={(e) => {
 									e.preventDefault();
 									rename(screen);
@@ -324,7 +324,7 @@
 										? `rename-error-${screen.clientIdentifier}`
 										: undefined}
 									placeholder={screenName(screen)}
-									class="bg-fill h-8 min-w-0 flex-[1_1_12rem] rounded-[7px] px-2.5 text-[0.9375rem] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
+									class="bg-fill h-8 min-w-0 flex-[1_1_100%] sm:flex-[1_1_12rem] rounded-[7px] px-2.5 text-[0.9375rem] outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.875rem]"
 									onkeydown={(e) => {
 										if (e.key === 'Escape') {
 											e.preventDefault();
@@ -332,13 +332,15 @@
 										}
 									}}
 								/>
-								<Btn type="submit" size="small">Save</Btn>
-								<Btn
-									variant="ghost"
-									color="primary"
-									size="small"
-									onclick={() => endRename(screen.clientIdentifier!)}>Cancel</Btn
-								>
+								<span class="ml-auto flex gap-2">
+									<Btn
+										variant="ghost"
+										color="primary"
+										size="small"
+										onclick={() => endRename(screen.clientIdentifier!)}>Cancel</Btn
+									>
+									<Btn type="submit" size="small">Save</Btn>
+								</span>
 								{#if renameError}
 									<p
 										id="rename-error-{screen.clientIdentifier}"
@@ -346,6 +348,10 @@
 										role="alert"
 									>
 										{renameError}
+									</p>
+								{:else if renameValue.length >= MAX_NAME}
+									<p class="text-label-2 basis-full text-[0.8125rem]" aria-live="polite">
+										That’s the longest a name can be: {MAX_NAME} characters.
 									</p>
 								{/if}
 							</form>
@@ -386,25 +392,28 @@
 								{
 									label: 'Forget…',
 									destructive: true,
-									onselect: () => (confirmForget = screen.clientIdentifier!)
+									onselect: () => (confirmForget = screen)
 								}
 							]}
 						/>
 					{/if}
 				</div>
-				{#if confirmForget === screen.clientIdentifier}
-					<InlineConfirm
-						message={`Forget “${screenName(screen)}”? It comes back with no name the next time it opens the frame.`}
-						confirmLabel="Forget"
-						danger
-						returnFocusTo={`screen-menu-${screen.clientIdentifier}`}
-						onconfirm={() => forget(screen)}
-						oncancel={() => (confirmForget = null)}
-					/>
-				{/if}
 			</div>
 		{/each}
 	{/if}
 </PageCard>
 
 <AddScreen {secret} {ongotoaccess} waiting={screens !== null && screens.length === 0} />
+
+{#if confirmForget}
+	{@const screen = confirmForget}
+	<AlertDialog
+		title={`Forget “${screenName(screen)}”?`}
+		message="It’s listed again the next time it opens the frame, but a name you gave it here is gone."
+		returnFocusTo={`screen-menu-${screen.clientIdentifier}`}
+		buttons={[
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmForget = null) },
+			{ label: 'Forget', role: 'destructive', onclick: () => forget(screen) }
+		]}
+	/>
+{/if}

@@ -443,7 +443,7 @@
 				class="w-full min-w-0 bg-transparent outline-none focus-visible:outline-none {variant ===
 				'list'
 					? 'text-[1.0625rem]'
-					: 'text-[0.875rem]'} placeholder:text-[#6e6e73] [&::-webkit-search-cancel-button]:hidden dark:placeholder:text-[#a1a1a6]"
+					: 'text-[0.875rem]'} [&::-webkit-search-cancel-button]:hidden"
 				onkeydown={onKeydown}
 				onfocus={() => (focused = true)}
 				onblur={() => (focused = false)}
@@ -506,7 +506,7 @@
 											class="block {variant === 'list'
 												? 'text-label-2 text-[0.8125rem]'
 												: i === active
-													? 'text-[0.75rem] text-white/80'
+													? 'text-[0.75rem] text-white'
 													: 'text-label-2 text-[0.75rem]'}">{hit.reason}</span
 										>
 									{/if}

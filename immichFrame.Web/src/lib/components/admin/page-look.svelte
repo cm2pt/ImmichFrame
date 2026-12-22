@@ -976,7 +976,7 @@
 							aria-label="Calendar link"
 							aria-invalid={!!calendarProblem}
 							aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
-							class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] outline-none placeholder:text-[#8e8e93] md:text-[0.875rem]"
+							class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] outline-none md:text-[0.875rem]"
 							onkeydown={(e) => e.key === 'Escape' && closeCalendarField()}
 						/>
 						<button
@@ -1115,7 +1115,9 @@
 								></span>
 							{/if}
 						</span>
-						<span class="text-[0.8125rem] {selected ? 'font-semibold' : ''}">{option.title}</span>
+						<span class="text-[0.8125rem] md:text-[0.875rem] {selected ? 'font-semibold' : ''}"
+							>{option.title}</span
+						>
 					</button>
 				{/each}
 			</div>

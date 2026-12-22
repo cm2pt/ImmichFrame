@@ -103,7 +103,7 @@
 			buttons={[
 				{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (secretAction = null) },
 				{
-					label: secretAction === 'new' ? 'Create Secret' : 'Turn Off',
+					label: secretAction === 'new' ? 'Create' : 'Turn Off',
 					role: secretAction === 'off' ? 'destructive' : undefined,
 					onclick: () => {
 						if (secretAction === 'new') newSecret();

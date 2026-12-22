@@ -47,10 +47,10 @@
 </script>
 
 <div class="flex flex-col gap-7">
-	<PageCard title="Cache and refresh" footer="Useful when Immich is far away or slow.">
+	<PageCard title="Cache and refresh">
 		<SettingRow
 			title="Keep images on disk"
-			description="Downloads each photo once and serves it from a local cache"
+			description="Downloads each photo once, which helps when Immich is far away or slow"
 		>
 			{#snippet control()}
 				<Toggle
@@ -59,21 +59,21 @@
 					onCheckedChange={(v) => (general.downloadImages = v)}
 				/>
 			{/snippet}
-			{#if get('downloadImages')}
-				<SettingRow title="Download again after" nested>
-					{#snippet control()}
-						<PopupSelect
-							label="Download again after"
-							options={withCurrent(renewOptions, get('renewImagesDuration'), (n) =>
-								n === 0 ? 'Every Time' : n === 1 ? '1 Day' : `${n} Days`
-							)}
-							value={String(get('renewImagesDuration'))}
-							onchange={(v) => (general.renewImagesDuration = Number(v))}
-						/>
-					{/snippet}
-				</SettingRow>
-			{/if}
 		</SettingRow>
+		{#if get('downloadImages')}
+			<SettingRow title="Download again after" nested>
+				{#snippet control()}
+					<PopupSelect
+						label="Download again after"
+						options={withCurrent(renewOptions, get('renewImagesDuration'), (n) =>
+							n === 0 ? 'Every Time' : n === 1 ? '1 Day' : `${n} Days`
+						)}
+						value={String(get('renewImagesDuration'))}
+						onchange={(v) => (general.renewImagesDuration = Number(v))}
+					/>
+				{/snippet}
+			</SettingRow>
+		{/if}
 		<SettingRow
 			title="Refresh albums and people"
 			description="How often the frame re-reads what’s in them"

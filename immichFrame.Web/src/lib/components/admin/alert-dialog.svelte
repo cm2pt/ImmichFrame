@@ -17,7 +17,7 @@
 	interface Props {
 		title: string;
 		message?: string;
-		/** In reading order. Two buttons sit side by side; three or more stack, as in iOS. */
+		/** In reading order. Two short ones sit side by side; long ones, or three, stack, as in iOS. */
 		buttons: AlertButton[];
 		/** id of the element to focus again when the alert closes. */
 		returnFocusTo?: string;
@@ -27,7 +27,9 @@
 
 	const uid = $props.id();
 	let panel: HTMLElement | undefined = $state();
-	let stacked = $derived(buttons.length > 2);
+	// Side by side only when every label fits on one line in half the alert; stacked otherwise, as
+	// iOS and macOS do, so a label never runs out of its button.
+	let stacked = $derived(buttons.length > 2 || buttons.some((b) => b.label.length > 13));
 	let cancel = $derived(buttons.find((b) => b.role === 'cancel'));
 
 	let root: HTMLElement | undefined = $state();
@@ -100,7 +102,7 @@
 				<button
 					type="button"
 					data-preferred={button.preferred ? '' : undefined}
-					class="min-h-11 px-3 text-[1.0625rem] focus-visible:bg-black/10 focus-visible:!outline-none md:text-[0.875rem] dark:focus-visible:bg-white/15 border-sep {stacked
+					class="min-h-11 px-3 py-2 text-[1.0625rem] leading-tight [overflow-wrap:anywhere] focus-visible:bg-black/10 focus-visible:!outline-none md:text-[0.875rem] dark:focus-visible:bg-white/15 border-sep {stacked
 						? 'border-t first:border-t-0'
 						: 'border-l first:border-l-0'} {button.preferred
 						? 'font-semibold'
@@ -117,7 +119,7 @@
 				<button
 					type="button"
 					data-preferred={button.preferred ? '' : undefined}
-					class="h-7 flex-1 rounded-[6px] px-3 text-[13px] font-medium shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--if-accent-fill)] {button.preferred
+					class="min-h-7 min-w-0 flex-1 rounded-[6px] px-3 py-1 text-[13px] leading-tight font-medium [overflow-wrap:anywhere] shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--if-accent-fill)] {button.preferred
 						? `bg-[var(--if-accent-fill)] text-white ${stacked ? 'order-first' : 'order-last'}`
 						: button.role === 'destructive'
 							? 'bg-black/[0.06] text-[#d70015] dark:bg-white/[0.12] dark:text-[#ff6961]'
