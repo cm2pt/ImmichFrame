@@ -1,4 +1,5 @@
 using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Helpers;
 
 namespace ImmichFrame.Core.Logic.Pool;
 
@@ -26,7 +27,17 @@ public interface IAssetPool
 
         for (var i = 0; i < requested; i++)
         {
-            var asset = await supplier(ct);
+            AssetResponseDto? asset;
+            try
+            {
+                asset = await supplier(ct);
+            }
+            catch (Exception ex) when (itemsRead.Count > 0 && !ct.IsCancellationRequested && !ex.IsCancellation())
+            {
+                // The photos in hand are used up already, so they're shown. If the trouble lasts, the
+                // next request has nothing in hand and reports it.
+                break;
+            }
 
             if (asset != null)
             {

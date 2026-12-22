@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using BloomFilter;
 using ImmichFrame.Core.Exceptions;
+using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -8,6 +9,8 @@ namespace ImmichFrame.Core.Logic.AccountSelection;
 
 public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTracker> _logger) : IAssetAccountTracker
 {
+    private const int FallbackCapacity = 100_000;
+
     // Lazy<Task<...>> so concurrent RecordAssetLocation calls for the same account build
     // exactly one filter (GetOrAdd alone doesn't guarantee single execution of the factory).
     private readonly ConcurrentDictionary<IAccountImmichFrameLogic, Lazy<Task<IBloomFilter>>> logicToFilter = new();
@@ -33,7 +36,19 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
 
     private async Task<IBloomFilter> NewFilter(IImmichFrameLogic account)
     {
-        return FilterBuilder.Build(await account.GetTotalAssets());
+        long total;
+        try
+        {
+            total = await account.GetTotalAssets();
+        }
+        catch (Exception ex) when (!ex.IsCancellation())
+        {
+            // The photo to record is already dealt: a filter of a usual size beats losing it.
+            _logger.LogWarning(ex, "Couldn't count the photos of account [{account}]", account);
+            total = FallbackCapacity;
+        }
+
+        return FilterBuilder.Build(total);
     }
 
     public T ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, T> f)

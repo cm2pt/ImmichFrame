@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
@@ -20,41 +21,85 @@ public class TotalAccountImagesSelectionStrategy(
             return null;
         }
 
-        var chosen = await _accounts.ChooseOne(logic => logic.GetTotalAssets());
-
-        var asset = await chosen.GetNextAsset();
-        if (asset != null)
+        var failures = new List<Exception>();
+        var totals = await GetTotals(failures);
+        while (totals.Count > 0)
         {
-            await _tracker.RecordAssetLocation(chosen, asset.Id);
-            return (chosen, asset);
+            var chosen = (await totals.ChooseOne(entry => Task.FromResult(entry.Value))).Key;
+            if (chosen == null)
+            {
+                break;
+            }
+
+            var (answered, asset) = await Try(chosen, chosen.GetNextAsset, failures);
+            if (!answered)
+            {
+                totals.Remove(chosen);
+                continue;
+            }
+
+            if (asset != null)
+            {
+                await _tracker.RecordAssetLocation(chosen, asset.Id);
+                return (chosen, asset);
+            }
+
+            _logger.LogDebug("No next asset found");
+            return null;
         }
 
-        _logger.LogDebug("No next asset found");
+        ThrowIfAny(failures);
         return null;
     }
 
-    private async Task<(IList<long>, long)> GetWeights(IList<IAccountImmichFrameLogic> accounts)
+    /// <summary>
+    /// Asks one account. When it fails (its Immich is down, or refuses the key) the others carry on
+    /// without it, and it's asked again for the next batch. Being called off is not a failure.
+    /// </summary>
+    private async Task<(bool Answered, T? Result)> Try<T>(
+        IAccountImmichFrameLogic account, Func<Task<T>> ask, List<Exception> failures)
     {
-        var weights = await Task.WhenAll(accounts.Select(GetTotalForAccount));
-        return (weights, weights.Sum());
-    }
-
-    private async Task<IList<double>> GetProportions(IList<IAccountImmichFrameLogic> accounts)
-    {
-        var (totals, sum) = await GetWeights(accounts);
-        if (sum == 0)
+        try
         {
-            // No account reported any assets — avoid 0/0 NaN proportions; uniform weights
-            // keep the (empty) batches intact.
-            return accounts.Select(_ => 1d).ToList();
+            return (true, await ask());
         }
+        catch (Exception ex) when (!ex.IsCancellation())
+        {
+            _logger.LogWarning(ex, "Account [{account}] failed, going on without it", account);
+            lock (failures)
+            {
+                failures.Add(ex);
+            }
 
-        return totals.Select(t => (double)t / sum).ToList();
+            return (false, default);
+        }
     }
 
-    private Task<long> GetTotalForAccount(IImmichFrameLogic account)
+    /// <summary>For when no account could answer: the first one's reason.</summary>
+    private static void ThrowIfAny(List<Exception> failures)
     {
-        return account.GetTotalAssets();
+        if (failures.Count > 0)
+        {
+            ExceptionDispatchInfo.Throw(failures[0]);
+        }
+    }
+
+    /// <summary>The photo counts of the accounts that answer.</summary>
+    private async Task<Dictionary<IAccountImmichFrameLogic, long>> GetTotals(List<Exception> failures)
+    {
+        var totals = await Task.WhenAll(_accounts.Select(async account =>
+            (account, count: await Try(account, account.GetTotalAssets, failures))));
+        return totals.Where(t => t.count.Answered).ToDictionary(t => t.account, t => t.count.Result,
+            (IEqualityComparer<IAccountImmichFrameLogic>)ReferenceEqualityComparer.Instance);
+    }
+
+    /// <summary>Each account's part of a batch, by its photo count (even parts when none has any).</summary>
+    private static Dictionary<IAccountImmichFrameLogic, double> GetProportions(
+        IReadOnlyDictionary<IAccountImmichFrameLogic, long> totals)
+    {
+        var sum = totals.Values.Sum();
+        return totals.ToDictionary(t => t.Key, t => sum == 0 ? 1d / totals.Count : (double)t.Value / sum,
+            (IEqualityComparer<IAccountImmichFrameLogic>)ReferenceEqualityComparer.Instance);
     }
 
     public async Task<IEnumerable<(IAccountImmichFrameLogic, AssetResponseDto)>> PeekAssets()
@@ -74,41 +119,99 @@ public class TotalAccountImagesSelectionStrategy(
     /// </summary>
     private async Task<IEnumerable<(IAccountImmichFrameLogic, AssetResponseDto)>> GetOrderedAssets(bool peek)
     {
-        var proportions = await GetProportions(_accounts);
-        var sum = proportions.Sum();
-        // Each account's fair part of a batch is rarely whole, so the fraction carries over to the
-        // next batch: a 3-photo account next to a 10,000-photo one gets a photo now and then, not
-        // one in every batch. A peek doesn't spend the carry.
-        var counts = new int[_accounts.Count];
-        lock (_carry)
+        var failures = new List<Exception>();
+        var totals = await GetTotals(failures);
+        var lists = _accounts.ToDictionary(a => a, _ => new List<AssetResponseDto>(),
+            (IEqualityComparer<IAccountImmichFrameLogic>)ReferenceEqualityComparer.Instance);
+        var asked = new Dictionary<IAccountImmichFrameLogic, int>(ReferenceEqualityComparer.Instance);
+        var anyAnswered = false;
+        // What a failing account was asked for goes to the others, so the batch is still a full one.
+        for (double wanted = PooledImmichFrameLogic.BatchSize; wanted > 0 && totals.Count > 0;)
         {
-            for (var i = 0; i < _accounts.Count; i++)
+            var proportions = GetProportions(totals);
+            var counts = TakeShares(proportions, wanted, peek);
+            var answers = await Task.WhenAll(counts.Where(c => c.Value > 0).Select(async c =>
             {
-                var share = sum > 0 ? proportions[i] / sum : 0;
-                var due = (_carry.TryGetValue(_accounts[i], out var c) ? c : 0) + PooledImmichFrameLogic.BatchSize * share;
-                counts[i] = (int)Math.Floor(due + 1e-9);
-                if (!peek)
+                var (account, count) = c;
+                // Peeking again starts over, so it asks for the whole of its part.
+                var before = asked.GetValueOrDefault(account);
+                var (answered, assets) = await Try(account,
+                    async () => (peek ? await account.PeekAssets(before + count) : await account.GetAssets(count)).ToList(),
+                    failures);
+                return (account, count, answered, assets);
+            }));
+
+            var wantedNow = wanted;
+            wanted = 0;
+            foreach (var (account, count, answered, assets) in answers)
+            {
+                if (!answered)
                 {
-                    _carry[_accounts[i]] = due - counts[i];
+                    var share = wantedNow * proportions[account];
+                    totals.Remove(account);
+                    wanted += share;
+                    if (!peek)
+                    {
+                        // It owes nothing for a batch it had no part in.
+                        lock (_carry)
+                        {
+                            _carry[account] += count - share;
+                        }
+                    }
+
+                    continue;
                 }
+
+                anyAnswered = true;
+                asked[account] = asked.GetValueOrDefault(account) + count;
+                if (peek)
+                {
+                    lists[account].Clear();
+                }
+
+                lists[account].AddRange(assets!);
             }
         }
 
-        var lists = await Task.WhenAll(_accounts.Select(async (account, i) =>
+        if (!anyAnswered)
         {
-            var count = counts[i];
-            var assets = count == 0
-                ? []
-                : (peek ? await account.PeekAssets(count) : await account.GetAssets(count)).ToList();
+            ThrowIfAny(failures);
+        }
+
+        foreach (var (account, assets) in lists)
+        {
             foreach (var asset in assets)
             {
                 await _tracker.RecordAssetLocation(account, asset.Id);
             }
+        }
 
-            return assets.Select(asset => (account, asset)).ToList();
-        }));
+        return _accounts.Select(account => lists[account].Select(asset => (account, asset)).ToList()).Interleave().ToList();
+    }
 
-        return lists.Interleave().ToList();
+    /// <summary>
+    /// How many of <paramref name="wanted"/> photos each account deals. Its fair part is rarely whole,
+    /// so the fraction carries over to the next batch: a 3-photo account next to a 10,000-photo one
+    /// gets a photo now and then, not one in every batch. A peek doesn't spend the carry.
+    /// </summary>
+    private Dictionary<IAccountImmichFrameLogic, int> TakeShares(
+        Dictionary<IAccountImmichFrameLogic, double> proportions, double wanted, bool peek)
+    {
+        var counts = new Dictionary<IAccountImmichFrameLogic, int>(ReferenceEqualityComparer.Instance);
+        lock (_carry)
+        {
+            foreach (var (account, proportion) in proportions)
+            {
+                var due = _carry.GetValueOrDefault(account) + wanted * proportion;
+                counts[account] = (int)Math.Floor(due + 1e-9);
+                if (!peek)
+                {
+                    _carry[account] = due - counts[account];
+                }
+            }
+        }
+
+        return counts;
     }
 
     public async Task<IEnumerable<(IAccountImmichFrameLogic, AssetResponseDto)>> GetAssets()
@@ -124,34 +227,43 @@ public class TotalAccountImagesSelectionStrategy(
             return await GetOrderedAssets(peek: false);
         }
 
-        var proportions = await GetProportions(_accounts);
-        var maxAccount = proportions.Max();
-        var adjustedProportions = proportions.Select(x => x / maxAccount).ToList();
-        var assetLists = _accounts.Select(account => account.GetAssets()).ToList();
+        var failures = new List<Exception>();
+        var totals = await GetTotals(failures);
+        var batches = await Task.WhenAll(totals.Keys.Select(async account =>
+            (account, batch: await Try(account, account.GetAssets, failures))));
+        foreach (var (account, _) in batches.Where(b => !b.batch.Answered))
+        {
+            totals.Remove(account);
+        }
 
-        var taskList = assetLists
-            .Zip(_accounts, adjustedProportions)
-            .Select(async tuple =>
-            {
-                var (task, account, proportion) = tuple;
-                var assets = (await task).ToList();
-                _logger.LogDebug("Retrieved {total} asset(s) for account [{account}], will take {proportion}%", assets.Count(), account, proportion * 100);
-                return (account, assets.Shuffle().TakeProportional(proportion));
-            });
+        if (totals.Count == 0)
+        {
+            ThrowIfAny(failures);
+        }
 
-        var accountAssetTupleList = await Task.WhenAll(taskList);
+        // Of the accounts that answered, the largest gives its whole batch and the others a part of theirs.
+        var proportions = GetProportions(totals);
+        var largest = proportions.Values.DefaultIfEmpty(1).Max();
+        var accountAssetTupleList = batches.Where(b => b.batch.Answered).Select(b =>
+        {
+            var assets = b.batch.Result!.ToList();
+            var proportion = proportions[b.account] / largest;
+            _logger.LogDebug("Retrieved {total} asset(s) for account [{account}], will take {proportion}%", assets.Count, b.account, proportion * 100);
+            // Taken once: Shuffle gives another order each time it's read.
+            return (b.account, assets: assets.Shuffle().TakeProportional(proportion).ToList());
+        }).ToList();
 
-        _logger.LogDebug("Processing {} list(s) of asset(s) of length {}", accountAssetTupleList.Length, string.Join(",", accountAssetTupleList.Select(a => a.Item2.Count())));
+        _logger.LogDebug("Processing {} list(s) of asset(s) of length {}", accountAssetTupleList.Count, string.Join(",", accountAssetTupleList.Select(a => a.assets.Count)));
 
         foreach (var accountAssetTuple in accountAssetTupleList)
         {
-            foreach (var asset in accountAssetTuple.Item2)
+            foreach (var asset in accountAssetTuple.assets)
             {
                 await _tracker.RecordAssetLocation(accountAssetTuple.account, asset.Id);
             }
         }
 
-        var assets = accountAssetTupleList.SelectMany(tuple => tuple.Item2.Select(asset => (tuple.account, asset))).ToList();
+        var assets = accountAssetTupleList.SelectMany(tuple => tuple.assets.Select(asset => (tuple.account, asset))).ToList();
 
         _logger.LogDebug("Returning {count} asset(s)", assets.Count);
 

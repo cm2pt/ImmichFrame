@@ -514,6 +514,134 @@ public class AccountSearchPoolTests
         Assert.That((await pool.GetAssets(1)).Single().Id, Is.EqualTo(ids[AccountSearchPool.MaxMissesPerCall]));
     }
 
+    // REGRESSION: a photo Immich can't give (500), or whose answer the client can't read (200), failed
+    // every batch it was in, so an ordered slideshow stayed there for good.
+    [TestCase(500, 4)]
+    [TestCase(200, 4)]
+    [TestCase(502, 4)]
+    [TestCase(500, 1)]
+    [TestCase(200, 1)]
+    public async Task Deck_OnePhotoThatAlwaysFails_IsSkipped(int status, int batch)
+    {
+        var ids = SetupLibrary(9);
+        SetupAssetFailure(status, ids[2]);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+
+        var dealt = new List<Guid>();
+        while (dealt.Count < 8)
+        {
+            dealt.AddRange((await pool.GetAssets(Math.Min(batch, 8 - dealt.Count))).Select(a => a.Id));
+        }
+
+        Assert.That(dealt, Is.EqualTo(ids.Where(id => id != ids[2])));
+    }
+
+    [Test]
+    public async Task Deck_LastPhotosFailing_AreSkipped()
+    {
+        var ids = SetupLibrary(9);
+        SetupAssetFailure(500, ids[7], ids[8]);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+        await pool.GetAssets(7);
+
+        Assert.That((await pool.GetAssets(2)).Select(a => a.Id), Is.EqualTo(ids.Take(2)), "the next round");
+    }
+
+    [TestCase(500)]
+    [TestCase(200)]
+    public async Task Deck_EveryPhotoFailing_IsAnOutage(int status)
+    {
+        var ids = SetupLibrary(30);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+        await pool.GetAssets(2);
+        SetupAssetFailure(status, ids.ToArray());
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.ThrowsAsync<ApiException>(() => pool.GetAssets(1));
+            Assert.ThrowsAsync<ApiException>(() => pool.GetAssets(4));
+        }
+
+        SetupLibraryAssets();
+        Assert.That((await pool.GetAssets(2)).Select(a => a.Id), Is.EqualTo(ids.Skip(2).Take(2)));
+    }
+
+    // Now and then a request gets through while Immich is going down: the photos that didn't are
+    // shown once it's back, not dropped.
+    [Test]
+    public async Task Deck_PartialOutage_LosesNoPhoto()
+    {
+        var ids = SetupLibrary(30);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+        SetupAssetFailure(502, ids.Where((_, i) => i % 5 != 0).ToArray());
+
+        var dealt = (await pool.GetAssets(10)).Select(a => a.Id).ToList();
+        Assert.That(dealt, Is.EqualTo(ids.Take(1)));
+        Assert.ThrowsAsync<ApiException>(() => pool.GetAssets(10));
+
+        SetupLibraryAssets();
+        Assert.That((await pool.GetAssets(10)).Select(a => a.Id), Is.EqualTo(ids.Skip(1).Take(10)));
+    }
+
+    [TestCase(401)]
+    [TestCase(429)]
+    public async Task Deck_RefusedInTheMiddleOfABatch_KeepsItsPlace(int status)
+    {
+        var ids = SetupLibrary(9);
+        SetupAssetFailure(status, ids[2]);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+
+        Assert.ThrowsAsync<ApiException>(() => pool.GetAssets(4));
+
+        SetupLibraryAssets();
+        Assert.That((await pool.GetAssets(4)).Select(a => a.Id), Is.EqualTo(ids.Take(4)));
+    }
+
+    [Test]
+    public async Task Deck_CalledOff_IsNotAFailedPhoto()
+    {
+        var ids = SetupLibrary(9);
+        using var cts = new CancellationTokenSource();
+        _api.Setup(a => a.GetAssetInfoAsync(ids[1], null, null, It.IsAny<CancellationToken>()))
+            .Callback(cts.Cancel).ThrowsAsync(new TaskCanceledException());
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+
+        Assert.That(async () => await pool.GetAssets(4, cts.Token), Throws.InstanceOf<OperationCanceledException>());
+
+        SetupLibraryAssets();
+        Assert.That((await pool.GetAssets(4)).Select(a => a.Id), Is.EqualTo(ids.Take(4)));
+    }
+
+    // REGRESSION: with more photos deleted at once than a call skips, the frame got an empty batch
+    // ("No assets were found!") until it was past them.
+    [Test]
+    public async Task Deck_ManyDeletedPhotos_TheRoundGoesOnWithWhatIsLeft()
+    {
+        var ids = SetupLibrary(3 * AccountSearchPool.MaxMissesPerCall);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+        await pool.GetAssets(2);
+        var deleted = ids.Skip(2).Take(250).ToList();
+        SetupAssetFailure(400, deleted.ToArray());
+        ids.RemoveAll(deleted.Contains);
+
+        Assert.That((await pool.GetAssets(3)).Select(a => a.Id), Is.EqualTo(ids.Skip(2).Take(3)));
+        Assert.That((await pool.GetAssets(3)).Select(a => a.Id), Is.EqualTo(ids.Skip(5).Take(3)));
+    }
+
+    [Test]
+    public async Task Deck_KeyWithoutAccess_StopsAfterOneRebuild()
+    {
+        var ids = SetupLibrary(5 * AccountSearchPool.MaxMissesPerCall);
+        var pool = OrderedPool(SlideshowOrders.Shuffle);
+        await pool.GetAssets(1);
+        SetupAssetFailure(400, ids.ToArray());
+        var before = AssetRequests();
+
+        Assert.That(await pool.GetAssets(25), Is.Empty);
+
+        Assert.That(AssetRequests() - before, Is.EqualTo(2 * AccountSearchPool.MaxMissesPerCall));
+    }
+
     // Each account change starts a new pool, and the admin's preview peeks at it: by date that
     // takes one page, not the whole library.
     [Test]
