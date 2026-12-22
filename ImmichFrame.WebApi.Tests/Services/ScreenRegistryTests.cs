@@ -1,6 +1,7 @@
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Tests.Helpers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -195,6 +196,32 @@ namespace ImmichFrame.WebApi.Tests.Services
                 Assert.That(ids, Does.Not.Contain("screen-1"));
                 Assert.That(await db.Screens.AnyAsync(s => s.ClientIdentifier == "screen-1"), Is.False);
             });
+        }
+
+        // The identifier comes from the request: a line break in it must not fake a log line.
+        [Test]
+        public async Task Record_AtTheCap_LogsTheForgottenScreenOnOneLine()
+        {
+            var logger = new CapturingLogger();
+            var registry = new ScreenRegistry(null, _clock, logger);
+            await registry.RecordAsync("old\r\nfake: entry", null, null);
+            for (var i = 0; i < ScreenRegistry.MaxScreens; i++)
+            {
+                _clock.Advance(TimeSpan.FromSeconds(1));
+                await registry.RecordAsync($"screen-{i}", null, null);
+            }
+
+            var line = logger.Messages.Single(m => m.Contains("Screen list full"));
+            Assert.That(line, Does.Contain("fake").And.Not.Contain("\n").And.Not.Contain("\r"));
+        }
+
+        private class CapturingLogger : ILogger<ScreenRegistry>
+        {
+            public List<string> Messages { get; } = [];
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                Messages.Add(formatter(state, exception));
         }
 
         [Test]
