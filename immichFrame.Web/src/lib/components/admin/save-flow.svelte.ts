@@ -15,6 +15,8 @@ export interface FlowToast {
 	text: string;
 	tone?: 'warn' | 'error';
 	undo?: boolean;
+	/** An ordinary "Saved": it stays put while the next edit saves, instead of blinking. */
+	quiet?: boolean;
 	/** For an error: what Try Again does. */
 	retry?: () => void;
 }
@@ -38,10 +40,10 @@ export interface SaveFlowPage {
 	modalOpen: () => boolean;
 	/** The text field being typed in, if any. */
 	typingIn: () => EventTarget | null;
-	/** What the unsaved changes are, in a few words, and whether they're worth a toast. */
+	/** What the unsaved changes are, in a few words, and whether to spell them out (costly to redo). */
 	describe: () => { what: string; weighty: boolean };
-	/** Shows a toast; null takes a failed save's away once something saved. */
-	notify: (toast: FlowToast | null) => void;
+	/** Shows a toast in place of the last one. */
+	notify: (toast: FlowToast) => void;
 }
 
 /** "Settings changed somewhere else", and what each answer does. */
@@ -157,7 +159,7 @@ export class SaveFlow {
 			this.undoable = [...this.undoable, { saved: before, what: note ?? change.what }];
 			if (warnings?.length) notify({ text: warnings.join(' '), tone: 'warn', undo: true });
 			else if (note || change.weighty) notify({ text: note ?? change.what, undo: true });
-			else notify(null);
+			else notify({ text: 'Saved', undo: true, quiet: true });
 		}
 	}
 
@@ -315,8 +317,16 @@ export class SaveFlow {
 	}
 }
 
-// "Progress bar: off" undone reads "Progress bar turned back on"; anything else "Undid …".
-function undidText(what: string) {
-	const m = /^(.+): (on|off)$/.exec(what);
-	return m ? `${m[1]} turned back ${m[2] === 'on' ? 'off' : 'on'}` : `Undid ${what}`;
+/** What undoing a change did, from the change's own words ("Removed Grandma", "Clock: off"). */
+export function undidText(what: string) {
+	const switched = /^(.+): (on|off)$/.exec(what);
+	if (switched) return `${switched[1]} turned back ${switched[2] === 'on' ? 'off' : 'on'}`;
+	// "Removed Family and Grandma", "Removed 3 accounts": an account's own name may have "and" too.
+	if (/^Removed \d+ accounts$/.test(what)) return 'Accounts restored';
+	if (what.startsWith('Removed ')) return 'Account restored';
+	if (what.startsWith('Added ')) return `${what.slice(6)} removed`;
+	if (what.startsWith('Restore')) return 'Restore undone';
+	if (/(^|› )Renamed to /.test(what)) return 'Name changed back';
+	const setting = /^(.+?)(?:: .+| changed| removed)$/.exec(what);
+	return setting ? `${setting[1]} changed back` : 'Change undone';
 }

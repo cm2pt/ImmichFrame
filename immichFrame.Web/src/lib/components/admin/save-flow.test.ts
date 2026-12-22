@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerSettings } from '$lib/immichFrameApi';
 import { AdminEditor } from './admin-editor.svelte';
-import { SaveFlow, type FlowToast } from './save-flow.svelte';
+import { SaveFlow, undidText, type FlowToast } from './save-flow.svelte';
 
 const account = { immichServerUrl: 'http://immich:2283', apiKey: 'k' };
 const settings = (interval: number, layout = 'single'): ServerSettings => ({
@@ -14,8 +14,8 @@ function setup() {
 	const editor = new AdminEditor();
 	const server = { versions: [settings(10)], fail: false, delay: 0, requests: 0 };
 	let version = 1;
-	const toasts: (FlowToast | null)[] = [];
-	const page = { blocked: false, modal: false };
+	const toasts: FlowToast[] = [];
+	const page = { blocked: false, modal: false, weighty: true };
 	const put = async (next: () => ServerSettings) => {
 		server.requests++;
 		const from = version;
@@ -50,7 +50,7 @@ function setup() {
 		blocked: () => page.blocked,
 		modalOpen: () => page.modal,
 		typingIn: () => null,
-		describe: () => ({ what: 'a change', weighty: true }),
+		describe: () => ({ what: 'a change', weighty: page.weighty }),
 		notify: (t) => toasts.push(t)
 	});
 	load();
@@ -88,6 +88,30 @@ describe('SaveFlow', () => {
 		expect(t.server.requests).toBe(1);
 		expect(t.now()?.interval).toBe(30);
 	});
+
+	// REGRESSION: an ordinary change gave no sign that it was saved, and a phone has no ⌘Z.
+	it('says Saved, with Undo, after an ordinary change', async () => {
+		const t = setup();
+		t.page.weighty = false;
+		t.edit({ interval: 20 });
+		await wait();
+		expect(t.toasts).toEqual([{ text: 'Saved', undo: true, quiet: true }]);
+		await Promise.all([t.flow.undo(), wait()]);
+		expect(t.now()?.interval).toBe(10);
+	});
+
+	it.each([
+		['Removed Grandma and Grandpa', 'Account restored'],
+		['Removed 3 accounts', 'Accounts restored'],
+		['Added Grandpa', 'Grandpa removed'],
+		['Clock: off', 'Clock turned back on'],
+		['Family › Videos: on', 'Family › Videos turned back off'],
+		['Time on each photo: 30 s', 'Time on each photo changed back'],
+		['Weather key removed', 'Weather key changed back'],
+		['Renamed to Grandmother', 'Name changed back'],
+		['Restored the settings from the file', 'Restore undone'],
+		['4 changes', 'Change undone']
+	])('undoing “%s” reads “%s”', (what, said) => expect(undidText(what)).toBe(said));
 
 	// REGRESSION: the history of saves outlived a reload, so ⌘Z sent a document from before the
 	// other device's change.

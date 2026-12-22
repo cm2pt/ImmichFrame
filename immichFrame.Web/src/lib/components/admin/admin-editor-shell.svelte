@@ -63,19 +63,15 @@
 		typingIn,
 		describe: () => ({
 			what: unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'change'),
-			// Settings apply quietly, as in System Settings (⌘Z still steps back); the toast and its
-			// Undo are for what's costly to redo: an account added or removed, a secret or password,
-			// several settings at once.
+			// Most saves just say "Saved", with Undo; named are the ones that are costly to redo: an
+			// account added or removed, a secret or password, several settings at once.
 			weighty:
 				editor.changeCount > 1 ||
 				editor.changedKeys.some((k) =>
 					/^Accounts\.length$|authenticationSecret|adminPassword/.test(k)
 				)
 		}),
-		notify: (t) => {
-			if (t) showToast(t);
-			else if (toast?.tone === 'error') toast = null;
-		}
+		notify: (t) => showToast(t)
 	});
 	$effect(() => {
 		// Every edit (the changed keys are worked out again each time) starts the wait over.
@@ -332,11 +328,17 @@
 		hashPage = id;
 		window.scrollTo({ top: 0 });
 	}
+	// Apart from `drill`: a derived value doesn't follow state it created itself, and the title
+	// would keep saying "Account 2" once Immich has said whose it is.
+	let drillLibrary = $derived.by(() => {
+		const account = photosAccount === null ? null : editor.settings.Accounts?.[photosAccount];
+		return account ? libraryFor(account) : undefined;
+	});
 	let drill: { title: string; back: string; intro?: string } | null = $derived.by(() => {
 		if (page === 'photos' && photosAccount !== null) {
 			const account = editor.settings.Accounts?.[photosAccount];
 			if (account)
-				return { title: accountLabel(account, photosAccount, libraryFor(account)), back: 'Photos' };
+				return { title: accountLabel(account, photosAccount, drillLibrary), back: 'Photos' };
 		}
 		if (page === 'look' && lookCaptions)
 			return {
@@ -441,26 +443,27 @@
 	let scrolled = $state(false);
 	let backWidth = $state(44);
 	let viewportWidth = $state(390);
-	// The parent's name while it fits; otherwise "Back", as iOS does (never a cut-off name).
-	// Worked out from the text itself (not from the bar's laid-out widths, which settle a frame
-	// late): the parent's name stays while it and the centred title both fit, as in iOS.
+	// Worked out from the text itself, not from the bar's laid-out widths, which settle a frame late.
 	let measure: CanvasRenderingContext2D | null = null;
 	const textWidth = (text: string, weight: number) => {
 		if (typeof document === 'undefined') return 0;
 		measure ??= document.createElement('canvas').getContext('2d');
 		if (!measure) return 0;
-		measure.font = `${weight} 17px ${getComputedStyle(document.body).fontFamily}`;
+		// The bar's text is 1.0625rem.
+		const size = 1.0625 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+		measure.font = `${weight} ${size}px ${getComputedStyle(document.querySelector('.if-admin') ?? document.body).fontFamily}`;
 		return measure.measureText(text).width;
 	};
-	let backTooLong = $derived.by(() => {
-		const label = textWidth(backLabel, 400) + 34; // chevron, gap and padding
-		const room = viewportWidth - 16;
-		// The parent's name, always (the centred title truncates instead), unless the name itself
-		// would take more than about half the bar: then "Back", as iOS does.
-		void title;
-		return label > room * 0.45;
+	// Beside the centred title (once it shows) the parent's name shortens to "Back", then to the
+	// chevron alone, so the title is read in full; before that only a very long one does.
+	let backText = $derived.by(() => {
+		const width = (label: string) => textWidth(label, 400) + 34; // chevron, gap and padding
+		const fits = (label: string) =>
+			scrolled
+				? 2 * width(label) + 24 + textWidth(title, 600) <= viewportWidth
+				: width(label) <= (viewportWidth - 16) * 0.45;
+		return fits(backLabel) ? backLabel : fits('Back') || !scrolled ? 'Back' : '';
 	});
-	let backText = $derived(backTooLong ? 'Back' : backLabel);
 	$effect(() => {
 		const onScroll = () => (scrolled = window.scrollY > 44);
 		onScroll();
@@ -585,16 +588,22 @@
 	let toastHeld = $state(false);
 	let toastId = 0;
 	function showToast(t: FlowToast) {
-		toast = { ...t, id: ++toastId };
+		// One "Saved" after another is the same pill staying longer, not a new one each time.
+		toast = { ...t, id: t.quiet && toast?.quiet ? toast.id : ++toastId };
 	}
 	$effect(() => {
 		if (!toast || toastHeld || toast.tone === 'error') return;
-		const timer = setTimeout(() => (toast = null), toast.tone === 'warn' ? 9_000 : 5_000);
+		const timer = setTimeout(
+			() => (toast = null),
+			toast.tone === 'warn' ? 9_000 : toast.quiet ? 4_000 : 5_000
+		);
 		return () => clearTimeout(timer);
 	});
-	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
+	// A new edit replaces the last confirmation: it names what was changed before. A plain "Saved"
+	// stays, and its Undo takes back that newest edit.
 	$effect(() => {
-		if (editor.dirty) untrack(() => toast?.tone !== 'error' && (toast = null));
+		if (editor.dirty)
+			untrack(() => toast && toast.tone !== 'error' && !toast.quiet && (toast = null));
 	});
 
 	// The bar only appears while a change can't be saved: it says why and offers Revert.
@@ -809,12 +818,10 @@
 					onclick={back}
 				>
 					<Glyph name="chevronLeft" size={22} stroke={2.2} />
-					<!-- The parent's name, as iOS does; "Back" once the centred title shows and both
-					     won't fit. -->
 					<span class="truncate">{backText}</span>
 				</button>
 				<span
-					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold transition-opacity duration-200 {scrolled
+					class="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center text-[1.0625rem] font-semibold whitespace-nowrap transition-opacity duration-200 {scrolled
 						? 'opacity-100'
 						: 'opacity-0'}"
 					style="max-width: calc(100% - {2 * backWidth + 24}px)"
@@ -1110,10 +1117,9 @@
 				transition:fly={{ y: 12, duration: 200 }}
 			>
 				<div
-					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 rounded-full if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {toast.tone ===
-					'warn'
-						? 'rounded-2xl'
-						: ''}"
+					class="if-savebar-toast pointer-events-auto flex max-w-[min(36rem,100%)] items-center gap-3 if-material bg-white/97 py-2 pr-2 pl-4 shadow-[0_8px_24px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.1)] backdrop-blur-[20px] backdrop-saturate-[180%] dark:bg-[rgb(44_44_46/0.97)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.12)] {toast.tone
+						? 'rounded-2xl max-sm:flex-wrap max-sm:gap-y-0'
+						: 'rounded-full'}"
 					role={toast.tone === 'error' ? 'alert' : 'status'}
 					aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
 					onpointerenter={() => (toastHeld = true)}
@@ -1130,13 +1136,19 @@
 					>
 						<Glyph name={toast.tone ? 'triangleAlert' : 'circleCheck'} size={17} stroke={2} />
 					</span>
-					<p class="line-clamp-3 min-w-0 py-1 text-[0.875rem]" title={toast.text}>
+					<!-- What went wrong is read in full: on a phone its buttons go on a line of their own. -->
+					<p
+						class="min-w-0 py-1 text-[0.875rem] {toast.tone
+							? 'max-sm:flex-[1_1_calc(100%-3rem)]'
+							: 'line-clamp-3'}"
+						title={toast.text}
+					>
 						{toast.text}
 					</p>
 					{#if toast.tone === 'error'}
 						<button
 							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+							class="if-hit shrink-0 rounded-full max-sm:ml-auto px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
 							onclick={() => {
 								const retry = toast?.retry;
 								toast = null;
@@ -1156,7 +1168,7 @@
 					{:else if toast.undo && flow.canUndo}
 						<button
 							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
+							class="if-hit shrink-0 max-sm:ml-auto rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
 							title="Undo (⌘Z)"
 							onclick={() => {
 								toast = null;

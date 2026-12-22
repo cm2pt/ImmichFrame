@@ -106,7 +106,7 @@
 			{#if confirm}
 				<button
 					type="button"
-					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] text-primary focus-visible:outline-2 focus-visible:outline-primary"
+					class="justify-self-start rounded-md px-1 py-1 whitespace-nowrap sm:px-2 text-[1.0625rem] text-primary focus-visible:outline-2 focus-visible:outline-primary"
 					onclick={onclose}>Cancel</button
 				>
 			{:else}
@@ -121,7 +121,7 @@
 			</h2>
 			<button
 				type="button"
-				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
+				class="justify-self-end rounded-md px-1 py-1 whitespace-nowrap sm:px-2 text-[1.0625rem] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
 				disabled={confirm ? confirm.disabled : doneDisabled}
 				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
 			>
