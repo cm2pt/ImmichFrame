@@ -360,7 +360,7 @@ public class ScreenRegistry
             .FirstOrDefault();
         if (oldest.Id != null && _screens.TryRemove(oldest.Id, out _))
         {
-            _logger.LogInformation("Screen list full: forgot '{id}', not seen since {lastSeen}", oldest.Id, oldest.LastSeenUtc);
+            _logger.LogInformation("Screen list full: forgot '{id}', not seen since {lastSeen}", ForLog(oldest.Id), oldest.LastSeenUtc);
             await DeleteAsync(oldest.Id);
         }
     }
@@ -380,7 +380,7 @@ public class ScreenRegistry
         }
         catch (Exception ex)
         {
-            _logger.LogWarning("Could not delete screen '{id}' from the database: {message}", clientIdentifier, ex.Message);
+            _logger.LogWarning("Could not delete screen '{id}' from the database: {message}", ForLog(clientIdentifier), ex.Message);
         }
         finally
         {
@@ -477,13 +477,18 @@ public class ScreenRegistry
         }
         catch (Exception ex)
         {
-            _logger.LogWarning("Could not save screen '{id}' to the database: {message}", snapshot.ClientIdentifier, ex.Message);
+            _logger.LogWarning("Could not save screen '{id}' to the database: {message}", ForLog(snapshot.ClientIdentifier), ex.Message);
         }
         finally
         {
             _writeLock.Release();
         }
     }
+
+    /// <summary>Changes nothing: <see cref="Normalize"/> already dropped line breaks. Code scanning
+    /// only recognises plain replacements, next to the log call, as keeping log entries whole.</summary>
+    private static string ForLog(string id) =>
+        id.Replace(Environment.NewLine, "").Replace("\r", "").Replace("\n", "");
 
     private static string? Normalize(string? clientIdentifier)
     {
