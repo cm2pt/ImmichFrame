@@ -30,6 +30,7 @@ public class IcalCalendarServiceTests
         var ics = string.Join("\n",
             "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:test",
             Event("today", DateTime.Today), Event("in-three-days", DateTime.Today.AddDays(3)),
+            Event("in-two-months", DateTime.Today.AddDays(60)),
             "END:VCALENDAR");
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new StubHandler(ics)));
@@ -48,6 +49,11 @@ public class IcalCalendarServiceTests
     [Test]
     public async Task FiveDays_IncludesLaterEvents() =>
         Assert.That(await Summaries(5), Is.EquivalentTo(new[] { "today", "in-three-days" }));
+
+    // REGRESSION: the page and the server took up to 365 days, and the frame quietly showed 31.
+    [Test]
+    public async Task NinetyDays_AreHonoured() =>
+        Assert.That(await Summaries(90), Does.Contain("in-two-months"));
 
     [Test]
     public async Task ZeroOrLess_StillShowsToday() =>

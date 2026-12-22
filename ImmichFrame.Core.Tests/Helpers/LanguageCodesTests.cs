@@ -12,6 +12,8 @@ public class LanguageCodesTests
     [TestCase("pt-BR", "pt-BR", "pt_br")]
     [TestCase("ptBR", "pt-BR", "pt_br")]
     [TestCase("zh-TW", "zh-TW", "zh_tw")]
+    [TestCase("zh_cn", "zh-CN", "zh_cn")]
+    [TestCase("pt_br", "pt-BR", "pt_br")]
     [TestCase("en", "en", "en")]
     [TestCase(null, "en", "en")]
     public void Spellings(string? language, string dotNet, string openWeatherMap)

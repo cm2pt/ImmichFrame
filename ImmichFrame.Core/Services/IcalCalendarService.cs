@@ -20,8 +20,8 @@ public class IcalCalendarService : ICalendarService
         _httpClientFactory = httpClientFactory;
     }
 
-    /// <summary>The most days ahead a frame shows: a month of events is already a long list.</summary>
-    public const int MaxDaysAhead = 31;
+    /// <summary>The most days ahead a frame shows: what the admin page and the server accept.</summary>
+    public const int MaxDaysAhead = 365;
 
     public async Task<List<IAppointment>> GetAppointments()
     {
