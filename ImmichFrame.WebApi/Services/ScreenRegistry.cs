@@ -43,11 +43,15 @@ public class ScreenRegistry
     /// reached, the screen not seen for longest (unnamed first) is forgotten to make room.</summary>
     public const int MaxScreens = 200;
 
-    /// <summary>A cap on remembered rejections, which are kept in memory only.</summary>
+    /// <summary>A cap on remembered rejections, which are kept in memory only. The one that tried longest
+    /// ago makes room for a new one.</summary>
     public const int MaxRejected = 50;
 
     /// <summary>Rejections older than this are dropped: the screen has given up or been fixed.</summary>
     public static readonly TimeSpan RejectedRetention = TimeSpan.FromDays(7);
+
+    /// <summary>How long after a failed load the stored screens are read again.</summary>
+    public static readonly TimeSpan LoadRetryInterval = TimeSpan.FromSeconds(10);
 
     public const int MaxIdentifierLength = 100;
     private const int MaxUserAgentLength = 300;
@@ -62,11 +66,16 @@ public class ScreenRegistry
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private volatile bool _loaded;
+    private DateTime _retryLoadAtUtc = DateTime.MinValue;
 
     private sealed class Entry
     {
         public required ScreenRecord Record { get; init; }
         public DateTime? PersistedAtUtc { get; set; }
+
+        /// <summary>Renamed, and the database doesn't have it yet. Otherwise a write leaves the stored
+        /// name alone: this entry may not know it (the stored screens couldn't be read).</summary>
+        public bool NameUnsaved { get; set; }
     }
 
     public ScreenRegistry(IDbContextFactory<SettingsDbContext>? dbFactory, TimeProvider time, ILogger<ScreenRegistry> logger)
@@ -127,7 +136,7 @@ public class ScreenRegistry
 
         if (persist)
         {
-            await WriteAsync(snapshot);
+            await WriteAsync(entry, snapshot);
         }
     }
 
@@ -145,9 +154,13 @@ public class ScreenRegistry
 
         var now = Now;
         Prune(now);
-        if (!_rejected.ContainsKey(id) && _rejected.Count >= MaxRejected)
+        while (!_rejected.ContainsKey(id) && _rejected.Count >= MaxRejected)
         {
-            return;
+            var oldest = _rejected.Values.MinBy(r => r.LastRejectedUtc);
+            if (oldest == null || !_rejected.TryRemove(oldest.ClientIdentifier, out _))
+            {
+                break;
+            }
         }
 
         var entry = _rejected.GetOrAdd(id, _ => new RejectedScreenDto
@@ -244,10 +257,11 @@ public class ScreenRegistry
             // Invisible characters alone aren't a name (as for accounts): the row would be blank.
             var clean = SettingsService.CleanName(name);
             entry.Record.Name = clean.Length == 0 ? null : Truncate(clean, MaxNameLength);
+            entry.NameUnsaved = true;
             snapshot = Copy(entry.Record);
         }
 
-        await WriteAsync(snapshot);
+        await WriteAsync(entry, snapshot);
         return true;
     }
 
@@ -310,7 +324,7 @@ public class ScreenRegistry
 
     private async Task EnsureLoadedAsync()
     {
-        if (_loaded)
+        if (_loaded || Now < _retryLoadAtUtc)
         {
             return;
         }
@@ -318,7 +332,7 @@ public class ScreenRegistry
         await _loadLock.WaitAsync();
         try
         {
-            if (_loaded)
+            if (_loaded || Now < _retryLoadAtUtc)
             {
                 return;
             }
@@ -330,12 +344,23 @@ public class ScreenRegistry
                     await using var db = await _dbFactory.CreateDbContextAsync();
                     foreach (var record in await db.Screens.AsNoTracking().ToListAsync())
                     {
-                        _screens.TryAdd(record.ClientIdentifier, new Entry { Record = record, PersistedAtUtc = record.LastSeenUtc });
+                        var entry = _screens.GetOrAdd(record.ClientIdentifier, _ => new Entry { Record = record, PersistedAtUtc = record.LastSeenUtc });
+                        if (!ReferenceEquals(entry.Record, record))
+                        {
+                            // Seen while the stored screens couldn't be read: it gets back what they know.
+                            lock (entry)
+                            {
+                                entry.Record.FirstSeenUtc = record.FirstSeenUtc;
+                                entry.Record.Name = entry.NameUnsaved ? entry.Record.Name : record.Name;
+                            }
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning("Could not load screens from the database, keeping them in memory only: {message}", ex.Message);
+                    _logger.LogWarning("Could not load screens from the database, trying again shortly: {message}", ex.Message);
+                    _retryLoadAtUtc = Now + LoadRetryInterval;
+                    return;
                 }
             }
 
@@ -347,7 +372,7 @@ public class ScreenRegistry
         }
     }
 
-    private async Task WriteAsync(ScreenRecord snapshot)
+    private async Task WriteAsync(Entry entry, ScreenRecord snapshot)
     {
         if (_dbFactory == null)
         {
@@ -357,6 +382,13 @@ public class ScreenRegistry
         await _writeLock.WaitAsync();
         try
         {
+            bool named;
+            lock (entry)
+            {
+                named = entry.NameUnsaved;
+                snapshot.Name = entry.Record.Name;
+            }
+
             await using var db = await _dbFactory.CreateDbContextAsync();
             var row = await db.Screens.FindAsync(snapshot.ClientIdentifier);
             if (row == null)
@@ -365,13 +397,17 @@ public class ScreenRegistry
             }
             else
             {
-                row.Name = snapshot.Name;
+                row.Name = named ? snapshot.Name : row.Name;
                 row.LastSeenUtc = snapshot.LastSeenUtc;
                 row.UserAgent = snapshot.UserAgent;
                 row.RemoteAddress = snapshot.RemoteAddress;
             }
 
             await db.SaveChangesAsync();
+            lock (entry)
+            {
+                entry.NameUnsaved = entry.NameUnsaved && entry.Record.Name != snapshot.Name;
+            }
         }
         catch (Exception ex)
         {

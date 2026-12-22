@@ -1,3 +1,4 @@
+using ImmichFrame.WebApi.Database;
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Tests.Helpers;
 using Microsoft.EntityFrameworkCore;
@@ -254,6 +255,83 @@ namespace ImmichFrame.WebApi.Tests.Services
             }
 
             Assert.That(await registry.GetRejectedAsync(), Has.Count.EqualTo(ScreenRegistry.MaxRejected));
+        }
+
+        // REGRESSION: 50 made-up identifiers filled the list, and a real screen with an old secret
+        // was never shown.
+        [Test]
+        public async Task Rejected_AtTheCap_TheOldestMakesRoom()
+        {
+            var registry = CreateRegistry(withDb: false);
+            for (var i = 0; i < ScreenRegistry.MaxRejected; i++)
+            {
+                registry.RecordRejected($"junk-{i}", null, null, sentSecret: false);
+                _clock.Advance(TimeSpan.FromSeconds(1));
+            }
+            registry.RecordRejected("junk-0", null, null, sentSecret: false);
+            _clock.Advance(TimeSpan.FromSeconds(1));
+
+            registry.RecordRejected("kitchen", null, null, sentSecret: true);
+
+            var ids = (await registry.GetRejectedAsync()).Select(r => r.ClientIdentifier).ToList();
+            Assert.That(ids, Has.Count.EqualTo(ScreenRegistry.MaxRejected));
+            Assert.That(ids, Does.Contain("kitchen").And.Contain("junk-0").And.Not.Contain("junk-1"));
+        }
+
+        private sealed class FlakyDb(SqliteTestDb db) : IDbContextFactory<SettingsDbContext>
+        {
+            public bool Down;
+            public SettingsDbContext CreateDbContext() => Down ? throw new IOException("database is locked") : db.CreateDbContext();
+        }
+
+        // REGRESSION: one failed load counted as loaded, and the next last-seen write then replaced
+        // the stored names with nothing.
+        [Test]
+        public async Task FailedLoad_IsRetried_AndKeepsTheStoredNames()
+        {
+            var first = CreateRegistry();
+            foreach (var id in new[] { "kitchen", "hall" })
+            {
+                await first.RecordAsync(id, null, null);
+                await first.RenameAsync(id, $"The {id}");
+            }
+
+            var db = new FlakyDb(_db) { Down = true };
+            var registry = new ScreenRegistry(db, _clock, NullLogger<ScreenRegistry>.Instance);
+            await registry.RecordAsync("kitchen", null, null);
+            await registry.RecordAsync("hall", null, null);
+            await registry.RenameAsync("hall", "Hallway"); // the database doesn't take it yet
+            db.Down = false;
+            _clock.Advance(ScreenRegistry.PersistInterval);
+
+            await registry.RecordAsync("kitchen", null, null);
+            await registry.RecordAsync("hall", null, null);
+
+            var names = (await registry.GetScreensAsync()).ToDictionary(s => s.ClientIdentifier, s => s.Name);
+            var stored = (await CreateRegistry().GetScreensAsync()).ToDictionary(s => s.ClientIdentifier, s => s.Name);
+            Assert.Multiple(() =>
+            {
+                Assert.That(names["kitchen"], Is.EqualTo("The kitchen"));
+                Assert.That(names["hall"], Is.EqualTo("Hallway"));
+                Assert.That(stored, Is.EqualTo(names));
+            });
+        }
+
+        // A write while the stored screens can't be read leaves the stored name alone.
+        [Test]
+        public async Task LastSeenWrite_NeverTouchesTheName()
+        {
+            var first = CreateRegistry();
+            await first.RecordAsync("kitchen", null, null);
+            await first.RenameAsync("kitchen", "Kitchen");
+
+            var db = new FlakyDb(_db) { Down = true };
+            var registry = new ScreenRegistry(db, _clock, NullLogger<ScreenRegistry>.Instance);
+            await registry.GetScreensAsync();
+            db.Down = false;
+            await registry.RecordAsync("kitchen", null, null); // before the load is tried again
+
+            Assert.That((await CreateRegistry().GetScreensAsync()).Single().Name, Is.EqualTo("Kitchen"));
         }
     }
 }
