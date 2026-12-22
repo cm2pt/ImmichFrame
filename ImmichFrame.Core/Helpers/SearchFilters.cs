@@ -28,6 +28,12 @@ public static class SearchFilters
         return new IdsFilter { None = excluded };
     }
 
+    public static IdsFilter? ExcludedPeople(IAccountSettings settings) =>
+        settings.ExcludedPeople is { Count: > 0 } excluded ? new IdsFilter { None = excluded } : null;
+
+    public static IdsFilter? ExcludedTags(IReadOnlyCollection<Guid> excludedTagIds) =>
+        excludedTagIds.Count > 0 ? new IdsFilter { None = excludedTagIds.ToList() } : null;
+
     public static EnumFilterAssetType Types(IAccountSettings settings)
     {
         var types = new List<AssetTypeEnum> { AssetTypeEnum.IMAGE };
@@ -41,11 +47,15 @@ public static class SearchFilters
 
     public static bool HasConfiguredSource(IAccountSettings settings) =>
         settings.ShowFavorites
+        || settings.ShowAssetsInAlbums
         || settings.Albums is { Count: > 0 }
         || settings.People is { Count: > 0 }
         || settings.Tags is { Count: > 0 };
 
-    public static SearchFilter ForAccount(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds)
+    public static SearchFilter ForAccount(
+        IAccountSettings settings,
+        IReadOnlyCollection<Guid> tagIds,
+        IReadOnlyCollection<Guid>? excludedTagIds = null)
     {
         var filter = new SearchFilter
         {
@@ -53,6 +63,8 @@ public static class SearchFilters
             Visibility = Visibility(settings),
             Type = Types(settings),
             AlbumIds = ExcludedAlbums(settings),
+            PersonIds = ExcludedPeople(settings),
+            TagIds = ExcludedTags(excludedTagIds ?? []),
             TakenAt = TakenAt(settings),
             Rating = Rating(settings)
         };
@@ -75,6 +87,11 @@ public static class SearchFilters
         if (settings.ShowFavorites)
         {
             branches.Add(new SearchFilterBranch { IsFavorite = new BoolFilter { Eq = true } });
+        }
+
+        if (settings.ShowAssetsInAlbums)
+        {
+            branches.Add(new SearchFilterBranch { HasAlbums = new BoolFilter { Eq = true } });
         }
 
         if (settings.Albums is { Count: > 0 } albums)
@@ -101,7 +118,8 @@ public static class SearchFilters
         var hasTakenFilter = false;
         if (settings.ImagesUntilDate is DateTime until)
         {
-            takenAt.Lt = until;
+            // "Until 30 June" includes the 30th: a date without a time runs to the next midnight.
+            takenAt.Lt = until.TimeOfDay == TimeSpan.Zero ? until.AddDays(1) : until;
             hasTakenFilter = true;
         }
 
@@ -109,7 +127,8 @@ public static class SearchFilters
             ?? (settings.ImagesFromDays is int days ? DateTime.Today.AddDays(-days) : null);
         if (from is DateTime after)
         {
-            takenAt.Gt = after;
+            // "From 1 June" includes a photo taken at its first moment.
+            takenAt.Gte = after;
             hasTakenFilter = true;
         }
 
@@ -117,5 +136,7 @@ public static class SearchFilters
     }
 
     private static NumberFilterNullable? Rating(IAccountSettings settings) =>
-        settings.Rating is int rating ? new NumberFilterNullable { Gte = rating } : null;
+        // 0 is "any rating" (the admin page shows it so): no filter, since Immich's ">= 0" would
+        // also drop every photo that has no rating at all.
+        settings.Rating is int rating and > 0 ? new NumberFilterNullable { Gte = rating } : null;
 }

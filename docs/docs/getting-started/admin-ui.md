@@ -11,6 +11,39 @@ apply when settings come from a config file
 ([declarative file config](./configuration.md#declarative-file-config)): `/admin` only
 explains that, and edits apply on restart.
 
+## What's on each page
+
+| Page | What it does |
+| --- | --- |
+| **Photos** | Your Immich accounts: server address, API key (or key file) and an optional name. A new account is checked when you add it; if Immich can't be reached or rejects the key, fix it and *Try Again*, or *Add Anyway*. For each account, choose what to *include* (favorites, every photo in an album, memories, albums, people, tags), what to *never show* (albums, people, tags), and how to *narrow it down* (date taken, minimum rating, videos, archived). Albums, people and tags are ticked in a searchable list from the account's library, and the page shows how many photos the current choices match. With nothing picked, the frame shows the whole library; with only memories on, it shows memories and nothing else. *Up Next* shows a sample from the frame's real pool (in the ordered slideshows, exactly what comes next), so screenshots or receipts that slip in are easy to spot. |
+| **Slideshow & Look** | A live *Preview* (*Larger* shows it big), then the slideshow's order (random, shuffle with each photo once, oldest or newest first) and timing, layout, photo size and full resolution, movement, what appears on the photo (clock, date taken, place, people with their ages…), text and colors, language, weather and calendars (today only, or up to a year ahead). Date and clock formats are picked from examples, with a *Custom* option for any [date-fns pattern](https://date-fns.org/docs/format). |
+| **Screens** | Every device that has shown the frame, with when it was last seen; rename or forget one from its ⋯ menu. *Add a Screen* gives per-device steps, the address and secret with copy buttons, and a QR code that opens the frame already signed in. |
+| **Privacy & Security** | The frame secret every screen needs, and the admin password. |
+| **History & Backup** | Every save with what it changed, and a way back to any earlier version. *Backup* downloads all settings as one file (secrets left out) or restores one. |
+| **Advanced** | Keeping images on disk, how often albums and people are refreshed, and the webhook. |
+
+Type in **Search** at the top of the sidebar (or of the list on a phone) to jump straight to
+any setting. On a phone, the admin opens on a list of the pages, like the Settings app.
+
+Changes save by themselves a moment after you make them. *Saved* appears with an **Undo**
+button; ⌘Z / Ctrl+Z steps back further, through the changes made since you opened the page.
+If a save fails, the page says why and offers to try again or go back to the saved settings.
+If the settings were changed on another device in the meantime, the page asks whether to load
+those or keep yours, so neither is overwritten unnoticed. **Lock** signs you out on this
+device.
+
+A screen appears under *Screens* once it sends a `clientIdentifier` (every web client does;
+set a readable one with `?client=Living%20room`, and the screen is listed under that name until
+you rename it). When a frame secret is set, only requests
+with the right secret are recorded. A screen that asks with a wrong secret, or none, is listed
+under *Turned away* instead (kept in memory for a week), so a device left with an old secret
+after you change it is easy to find. It leaves the list once it connects with the right one.
+Up to 200 screens are remembered; past that, the one not seen for longest (unnamed screens
+first) is forgotten to make room for a new one.
+
+Saved settings reach screens showing the web frame within a minute: each checks the frame's
+settings every 60 seconds and reloads when they change.
+
 ## Enabling the admin UI
 
 The admin UI is protected by a dedicated admin password. Which screen `/admin` shows
@@ -38,15 +71,18 @@ services:
 ```
 
 Alternatively you can set the `AdminPassword` setting (in the `General` section) via the
-admin UI itself once you are logged in. The environment variable **always wins** over a
+admin UI itself (**Privacy & Security**) once you are logged in. The environment variable **always wins** over a
 password stored in the database — if you ever lock yourself out by saving a wrong password,
 set `IMMICHFRAME_ADMIN_PASSWORD` and restart the container to regain access. It does not
 open the admin UI when `IMMICHFRAME_CONFIG_SOURCE=file`.
 
 :::caution
-The admin UI exposes your Immich API keys to authenticated admins and transmits them in
-plain text. Run ImmichFrame behind HTTPS (e.g. a reverse proxy) if it is reachable from
-outside your trusted network.
+Saved Immich API keys and the weather key are never sent back to the browser: the page
+only shows that one is saved, and connection checks and the library pickers only use a saved key
+with the server address it was saved for. An address you type is contacted once you leave the
+field, not while you type. Keys you type, the frame secret and the admin password still travel in plain
+text. Run ImmichFrame behind HTTPS (e.g. a reverse proxy) if it is reachable from outside your
+trusted network.
 :::
 
 ## Where settings are stored
@@ -87,9 +123,16 @@ settings via the admin UI. In file mode the log tells you to fix the config file
 With [`IMMICHFRAME_CONFIG_SOURCE=file`](./configuration.md#declarative-file-config), none of
 the below applies: edit the config file and restart.
 
-- **Display settings** (interval, layout, clock, …) are served live; slideshow devices pick
-  them up the next time the page loads.
+- **Display settings** (interval, layout, clock, …) are served live; screens showing the web frame
+  pick them up within a minute.
 - **Account changes** rebuild the asset pipeline in the background — no restart needed.
 - **Weather and calendar** changes take effect within ~15 minutes (internal caches).
-- Every account has a **Test connection** button to verify the server URL and API key
-  before saving.
+- The connection is checked when you add an account or change its address or key; if it fails,
+  the account's page says why, with a **Try Again** button.
+- The last 200 versions are kept, and **History & Backup** can go back to any of them. Going back
+  never changes the admin password. (**Undo** right after changing the password does change it
+  back.)
+
+The album, people and tag pickers use the account's API key. A key with only read
+permissions (`asset.read`, `album.read`, `person.read`, `tag.read`, `memory.read`) is
+enough; with `user.read` as well, each account is labelled with its Immich user name.

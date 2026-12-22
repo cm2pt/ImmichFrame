@@ -7,23 +7,21 @@ using ImmichFrame.Core.Models;
 
 namespace ImmichFrame.Core.Logic;
 
-public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
+public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IReplaceableLogic, IDisposable
 {
     private readonly IGeneralSettings _generalSettings;
     private readonly IApiCache _apiCache;
     private readonly IAssetPool _pool;
     private readonly ImmichApi _immichApi;
+    private readonly CancellationTokenSource _replaced = new();
     private readonly string _downloadLocation = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ImageCache");
 
     public PooledImmichFrameLogic(IAccountSettings accountSettings, IGeneralSettings generalSettings, IHttpClientFactory httpClientFactory)
     {
         _generalSettings = generalSettings;
 
-        var httpClient = httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
         AccountSettings = accountSettings;
-
-        httpClient.UseApiKey(accountSettings.ApiKey);
-        _immichApi = new ImmichApi(accountSettings.ImmichServerUrl, httpClient);
+        _immichApi = httpClientFactory.CreateImmichApi(accountSettings.ImmichServerUrl, accountSettings.ApiKey);
 
         _apiCache = new ApiCache(RefreshInterval(generalSettings.RefreshAlbumPeopleInterval));
         _pool = BuildPool(accountSettings);
@@ -36,10 +34,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
     private IAssetPool BuildPool(IAccountSettings accountSettings)
     {
-        var hasSource = accountSettings.ShowFavorites
-            || (accountSettings.Albums?.Any() ?? false)
-            || (accountSettings.People?.Any() ?? false)
-            || (accountSettings.Tags?.Any() ?? false);
+        var hasSource = SearchFilters.HasConfiguredSource(accountSettings);
 
         // With every memory type switched off, treat memories as off rather than as an empty source.
         var showMemories = accountSettings.ShowMemories
@@ -50,7 +45,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         // Memories-only skips the library search. Every other case needs it.
         if (!showMemories || hasSource)
         {
-            pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings));
+            pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings, () => _generalSettings.SlideshowOrder, replaced: _replaced.Token));
         }
 
         if (showMemories)
@@ -66,10 +61,20 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         return (await _pool.GetAssets(1)).FirstOrDefault();
     }
 
+    public const int BatchSize = 25;
+
     public async Task<IEnumerable<AssetResponseDto>> GetAssets()
     {
-        return await _pool.GetAssets(25);
+        return await _pool.GetAssets(BatchSize);
     }
+
+    public bool KeepsOrder => SlideshowOrders.Normalize(_generalSettings.SlideshowOrder) != SlideshowOrders.Random;
+
+    public Task<IEnumerable<AssetResponseDto>> GetAssets(int count) => _pool.GetAssets(count);
+
+    public Task<IEnumerable<AssetResponseDto>> PeekAssets() => _pool.PeekAssets(BatchSize);
+
+    public Task<IEnumerable<AssetResponseDto>> PeekAssets(int count) => _pool.PeekAssets(count);
 
     public async Task<AssetResponseDto> GetAssetInfoById(Guid assetId) => await _immichApi.GetAssetInfoAsync(assetId, null, null);
 
@@ -111,8 +116,13 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
         throw new AssetNotFoundException($"Asset {id} is not a supported media type ({assetType}).");
     }
+    /// <summary>The cache name of an image: full-size copies get their own, so the two never mix.</summary>
+    public static string CacheName(Guid id, bool fullResolution) => fullResolution ? $"{id}-full" : id.ToString();
+
     private async Task<(string fileName, string ContentType, Stream fileStream)> GetImageAsset(Guid id)
     {
+        var fullResolution = _generalSettings.UseFullResolution;
+        var cacheName = CacheName(id, fullResolution);
         if (_generalSettings.DownloadImages)
         {
             if (!Directory.Exists(_downloadLocation))
@@ -121,7 +131,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
             }
 
             var file = Directory.GetFiles(_downloadLocation)
-                .FirstOrDefault(x => Path.GetFileNameWithoutExtension(x) == id.ToString());
+                .FirstOrDefault(x => Path.GetFileNameWithoutExtension(x) == cacheName);
 
             if (!string.IsNullOrWhiteSpace(file))
             {
@@ -139,8 +149,20 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         }
 
         // edited: true returns the version with Immich's crop or rotation applied (#680). Immich
-        // falls back to the original when an asset has no edits.
-        var data = await _immichApi.ViewAssetAsync(true, id, string.Empty, AssetMediaSize.Preview, null);
+        // falls back to the original when an asset has no edits. Full size (#614) is Immich's
+        // full-size image: the original for formats browsers show, a converted copy otherwise.
+        var size = fullResolution ? AssetMediaSize.Fullsize : AssetMediaSize.Preview;
+        FileResponse data;
+        try
+        {
+            data = await _immichApi.ViewAssetAsync(true, id, string.Empty, size, null);
+        }
+        catch (ApiException ex) when (fullResolution && ex.StatusCode is >= 300 and < 400)
+        {
+            // REGRESSION: with full-size generation off, Immich answers a full-size request with a
+            // redirect to the preview, which the generated client treats as an error.
+            data = await _immichApi.ViewAssetAsync(true, id, string.Empty, AssetMediaSize.Preview, null);
+        }
 
         if (data == null)
             throw new AssetNotFoundException($"Asset {id} was not found!");
@@ -151,8 +173,13 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
             contentType = data.Headers["Content-Type"].FirstOrDefault() ?? "";
         }
 
-        var ext = contentType.ToLower() == "image/webp" ? "webp" : "jpeg";
-        var fileName = $"{id}.{ext}";
+        var ext = contentType.ToLower() switch
+        {
+            "image/webp" => "webp",
+            "image/png" => "png",
+            _ => "jpeg"
+        };
+        var fileName = $"{cacheName}.{ext}";
 
         if (_generalSettings.DownloadImages)
         {
@@ -203,5 +230,11 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
     public override string ToString() => $"Account Pool [{_immichApi.BaseUrl}]";
 
-    public void Dispose() => (_apiCache as IDisposable)?.Dispose();
+    public void OnReplaced() => _replaced.Cancel();
+
+    public void Dispose()
+    {
+        _replaced.Cancel();
+        (_apiCache as IDisposable)?.Dispose();
+    }
 }

@@ -1,4 +1,7 @@
+using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
+using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Interfaces;
 using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Models;
 using ImmichFrame.WebApi.Services;
@@ -30,6 +33,36 @@ namespace ImmichFrame.WebApi.Controllers
         public string? Version { get; set; }
     }
 
+    public class AdminInfoDto
+    {
+        public string Version { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The admin password comes from IMMICHFRAME_ADMIN_PASSWORD, so changing it in the
+        /// admin UI has no effect.
+        /// </summary>
+        public bool PasswordFromEnvironment { get; set; }
+    }
+
+    public class ScreenRenameDto
+    {
+        public string? Name { get; set; }
+    }
+
+    public class AdminPreviewAssetDto
+    {
+        public Guid Id { get; set; }
+        public string? FileName { get; set; }
+        public DateTime? TakenAt { get; set; }
+        public string? City { get; set; }
+        public string? Country { get; set; }
+        public List<string> People { get; set; } = new();
+        /// <summary>The photo's own caption and tags, so the preview shows real text.</summary>
+        public string? Description { get; set; }
+        public List<string> Tags { get; set; } = new();
+        public string Type { get; set; } = string.Empty;
+    }
+
     [ApiController]
     [Route("api/[controller]")]
     [Authorize(AuthenticationSchemes = ImmichFrameAdminAuthenticationHandler.SchemeName)]
@@ -39,14 +72,22 @@ namespace ImmichFrame.WebApi.Controllers
         private readonly SettingsService _settingsService;
         private readonly AdminAuthService _adminAuthService;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly ScreenRegistry _screenRegistry;
+        private readonly IImmichFrameLogic _logic;
+
+        /// <summary>Most assets the "Up next" preview returns.</summary>
+        public const int MaxPreviewCount = 12;
 
         public AdminController(ILogger<AdminController> logger, SettingsService settingsService,
-            AdminAuthService adminAuthService, IHttpClientFactory httpClientFactory)
+            AdminAuthService adminAuthService, IHttpClientFactory httpClientFactory,
+            ScreenRegistry screenRegistry, IImmichFrameLogic logic)
         {
             _logger = logger;
             _settingsService = settingsService;
             _adminAuthService = adminAuthService;
             _httpClientFactory = httpClientFactory;
+            _screenRegistry = screenRegistry;
+            _logic = logic;
         }
 
         [HttpGet("Status", Name = "GetAdminStatus")]
@@ -97,59 +138,459 @@ namespace ImmichFrame.WebApi.Controllers
         }
 
         /// <summary>
-        /// The raw settings for editing. Secrets are included on purpose: the caller is
-        /// authenticated with the dedicated admin password, and masking would break the
-        /// GET-edit-PUT round-trip.
+        /// The settings for editing. Immich API keys and the weather key come as placeholders
+        /// ("saved-key:…"), never as the keys themselves; a save that sends a placeholder back
+        /// keeps that key (SettingsService.ResolveSavedKeysAsync). The frame secret stays readable: the
+        /// page shows it to set up screens.
         /// </summary>
         [HttpGet("Settings", Name = "GetAdminSettings")]
         public ServerSettings GetSettings()
         {
             // Secrets in the body: keep them out of browser and proxy caches.
             Response.Headers.CacheControl = "no-store";
-            return _settingsService.GetRawSettings();
+            SetETag(_settingsService.CurrentVersion);
+            return _settingsService.GetSettingsForAdmin();
         }
 
         [HttpPut("Settings", Name = "UpdateAdminSettings")]
         [ProducesResponseType(typeof(SettingsUpdateResultDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<ActionResult<SettingsUpdateResultDto>> UpdateSettings([FromBody] ServerSettings settings)
         {
+            if (!TryGetExpectedVersion(out var expected))
+            {
+                return UnreadableIfMatch();
+            }
+
+            var before = _settingsService.Current;
             Core.Interfaces.IServerSettings validated;
             try
             {
-                validated = await _settingsService.UpdateAsync(settings);
+                validated = await _settingsService.UpdateAsync(settings, expected);
             }
             catch (SettingsNotValidException ex)
             {
                 _logger.LogWarning("Rejected settings update: {message}", ex.Message);
                 return Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
             }
-
-            // Non-blocking checks: saving is allowed even if a server is currently unreachable
-            // (e.g. pre-provisioning), but the admin should know about it.
-            var checks = await Task.WhenAll(validated.Accounts
-                .Select(account => ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
-
-            return Ok(new SettingsUpdateResultDto
+            catch (SettingsConflictException ex)
             {
-                Warnings = checks.Where(c => !c.Success).Select(c => c.Message).ToList()
-            });
+                return ChangedSomewhereElse(ex);
+            }
+            SetETag(_settingsService.CurrentVersion);
+
+            return Ok(await WarningsFor(validated, before));
         }
 
         [HttpPost("Settings/TestAccount", Name = "TestAccount")]
         public async Task<AccountTestResultDto> TestAccount([FromBody] ServerAccountSettings account)
         {
-            try
+            if (PrepareAccount(account, ex => ImmichErrors.DescribeSettings(ex, account.ApiKeyFile)) is { } error)
             {
-                account.ValidateAndInitialize(); // resolves ApiKeyFile if given
-            }
-            catch (Exception ex)
-            {
-                return new AccountTestResultDto { Success = false, Message = ex.Message };
+                return new AccountTestResultDto { Success = false, Message = error };
             }
 
             var check = await ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory);
             return new AccountTestResultDto { Success = check.Success, Message = check.Message, Version = check.Version };
+        }
+
+        [HttpGet("Info", Name = "GetAdminInfo")]
+        public AdminInfoDto GetInfo()
+        {
+            return new AdminInfoDto
+            {
+                Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown",
+                PasswordFromEnvironment = _adminAuthService.PasswordFromEnvironment
+            };
+        }
+
+        /// <summary>
+        /// What an account can pick from: albums, named people and tags, plus photo counts. Takes
+        /// the account settings in the body, so it works for an account that isn't saved yet.
+        /// </summary>
+        [HttpPost("Library", Name = "GetAccountLibrary")]
+        public async Task<AccountLibraryDto> GetAccountLibrary([FromBody] ServerAccountSettings account)
+        {
+            if (PrepareAccount(account, ex => ImmichErrors.DescribeSettings(ex, account.ApiKeyFile)) is { } error)
+            {
+                return new AccountLibraryDto { Success = false, Message = error };
+            }
+
+            return await ImmichAccountLibrary.Load(account, _httpClientFactory);
+        }
+
+        /// <summary>
+        /// How many photos these account settings draw from (memories aside), for the live count
+        /// under Include. Takes the settings in the body, so unsaved changes count.
+        /// </summary>
+        [HttpPost("Library/Count", Name = "CountMatchingAssets")]
+        public async Task<MatchingCountDto> CountMatchingAssets([FromBody] ServerAccountSettings account)
+        {
+            if (PrepareAccount(account, ex => ex.Message) is { } error)
+            {
+                return new MatchingCountDto { Message = error };
+            }
+
+            return await ImmichAccountLibrary.CountMatching(account, _httpClientFactory);
+        }
+
+        /// <summary>The place name the frame will show for a weather location (unsaved values work).</summary>
+        [HttpPost("Weather/Place", Name = "GetWeatherPlace")]
+        public Task<WeatherPlaceDto> GetWeatherPlace([FromBody] WeatherPlaceRequestDto request)
+        {
+            request.ApiKey = _settingsService.ResolveSavedWeatherKey(request.ApiKey);
+            return WeatherPlace.Lookup(request);
+        }
+
+        [HttpPost("Weather/Search", Name = "SearchWeatherPlaces")]
+        public Task<WeatherSearchDto> SearchWeatherPlaces([FromBody] WeatherSearchRequestDto request)
+        {
+            request.ApiKey = _settingsService.ResolveSavedWeatherKey(request.ApiKey);
+            return WeatherPlace.Search(request);
+        }
+
+        [HttpGet("Screens", Name = "GetScreens")]
+        public async Task<IReadOnlyList<ScreenDto>> GetScreens()
+        {
+            return await _screenRegistry.GetScreensAsync();
+        }
+
+        // Screen ids are chosen by the screen (?client=Kitchen/Left, "..", "50%"), so they travel in
+        // the query string: a path segment would be normalised ("..") or decoded twice ("%").
+        [HttpPut("Screens/Name", Name = "RenameScreen")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> RenameScreen([FromQuery] string clientIdentifier, [FromBody] ScreenRenameDto rename)
+        {
+            // Compared as it will be stored (cleaned, at most 40 characters). Two screens with one name
+            // can't be told apart (in the list, in "Forget …?"), and "Unnamed …" is how a screen
+            // without a name is listed, so neither is a name of its own.
+            var name = ScreenRegistry.Truncate(SettingsService.CleanName(rename.Name), ScreenRegistry.MaxNameLength) ?? "";
+            var key = SettingsService.NameKey(name);
+            if (ScreenRegistry.IsReservedName(name))
+            {
+                return Problem(detail: "“Unnamed …” is how screens without a name are listed. Choose another name.", statusCode: StatusCodes.Status409Conflict);
+            }
+            var taken = key.Length == 0 ? null : (await _screenRegistry.GetScreensAsync()).FirstOrDefault(s =>
+                s.ClientIdentifier != clientIdentifier && SettingsService.NameKey(s.Name) == key);
+            if (taken != null)
+            {
+                return Problem(detail: $"Another screen is already called {SettingsService.CleanName(taken.Name)}.", statusCode: StatusCodes.Status409Conflict);
+            }
+            return await _screenRegistry.RenameAsync(clientIdentifier, name) ? NoContent() : NotFound();
+        }
+
+        [HttpDelete("Screens", Name = "ForgetScreen")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> ForgetScreen([FromQuery] string clientIdentifier)
+        {
+            return await _screenRegistry.ForgetAsync(clientIdentifier) ? NoContent() : NotFound();
+        }
+
+        /// <summary>Screens turned away in the past week for a wrong or missing frame secret, newest first.</summary>
+        [HttpGet("Screens/Rejected", Name = "GetRejectedScreens")]
+        public async Task<IReadOnlyList<RejectedScreenDto>> GetRejectedScreens()
+        {
+            return await _screenRegistry.GetRejectedAsync();
+        }
+
+        [HttpDelete("Screens/Rejected", Name = "DismissRejectedScreen")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public IActionResult DismissRejectedScreen([FromQuery] string clientIdentifier)
+        {
+            return _screenRegistry.DismissRejected(clientIdentifier) ? NoContent() : NotFound();
+        }
+
+        /// <summary>The current settings version and the kept previous ones, newest first.</summary>
+        [HttpGet("Settings/History", Name = "GetSettingsHistory")]
+        public async Task<List<SettingsHistoryEntryDto>> GetSettingsHistory()
+        {
+            return await _settingsService.GetHistoryAsync();
+        }
+
+        /// <summary>
+        /// Makes a previous version current again. This is a new save, so it can be undone in turn.
+        /// The admin password is kept as it is now.
+        /// </summary>
+        [HttpPost("Settings/History/{version:long}/Restore", Name = "RestoreSettingsVersion")]
+        [ProducesResponseType(typeof(SettingsUpdateResultDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<SettingsUpdateResultDto>> RestoreSettingsVersion(long version)
+        {
+            if (!TryGetExpectedVersion(out var expected))
+            {
+                return UnreadableIfMatch();
+            }
+
+            var before = _settingsService.Current;
+            Core.Interfaces.IServerSettings? restored;
+            try
+            {
+                restored = await _settingsService.RestoreAsync(version, expected);
+            }
+            catch (SettingsConflictException ex)
+            {
+                return ChangedSomewhereElse(ex);
+            }
+            catch (SettingsNotValidException ex)
+            {
+                _logger.LogWarning("Rejected restoring settings version {version}: {message}", version, ex.Message);
+                return Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (restored == null)
+            {
+                return Problem(detail: $"Settings version {version} is not in the history.", statusCode: StatusCodes.Status404NotFound);
+            }
+
+            SetETag(_settingsService.CurrentVersion);
+
+            return Ok(await WarningsFor(restored, before));
+        }
+
+        /// <summary>
+        /// A sample of what the frame shows next, drawn from the same pool as the slideshow. In
+        /// the ordered slideshows it is exactly what comes next, and looking doesn't use it up.
+        /// </summary>
+        [HttpGet("Preview", Name = "GetAdminPreview")]
+        [ProducesResponseType(typeof(List<AdminPreviewAssetDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+        public async Task<ActionResult<List<AdminPreviewAssetDto>>> GetAdminPreview(int count = 4)
+        {
+            count = ClampPreviewCount(count);
+            List<AssetResponseDto> assets;
+            try
+            {
+                assets = (await _logic.PeekAssets()).ToList();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Immich didn't answer (or refused): a gateway problem, not a fault here.
+                _logger.LogWarning(ex, "Admin preview: Immich couldn't be read");
+                return Problem(detail: "Immich can’t be reached right now.", statusCode: StatusCodes.Status502BadGateway);
+            }
+            return assets
+                .DistinctBy(a => a.Id)
+                .Take(count)
+                .Select(ToPreview)
+                .ToList();
+        }
+
+        /// <summary>What the preview needs of a photo: the same fields the frame's captions use.</summary>
+        internal static AdminPreviewAssetDto ToPreview(AssetResponseDto a) => new()
+        {
+            Id = a.Id,
+            FileName = a.OriginalFileName,
+            TakenAt = a.LocalDateTime == default ? null : a.LocalDateTime.DateTime,
+            City = a.ExifInfo?.City,
+            Country = a.ExifInfo?.Country,
+            People = (a.People ?? new List<PersonResponseDto>())
+                .Select(p => p.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList(),
+            Description = string.IsNullOrWhiteSpace(a.ExifInfo?.Description) ? null : a.ExifInfo.Description,
+            Tags = (a.Tags ?? new List<TagResponseDto>())
+                .Select(t => t.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList(),
+            Type = a.Type.ToString()
+        };
+
+        /// <summary>
+        /// One line per distinct problem, naming the accounts it affects ("Family and Grandma: Can’t
+        /// connect to …"), instead of the same sentence once per account. An account that wasn't
+        /// checked has none.
+        /// </summary>
+        internal static List<string> AccountWarnings(IEnumerable<IAccountSettings> accounts, AccountCheckResult?[] checks) =>
+            accounts.Zip(checks, (account, check) => (account, check))
+                .Select((pair, i) => (pair.account, pair.check, i))
+                .Where(x => x.check is { Success: false })
+                .GroupBy(x => x.check!.Message)
+                .Select(g =>
+                {
+                    var names = g
+                        .Select(x => (x.account as ServerAccountSettings)?.Name is { Length: > 0 } name
+                            ? name.Trim()
+                            : $"Account {x.i + 1}")
+                        .ToList();
+                    var who = names.Count == 1
+                        ? names[0]
+                        : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+                    return $"{who}: {g.Key}";
+                })
+                .ToList();
+
+        private const string KeyForOtherServer =
+            "The saved API key belongs to another server address. Enter the key again to use it with this address.";
+
+        /// <summary>
+        /// Readies account settings from the page for a call to Immich: puts the real key in place
+        /// of a placeholder (only the key of a saved account on the same server, so a saved key is
+        /// never sent to an address that came in with the request) and resolves ApiKeyFile.
+        /// Returns why it can't be used, or null.
+        /// </summary>
+        private string? PrepareAccount(ServerAccountSettings account, Func<Exception, string> describe)
+        {
+            if (SettingsService.IsSavedKey(account.ApiKey))
+            {
+                account.ApiKey = _settingsService.ResolveSavedKeyFor(account.ApiKey, account.ImmichServerUrl) ?? string.Empty;
+                if (account.ApiKey.Length == 0)
+                {
+                    return KeyForOtherServer;
+                }
+            }
+            try
+            {
+                account.ValidateAndInitialize();
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return describe(ex);
+            }
+        }
+
+        private void SetETag(long version) => Response.Headers.ETag = $"\"{version}\"";
+
+        /// <summary>
+        /// Non-blocking checks after a save: saving is allowed even if a server is currently
+        /// unreachable (e.g. pre-provisioning), but the admin should know about it. Only the
+        /// accounts whose server or key this save changed: the page saves after every edit, and
+        /// waiting for an unreachable server each time would hold up all of them.
+        /// </summary>
+        private async Task<SettingsUpdateResultDto> WarningsFor(IServerSettings saved, IServerSettings before)
+        {
+            var known = before.Accounts.OfType<ServerAccountSettings>().ToList();
+            var list = saved.Accounts.ToList();
+            var checks = await Task.WhenAll(list.Select(async account =>
+                account is ServerAccountSettings a && known.Any(k => SettingsService.SameConnection(k, a))
+                    ? null
+                    : await ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
+            return new SettingsUpdateResultDto { Warnings = AccountWarnings(list, checks) };
+        }
+
+        // The ETag this server sends, as it can come back: weakened (W/"5") or marked ("5-gzip") by
+        // a proxy that compressed the answer, or without its quotes.
+        private static readonly System.Text.RegularExpressions.Regex IfMatchVersion =
+            new("^(?:W/)?(\"?)([0-9]{1,18})(?:-{1,2}(?:gzip|br|zstd|deflate))?\\1\\z");
+
+        /// <summary>
+        /// If-Match: the version the page loaded. Null without one, or with "*" (any version): scripts
+        /// and old pages save as before. False when there is one that can't be read: saving
+        /// anyway would drop the check it asked for.
+        /// </summary>
+        private bool TryGetExpectedVersion(out long? version)
+        {
+            version = null;
+            if (Request.Headers.IfMatch.Count == 0) return true;
+            var header = Request.Headers.IfMatch.ToString().Trim();
+            if (header == "*") return true;
+            var match = IfMatchVersion.Match(header);
+            if (!match.Success) return false;
+            version = long.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        private ObjectResult UnreadableIfMatch() =>
+            Problem(detail: "The If-Match header must be the ETag the settings were loaded with.", statusCode: StatusCodes.Status400BadRequest);
+
+        private ObjectResult ChangedSomewhereElse(SettingsConflictException ex)
+        {
+            _logger.LogWarning("Refused a settings change made from an older version (now {version})", ex.CurrentVersion);
+            SetETag(ex.CurrentVersion);
+            return Problem(detail: "The settings were changed somewhere else since this page loaded them.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        internal static int ClampPreviewCount(int count) => Math.Clamp(count, 1, MaxPreviewCount);
+
+        /// <summary>A person's face, as Immich shows it, for the admin's people lists.</summary>
+        [HttpGet("Accounts/{index:int}/People/{id:guid}/Thumbnail", Name = "GetPersonThumbnail")]
+        [Produces("image/jpeg", "image/webp")]
+        [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public Task<IActionResult> GetPersonThumbnail(int index, Guid id) =>
+            ProxyThumbnail(index, api => api.GetPersonThumbnailAsync(id, HttpContext.RequestAborted));
+
+        /// <summary>A small thumbnail of one asset (an album's cover), for the admin's album lists.</summary>
+        [HttpGet("Accounts/{index:int}/Assets/{id:guid}/Thumbnail", Name = "GetAssetThumbnail")]
+        [Produces("image/jpeg", "image/webp")]
+        [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public Task<IActionResult> GetAssetThumbnail(int index, Guid id) =>
+            ProxyThumbnail(index, api => api.ViewAssetAsync(true, id, string.Empty, AssetMediaSize.Thumbnail, null, HttpContext.RequestAborted));
+
+        /// <summary>The Immich user's profile picture for a saved account; 404 when they haven't set one.</summary>
+        [HttpGet("Accounts/{index:int}/Avatar", Name = "GetAccountAvatar")]
+        [Produces("image/jpeg", "image/png", "image/webp")]
+        [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public Task<IActionResult> GetAccountAvatar(int index) =>
+            ProxyThumbnail(index, async api =>
+            {
+                var me = await api.GetMyUserAsync(HttpContext.RequestAborted);
+                if (string.IsNullOrEmpty(me.ProfileImagePath))
+                {
+                    throw new ApiException("No profile image", StatusCodes.Status404NotFound, null, new Dictionary<string, IEnumerable<string>>(), null);
+                }
+
+                return await api.GetProfileImageAsync(me.Id, HttpContext.RequestAborted);
+            });
+
+        /// <summary>
+        /// Fetches a thumbnail with a saved account's key, so the key never reaches the browser.
+        /// Unknown accounts and anything Immich won't serve are a 404; the UI falls back to a monogram.
+        /// </summary>
+        private async Task<IActionResult> ProxyThumbnail(int index, Func<ImmichApi, Task<FileResponse>> fetch)
+        {
+            // By the page's numbering (the raw settings), not the running ones: in safe mode those
+            // leave out invalid accounts, and every later account would show another's images.
+            if (_settingsService.AdminAccount(index) is not { } account)
+            {
+                return NotFound();
+            }
+
+            try
+            {
+                var file = await fetch(_httpClientFactory.CreateImmichApi(account.ServerUrl, account.ApiKey));
+                HttpContext.Response.RegisterForDispose(file);
+                var contentType = file.Headers.TryGetValue("Content-Type", out var ct) ? ct.FirstOrDefault() : null;
+                Response.Headers.CacheControl = "private, max-age=3600";
+                return File(file.Stream, contentType ?? "image/jpeg");
+            }
+            catch (ApiException ex)
+            {
+                _logger.LogDebug("Thumbnail not served by Immich ({status})", ex.StatusCode);
+                return NotFound();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                // Immich didn't answer: the page shows initials or an empty tile, nothing to log
+                // as an error here.
+                _logger.LogDebug("Thumbnail not served: Immich unreachable ({message})", ex.Message);
+                return StatusCode(StatusCodes.Status502BadGateway);
+            }
+        }
+
+        /// <summary>The image of a preview asset. Fetched with the admin password, so the UI loads it as a blob.</summary>
+        [HttpGet("Preview/{id}/Image", Name = "GetAdminPreviewImage")]
+        [Produces("image/jpeg", "image/webp")]
+        [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAdminPreviewImage(Guid id)
+        {
+            var asset = await _logic.GetAsset(id, AssetTypeEnum.IMAGE);
+            if (asset.Owner != null)
+            {
+                HttpContext.Response.RegisterForDispose(asset.Owner);
+            }
+
+            Response.Headers.CacheControl = "private, max-age=300";
+            return File(asset.FileStream, asset.ContentType, asset.FileName);
         }
     }
 }

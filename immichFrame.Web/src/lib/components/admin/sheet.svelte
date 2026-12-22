@@ -1,0 +1,164 @@
+<script lang="ts">
+	import { untrack, type Snippet } from 'svelte';
+	import { fade, fly } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { holdFocus, portal } from './modal-focus';
+
+	interface Props {
+		title: string;
+		onclose: () => void;
+		/** id of the element that opened the sheet, to focus again when it closes. */
+		returnFocusTo?: string;
+		children: Snippet;
+		/** Buttons for the bottom of the desktop sheet; defaults to a prominent Done. */
+		actions?: Snippet;
+		/** Leaves the phone nav bar untitled when the content already starts with the name. */
+		hideTitle?: boolean;
+		/** A sheet that creates something: Cancel and this button (e.g. Add) instead of Done,
+		 * in the phone's nav bar and at the bottom right on desktop. */
+		confirm?: { label: string; disabled?: boolean; onconfirm: () => void };
+		/** Done is off while something in the sheet can't be kept as it is. */
+		doneDisabled?: boolean;
+	}
+
+	let {
+		title,
+		onclose,
+		returnFocusTo,
+		children,
+		actions,
+		hideTitle = false,
+		confirm,
+		doneDisabled = false
+	}: Props = $props();
+
+	let panel: HTMLElement | undefined = $state();
+	let root: HTMLElement | undefined = $state();
+	// Captured when the sheet opens: props are live, and by the time it closes the opener's
+	// state (and so this id) may already have changed.
+	const returnId = untrack(() => returnFocusTo);
+
+	// At the end of <body>, so no sticky or transformed parent can trap it.
+
+	$effect(() => {
+		const timer = setTimeout(() => panel?.focus(), 30);
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				onclose();
+			}
+		};
+		window.addEventListener('keydown', onKey);
+		const overflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+		// The page behind steps back around the part of it in view (CSS applies it on phones).
+		const shell = document.querySelector<HTMLElement>('.if-shell');
+		if (shell) shell.style.transformOrigin = `50% ${window.scrollY + 150}px`;
+		document.body.classList.add('if-sheet-open');
+		const release = root ? holdFocus(root, returnId) : () => {};
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener('keydown', onKey);
+			document.body.style.overflow = overflow;
+			document.body.classList.remove('if-sheet-open');
+			release();
+		};
+	});
+</script>
+
+<!-- A sheet: on a computer it comes down from the top of the window, as a macOS sheet hangs
+     from the title bar; full screen on a phone. -->
+<div
+	use:portal
+	bind:this={root}
+	class="if-admin fixed inset-0 z-50 flex items-end justify-center md:items-start md:px-6 md:pt-[52px] md:pb-6"
+	style="background:transparent"
+>
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div
+		class="absolute inset-0 bg-black/30 dark:bg-black/55"
+		transition:fade={{ duration: 150 }}
+		onclick={onclose}
+	></div>
+	<div
+		bind:this={panel}
+		role="dialog"
+		aria-modal="true"
+		aria-label={title}
+		tabindex="-1"
+		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none md:mt-0 md:h-auto md:max-h-[calc(100dvh-76px)] md:w-[30rem] md:rounded-[12px] md:rounded-t-none md:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:md:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
+		transition:fly={{ y: prefersReducedMotion.current ? 0 : 24, duration: 220, easing: cubicOut }}
+	>
+		<!-- Phone: an iOS page sheet, with a grabber and a nav bar. Desktop: a macOS sheet, with
+		     no title bar and its buttons at the bottom right. -->
+		<!-- The grabber is a picture of a handle, as on iOS: not a control for VoiceOver or the
+		     keyboard (Cancel and Done are), though a tap on it still closes, with a full-size hit area. -->
+		<button
+			type="button"
+			class="if-hit mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-black/20 md:hidden dark:bg-white/25"
+			aria-hidden="true"
+			tabindex="-1"
+			onclick={onclose}
+		></button>
+		<header
+			class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5 md:hidden"
+		>
+			{#if confirm}
+				<button
+					type="button"
+					class="justify-self-start rounded-md px-1 py-1 whitespace-nowrap sm:px-2 text-[1.0625rem] text-primary focus-visible:outline-2 focus-visible:outline-primary"
+					onclick={onclose}>Cancel</button
+				>
+			{:else}
+				<span></span>
+			{/if}
+			<h2
+				class="truncate text-[1.0625rem] font-semibold md:text-[0.9375rem] {hideTitle
+					? 'invisible'
+					: ''}"
+			>
+				{title}
+			</h2>
+			<button
+				type="button"
+				class="justify-self-end rounded-md px-1 py-1 whitespace-nowrap sm:px-2 text-[1.0625rem] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 md:text-[0.875rem]"
+				disabled={confirm ? confirm.disabled : doneDisabled}
+				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
+			>
+		</header>
+		<div class="flex-1 overflow-y-auto px-4 py-5 md:px-5 md:pt-6">
+			{#if !hideTitle}
+				<!-- macOS sheets have no title bar: the sheet says what it is, centred, in bold. -->
+				<h2 class="mb-4 hidden text-center text-[0.9375rem] font-semibold md:block">{title}</h2>
+			{/if}
+			<div class="flex flex-col gap-6">
+				{@render children()}
+			</div>
+		</div>
+		<div class="hidden justify-end gap-2 px-5 pt-1 pb-5 md:flex">
+			{#if actions}
+				{@render actions()}
+			{:else if confirm}
+				<button
+					type="button"
+					class="bg-fill h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					onclick={onclose}>Cancel</button
+				>
+				<button
+					type="button"
+					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					disabled={confirm.disabled}
+					onclick={confirm.onconfirm}>{confirm.label}</button
+				>
+			{:else}
+				<button
+					type="button"
+					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					disabled={doneDisabled}
+					onclick={onclose}>Done</button
+				>
+			{/if}
+		</div>
+	</div>
+</div>

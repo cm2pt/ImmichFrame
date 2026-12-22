@@ -1,0 +1,504 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import PopupSelect from './popup-select.svelte';
+	import type { ServerAccountSettings } from '$lib/immichFrameApi';
+	import { accountDefaults, effective, hasSource, showsMemories } from './admin-defaults';
+	import { datesBackwards, validDays } from './admin-editor.svelte';
+	import { formatCount, libraryFor } from './admin-library.svelte';
+	import { itemKey } from './item-ids';
+	import ItemChecklist from './item-checklist.svelte';
+	import NeverShow from './never-show.svelte';
+	import PageCard from './page-card.svelte';
+	import Glyph from './glyph.svelte';
+	import Sheet from './sheet.svelte';
+	import Segmented from './segmented.svelte';
+	import SettingRow from './setting-row.svelte';
+	import ToggleRow from './toggle-row.svelte';
+
+	interface Props {
+		account: ServerAccountSettings;
+		/** Its place in the saved settings, for faces and album covers. */
+		accountIndex?: number | null;
+	}
+
+	let { account, accountIndex = null }: Props = $props();
+
+	const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+	let library = $derived(libraryFor(account));
+	let loading = $derived(library.state === 'loading');
+	const get = <K extends keyof ServerAccountSettings>(key: K) =>
+		effective(account, accountDefaults, key);
+
+	let memoriesOn = $derived(showsMemories(account));
+	// As iOS does with a parent switch: turning off its last kind turns Memories off, and turning
+	// Memories on with no kind on brings both back.
+	function setMemories(on: boolean) {
+		account.showMemories = on;
+		if (on && !get('showOnThisDayMemories') && !get('showBirthdayMemories')) {
+			account.showOnThisDayMemories = true;
+			account.showBirthdayMemories = true;
+		}
+	}
+	function setMemoryKind(kind: 'showOnThisDayMemories' | 'showBirthdayMemories', on: boolean) {
+		account[kind] = on;
+		const other =
+			kind === 'showOnThisDayMemories' ? 'showBirthdayMemories' : 'showOnThisDayMemories';
+		if (!on && !get(other)) account.showMemories = false;
+	}
+
+	let includeFooter = $derived.by(() => {
+		if (!hasSource(account))
+			return memoriesOn
+				? 'Only memories show: nothing else is picked.'
+				: 'Nothing is picked, so the frame shows the whole library.';
+		return 'Each source adds photos: a photo shows if it matches any of them.';
+	});
+
+	// One album, person or tag can't be both shown and hidden: each list marks the other's.
+	const marks = (ids: readonly unknown[] | null | undefined, reason: string) =>
+		new Map((ids ?? []).map((id) => [itemKey(String(id)), reason]));
+	let includedMap = $derived(marks(account.albums, 'Shown'));
+	let excludedMap = $derived(marks(account.excludedAlbums, 'In Never Show'));
+	let includedPeopleMap = $derived(marks(account.people, 'Shown'));
+	let excludedPeopleMap = $derived(marks(account.excludedPeople, 'In Never Show'));
+	let includedTagsMap = $derived(marks(account.tags, 'Shown'));
+	let excludedTagsMap = $derived(marks(account.excludedTags, 'In Never Show'));
+
+	const dateOnly = (iso: string | null | undefined) => (iso ?? '').substring(0, 10);
+	let badDays = $derived(account.imagesFromDays != null && !validDays(account.imagesFromDays));
+	// Dates that run backwards match nothing; saving is blocked until they're fixed.
+	let backwards = $derived(datesBackwards(account.imagesFromDate, account.imagesUntilDate));
+	// The frame starts at "last N days" when there's no start date (an older file can have both).
+	let daysRangeEmpty = $derived(
+		!account.imagesFromDate &&
+			account.imagesFromDays != null &&
+			!!account.imagesUntilDate &&
+			Date.parse(account.imagesUntilDate) < Date.now() - account.imagesFromDays * 86_400_000
+	);
+	// Which empty date is being picked (its field shows only while it is).
+	let editingDate: string | null = $state(null);
+	// A date field that has just replaced its button: focused, with the picker open.
+	function openPicker(node: HTMLInputElement, open: boolean) {
+		if (open)
+			requestAnimationFrame(() => {
+				node.focus();
+				try {
+					node.showPicker?.();
+				} catch {
+					// not allowed here: focusing is enough
+				}
+			});
+	}
+	const toIso = (raw: string) => (raw === '' ? null : new Date(raw).toISOString());
+
+	// "Taken" maps onto ImagesFromDays / ImagesFromDate / ImagesUntilDate.
+	type Taken = 'any' | '365' | '1825' | 'custom';
+	let takenCustom = $state(false);
+	// Clear stays in Between Dates (even with both dates gone) and puts focus on the button that
+	// takes the field's place ("Oldest Photo", "Today"), not on the page.
+	async function clearDate(label: string, set: (v: string | null) => void) {
+		takenCustom = true;
+		customDatesPicked = true;
+		editingDate = null;
+		set(null);
+		await tick();
+		document.getElementById(`date-none-${label}`)?.focus();
+	}
+	let taken: Taken = $derived.by(() => {
+		if (takenCustom || account.imagesFromDate || account.imagesUntilDate) return 'custom';
+		if (account.imagesFromDays == null) return 'any';
+		if (account.imagesFromDays === 365) return '365';
+		if (account.imagesFromDays === 1825) return '1825';
+		return 'custom';
+	});
+
+	// Choosing Custom commits a real window straight away (the last 90 days), so the save bar
+	// shows and the choice survives leaving the page; a placeholder alone would be lost.
+	const DEFAULT_DAYS = 90;
+	function setTaken(value: Taken) {
+		const wasCustom = taken === 'custom';
+		takenCustom = value === 'custom';
+		if (value === 'custom') {
+			if (!wasCustom) {
+				customDatesPicked = false;
+				account.imagesFromDays = DEFAULT_DAYS;
+			}
+			return;
+		}
+		account.imagesFromDate = null;
+		account.imagesUntilDate = null;
+		account.imagesFromDays = value === 'any' ? null : Number(value);
+	}
+
+	// Custom is either a moving window ("the last 90 days") or fixed dates, never both: the
+	// server lets a From date override the days, which a page showing both couldn't explain.
+	let customDatesPicked = $state(false);
+	let customMode: 'days' | 'dates' = $derived(
+		customDatesPicked || account.imagesFromDate || account.imagesUntilDate ? 'dates' : 'days'
+	);
+	// Each mode starts from a real value: the window becomes From that many days ago, and back.
+	function setCustomMode(mode: 'days' | 'dates') {
+		if (mode === customMode) return;
+		customDatesPicked = mode === 'dates';
+		if (mode === 'dates') {
+			const days = account.imagesFromDays ?? DEFAULT_DAYS;
+			account.imagesFromDays = null;
+			const from = new Date(Date.now() - days * 86_400_000);
+			// As the date field would send it: the calendar day, at midnight UTC.
+			const day = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+			account.imagesFromDate = toIso(day);
+			account.imagesUntilDate = null;
+		} else {
+			account.imagesFromDate = null;
+			account.imagesUntilDate = null;
+			account.imagesFromDays = DEFAULT_DAYS;
+		}
+	}
+
+	// Which list is open in its sheet (albums, people, tags, never show).
+	let picking: 'albums' | 'people' | 'tags' | 'never' | null = $state(null);
+	// "None" would read as "none in Immich" while the lists are still on their way.
+	const countOf = (n: number) => (n ? formatCount(n) : loading ? 'Loading…' : 'None');
+	let pickRows = $derived([
+		{
+			key: 'albums' as const,
+			title: 'Albums',
+			value: get('showAssetsInAlbums') ? 'All' : countOf((account.albums ?? []).length)
+		},
+		{ key: 'people' as const, title: 'People', value: countOf((account.people ?? []).length) },
+		{ key: 'tags' as const, title: 'Tags', value: countOf((account.tags ?? []).length) }
+	]);
+	let pickNote = $derived(
+		picking === 'albums'
+			? get('showAssetsInAlbums')
+				? '“In any album” is on, so every album already shows.'
+				: 'Every photo in these albums, favorite or not.'
+			: picking === 'people'
+				? 'Any photo with one of them in it.'
+				: picking === 'tags'
+					? 'Photos with any of these tags.'
+					: 'Photos in these albums, with these people or with these tags never show. Memories ignore this.'
+	);
+	let neverValue = $derived(
+		countOf(
+			(account.excludedAlbums ?? []).length +
+				(account.excludedPeople ?? []).length +
+				(account.excludedTags ?? []).length
+		)
+	);
+</script>
+
+<PageCard title="Include" footer={includeFooter}>
+	<ToggleRow
+		title="Favorites"
+		description={library.favoriteCount != null
+			? `${formatCount(library.favoriteCount)} photos with a heart`
+			: 'Photos with a heart'}
+		checked={get('showFavorites')}
+		onchange={(v) => (account.showFavorites = v)}
+	/>
+	<ToggleRow
+		title="In any album"
+		description="Every photo you’ve put in an album, new albums included"
+		checked={get('showAssetsInAlbums')}
+		onchange={(v) => (account.showAssetsInAlbums = v)}
+	/>
+	<ToggleRow
+		title="Memories"
+		description="On this day and birthdays from past years, refreshed daily"
+		checked={memoriesOn}
+		onchange={setMemories}
+	/>
+	{#if memoriesOn}
+		<ToggleRow
+			title="On this day"
+			nested
+			checked={get('showOnThisDayMemories')}
+			onchange={(v) => setMemoryKind('showOnThisDayMemories', v)}
+		/>
+		<ToggleRow
+			title="Birthdays"
+			description="People with a birth date in Immich"
+			nested
+			checked={get('showBirthdayMemories')}
+			onchange={(v) => setMemoryKind('showBirthdayMemories', v)}
+		/>
+	{/if}
+	<!-- Albums, people and tags as one row each, Apple-style: the value, and a sheet to change it. -->
+	{#each pickRows as row (row.key)}
+		<button
+			type="button"
+			id="pick-{row.key}-{accountIndex}"
+			data-setting={row.title}
+			class="border-sep flex min-h-11 w-full items-center gap-3 border-t py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+			onclick={() => (picking = row.key)}
+		>
+			<span class="flex-1 text-[0.9375rem] md:text-[0.875rem]">{row.title}</span>
+			<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">{row.value}</span>
+			<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
+		</button>
+	{/each}
+</PageCard>
+
+<PageCard footer="Albums, people or tags to leave out. Memories ignore this.">
+	<button
+		type="button"
+		id="pick-never-{accountIndex}"
+		data-setting="Never show"
+		class="flex min-h-11 w-full items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+		onclick={() => (picking = 'never')}
+	>
+		<span class="flex-1 text-[0.9375rem] md:text-[0.875rem]">Never Show</span>
+		<span class="text-label-2 text-[0.9375rem] md:text-[0.875rem]">{neverValue}</span>
+		<span class="text-label-3"><Glyph name="chevronRight" size={16} stroke={2} /></span>
+	</button>
+</PageCard>
+
+{#if picking}
+	<Sheet
+		title={picking === 'never'
+			? 'Never Show'
+			: (pickRows.find((r) => r.key === picking)?.title ?? '')}
+		returnFocusTo="pick-{picking}-{accountIndex}"
+		onclose={() => (picking = null)}
+	>
+		<p class="text-label-2 -mb-3 px-4 text-[0.8125rem] leading-snug md:px-0 md:text-center">
+			{pickNote}
+		</p>
+		{#if picking === 'albums'}
+			<!-- With "In any album" on, picking albums adds nothing: shown dimmed and inert. -->
+			<div
+				inert={get('showAssetsInAlbums')}
+				class="transition-opacity {get('showAssetsInAlbums') ? 'opacity-40' : ''}"
+			>
+				<ItemChecklist
+					noun="albums"
+					glyph="images"
+					{accountIndex}
+					selected={(account.albums ?? []) as string[]}
+					items={library.albums}
+					{loading}
+					usedElsewhere={excludedMap}
+					manualPattern={guid}
+					onchange={(ids) => (account.albums = ids)}
+				/>
+			</div>
+		{:else if picking === 'people'}
+			<ItemChecklist
+				noun="people"
+				{accountIndex}
+				selected={(account.people ?? []) as string[]}
+				items={library.people}
+				{loading}
+				usedElsewhere={excludedPeopleMap}
+				manualPattern={guid}
+				onchange={(ids) => (account.people = ids)}
+			/>
+		{:else if picking === 'tags'}
+			<ItemChecklist
+				noun="tags"
+				glyph="tag"
+				selected={account.tags ?? []}
+				items={library.tags}
+				{loading}
+				usedElsewhere={excludedTagsMap}
+				manualPlaceholder="Tag, e.g. Family/Holidays"
+				onchange={(ids) => (account.tags = ids)}
+			/>
+		{:else}
+			<NeverShow
+				{account}
+				{library}
+				{loading}
+				{accountIndex}
+				shown={{ albums: includedMap, people: includedPeopleMap, tags: includedTagsMap }}
+			/>
+		{/if}
+	</Sheet>
+{/if}
+
+<PageCard
+	title="Narrow down"
+	footer="These apply to everything above. Memories only follow Videos."
+>
+	<SettingRow title="Taken">
+		{#snippet control()}
+			<Segmented
+				label="Taken"
+				value={taken}
+				options={[
+					{ value: 'any', label: 'Any Time' },
+					{ value: '365', label: 'Past Year' },
+					{ value: '1825', label: 'Past 5 Years' },
+					{ value: 'custom', label: 'Custom' }
+				]}
+				onchange={setTaken}
+			/>
+		{/snippet}
+	</SettingRow>
+	{#if taken === 'custom'}
+		<SettingRow title="Range" nested>
+			{#snippet control()}
+				<Segmented
+					label="Range"
+					value={customMode}
+					options={[
+						{ value: 'days', label: 'Last Days' },
+						{ value: 'dates', label: 'Between Dates' }
+					]}
+					onchange={setCustomMode}
+				/>
+			{/snippet}
+		</SettingRow>
+		{#if customMode === 'days'}
+			<SettingRow title="Taken in the last" nested>
+				{#snippet control()}
+					<span class="flex items-center gap-2">
+						<!-- Numbers sit right-aligned in a filled field, as iOS does. -->
+						<input
+							type="number"
+							inputmode="numeric"
+							min="1"
+							placeholder={String(DEFAULT_DAYS)}
+							aria-label="Number of days"
+							max="36500"
+							aria-invalid={badDays || undefined}
+							aria-describedby={badDays ? 'days-error' : undefined}
+							class="bg-fill h-8 w-20 rounded-[7px] px-2.5 text-right text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
+							value={account.imagesFromDays?.toString() ?? ''}
+							oninput={(e) => {
+								const v = e.currentTarget.value;
+								account.imagesFromDays = v === '' ? null : Number(v);
+							}}
+							onchange={(e) => {
+								// Left empty, there's no window: show it as what it is, Any Time.
+								if (e.currentTarget.value === '') takenCustom = false;
+							}}
+						/>
+						<span class="text-label-2 text-[0.875rem]">days</span>
+					</span>
+				{/snippet}
+			</SettingRow>
+			{#if badDays}
+				<p
+					id="days-error"
+					class="ml-6 pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					role="alert"
+				>
+					Enter a whole number of days, from 1 to 36,500.
+				</p>
+			{/if}
+		{:else}
+			<SettingRow title="From" nested>
+				{#snippet control()}{@render datePick(
+						'From',
+						account.imagesFromDays != null
+							? `${account.imagesFromDays.toLocaleString('en')} Days Ago`
+							: 'Oldest Photo',
+						account.imagesFromDate,
+						(v) => (account.imagesFromDate = v)
+					)}{/snippet}
+			</SettingRow>
+			<SettingRow title="Until" nested>
+				{#snippet control()}{@render datePick(
+						'Until',
+						'Today',
+						account.imagesUntilDate,
+						(v) => (account.imagesUntilDate = v)
+					)}{/snippet}
+			</SettingRow>
+			{#if backwards}
+				<p
+					id="date-range-error"
+					class="ml-6 pb-2.5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+					role="alert"
+				>
+					The start date is after the end date, so no photo would match.
+				</p>
+			{/if}
+			{#if !backwards && daysRangeEmpty}
+				<p class="text-label-2 ml-6 pb-2.5 text-[0.8125rem]">
+					{account.imagesFromDays} days ago is after the end date, so no photo would match. Pick a start
+					date.
+				</p>
+			{/if}
+		{/if}
+	{/if}
+	<SettingRow title="Minimum rating">
+		{#snippet control()}
+			<PopupSelect
+				label="Minimum rating"
+				options={[
+					{ value: '0', label: 'Any' },
+					// In words, which VoiceOver reads well; stars on the phone's narrow button.
+					{ value: '1', label: '1 star and up', short: '★ and up' },
+					{ value: '2', label: '2 stars and up', short: '★★ and up' },
+					{ value: '3', label: '3 stars and up', short: '★★★ and up' },
+					{ value: '4', label: '4 stars and up', short: '★★★★ and up' },
+					{ value: '5', label: '5 stars', short: '★★★★★' },
+					// A saved value that isn't one of these (2.5 from a file) shows as itself.
+					...(account.rating != null && ![0, 1, 2, 3, 4, 5].includes(account.rating)
+						? [{ value: String(account.rating), label: `${account.rating} stars` }]
+						: [])
+				]}
+				value={String(account.rating ?? 0)}
+				onchange={(v) => (account.rating = v === '0' ? null : Number(v))}
+			/>
+		{/snippet}
+	</SettingRow>
+	<ToggleRow
+		title="Videos"
+		checked={get('showVideos')}
+		onchange={(v) => (account.showVideos = v)}
+	/>
+	<ToggleRow
+		title="Archived photos"
+		description="Photos hidden from the Immich timeline"
+		checked={get('showArchived')}
+		onchange={(v) => (account.showArchived = v)}
+	/>
+</PageCard>
+
+<!-- A date, or a button naming what "no date" means ("Today"), as Calendar does: an empty date
+     field shows a greyed date that looks like a value. Tapping it, or Clear, switches between them. -->
+{#snippet datePick(
+	label: string,
+	none: string,
+	value: string | null | undefined,
+	set: (v: string | null) => void
+)}
+	{#if value || editingDate === label}
+		<span class="flex items-center gap-2">
+			<input
+				type="date"
+				aria-label={label}
+				min={label === 'Until' ? dateOnly(account.imagesFromDate) || undefined : undefined}
+				max={label === 'From' ? dateOnly(account.imagesUntilDate) || undefined : undefined}
+				aria-invalid={backwards}
+				aria-describedby={backwards ? 'date-range-error' : undefined}
+				class="bg-fill h-8 rounded-[7px] px-2.5 text-[0.9375rem] tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-primary md:h-7 md:text-[0.8125rem]"
+				value={dateOnly(value)}
+				oninput={(e) => set(toIso(e.currentTarget.value))}
+				onblur={() => editingDate === label && !value && (editingDate = null)}
+				use:openPicker={editingDate === label && !value}
+			/>
+			{#if value}
+				<button
+					type="button"
+					class="if-hit text-label-2 text-[0.8125rem]"
+					aria-label="Clear {label.toLowerCase()} date"
+					onclick={() => clearDate(label, set)}>Clear</button
+				>
+			{/if}
+		</span>
+	{:else}
+		<button
+			type="button"
+			id="date-none-{label}"
+			aria-label="{label}: {none}. Choose a date"
+			class="bg-fill h-8 rounded-[7px] px-3 text-[0.9375rem] md:h-7 md:text-[0.8125rem]"
+			onclick={() => (editingDate = label)}>{none}</button
+		>
+	{/if}
+{/snippet}

@@ -1,3 +1,4 @@
+using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -95,6 +96,35 @@ public class ReloadingImmichFrameLogicTests
         Assert.That(_created, Has.Count.EqualTo(1));
         await _logic.GetTotalAssets();
         _created[0].Verify(l => l.GetTotalAssets(), Times.Once);
+    }
+
+    private class SlowLogic : Mock<IImmichFrameLogic>
+    {
+        public readonly TaskCompletionSource<IEnumerable<AssetResponseDto>> Building = new();
+
+        public SlowLogic()
+        {
+            Setup(l => l.PeekAssets()).Returns(Building.Task);
+            As<IReplaceableLogic>().Setup(l => l.OnReplaced()).Callback(() => Building.TrySetCanceled());
+        }
+    }
+
+    // REGRESSION: each account change left the previous one reading the whole library for a deck
+    // nobody would see. It's told to stop, and whoever waited for it gets the new one's answer.
+    [Test]
+    public async Task AccountsChanged_GivesUpTheOldBuild_AndAsksTheNewInstance()
+    {
+        var expected = new[] { new AssetResponseDto { Id = Guid.NewGuid() } };
+        var slow = new SlowLogic();
+        var fresh = new Mock<IImmichFrameLogic>();
+        fresh.Setup(l => l.PeekAssets()).ReturnsAsync(expected);
+        var inners = new Queue<IImmichFrameLogic>([slow.Object, fresh.Object]);
+        using var logic = new ReloadingImmichFrameLogic(_provider, inners.Dequeue, NullLogger<ReloadingImmichFrameLogic>.Instance);
+
+        var peek = logic.PeekAssets();
+        _provider.Raise(accountsChanged: true);
+
+        Assert.That(await peek.WaitAsync(TimeSpan.FromSeconds(5)), Is.EqualTo(expected));
     }
 
     [Test]

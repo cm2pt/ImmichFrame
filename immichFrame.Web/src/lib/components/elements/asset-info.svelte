@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { safeFormat } from '$lib/utils/safe-format';
 	import { type AlbumResponseDto, type AssetResponseDto } from '$lib/immichFrameApi';
-	import { format } from 'date-fns';
-	import * as locale from 'date-fns/locale';
+	import { differenceInYears, parseISO } from 'date-fns';
+	import { frameLocale } from '$lib/utils/frame-locale';
 	import { configStore } from '$lib/stores/config.store';
 	import Icon from './icon.svelte';
 	import { mdiCalendar, mdiMapMarker, mdiAccount, mdiText, mdiImageAlbum, mdiTag } from '@mdi/js';
@@ -27,7 +28,7 @@
 		showPeopleDesc,
 		showTagsDesc,
 		showAlbumName,
-		split,
+		split
 	}: Props = $props();
 
 	function formatLocation(format: string, city?: string, state?: string, country?: string) {
@@ -51,11 +52,10 @@
 	let time = $derived(assetDate ? new Date(assetDate) : null);
 	const selectedLocale = $configStore.language;
 
-	const localeToUse =
-		(selectedLocale && locale[selectedLocale as keyof typeof locale]) || locale.enUS;
+	const localeToUse = frameLocale(selectedLocale);
 	let formattedDate = $derived(
 		time
-			? format(time, $configStore.photoDateFormat ?? 'dd.MM.yyyy', { locale: localeToUse })
+			? safeFormat(time, $configStore.photoDateFormat, 'dd.MM.yyyy', { locale: localeToUse })
 			: null
 	);
 	let location = $derived(
@@ -67,6 +67,17 @@
 		)
 	);
 	let availablePeople = $derived(asset.people?.filter((x) => x.name));
+	// "Joana, 7": each person's age when the photo was taken, from their birth date in Immich.
+	// Left out without a birth date or a date taken, and under a year (it would read "0").
+	let peopleText = $derived(
+		(availablePeople ?? [])
+			.map((person) => {
+				if (!$configStore.showPeopleAge || !person.birthDate || !time) return person.name;
+				const age = differenceInYears(time, parseISO(person.birthDate));
+				return age >= 1 ? `${person.name}, ${age}` : person.name;
+			})
+			.join($configStore.showPeopleAge ? ' · ' : ', ')
+	);
 	let availableTags = $derived(asset.tags?.filter((x) => x.name));
 </script>
 
@@ -93,19 +104,23 @@
 		{#if showAlbumName && albums && albums.length > 0}
 			<p id="imagealbums" class="info-item">
 				<Icon path={mdiImageAlbum} />
-				<span class="info-text" class:short-text={split}>{albums.map((x) => x.albumName).join(', ')}</span>
+				<span class="info-text" class:short-text={split}
+					>{albums.map((x) => x.albumName).join(', ')}</span
+				>
 			</p>
 		{/if}
 		{#if showPeopleDesc && availablePeople && availablePeople.length > 0}
 			<p id="peopledescription" class="info-item">
 				<Icon path={mdiAccount} />
-				<span class="info-text" class:short-text={split}>{availablePeople.map((x) => x.name).join(', ')}</span>
+				<span class="info-text" class:short-text={split}>{peopleText}</span>
 			</p>
 		{/if}
 		{#if showTagsDesc && availableTags && availableTags.length > 0}
 			<p id="tagsdescription" class="info-item">
 				<Icon path={mdiTag} />
-				<span class="info-text" class:short-text={split}>{availableTags.map((x) => x.name).join(', ')}</span>
+				<span class="info-text" class:short-text={split}
+					>{availableTags.map((x) => x.name).join(', ')}</span
+				>
 			</p>
 		{/if}
 		{#if showLocation && location}

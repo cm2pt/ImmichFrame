@@ -43,6 +43,7 @@ export type GeneralSettings = {
     showPhotoDate?: boolean;
     showImageDesc?: boolean;
     showPeopleDesc?: boolean;
+    showPeopleAge?: boolean;
     showTagsDesc?: boolean;
     showAlbumName?: boolean;
     showImageLocation?: boolean;
@@ -55,10 +56,13 @@ export type GeneralSettings = {
     imageZoom?: boolean;
     imagePan?: boolean;
     imageFill?: boolean;
+    useFullResolution?: boolean;
     playAudio?: boolean;
     layout?: string | null;
     renewImagesDuration?: number;
     webcalendars?: string[] | null;
+    calendarDaysAhead?: number;
+    slideshowOrder?: string | null;
     refreshAlbumPeopleInterval?: number;
     weatherApiKey?: string | null;
     unitSystem?: string | null;
@@ -68,6 +72,7 @@ export type GeneralSettings = {
     adminPassword?: string | null;
 };
 export type ServerAccountSettings = {
+    name?: string | null;
     immichServerUrl?: string | null;
     apiKey?: string | null;
     apiKeyFile?: string | null;
@@ -75,6 +80,7 @@ export type ServerAccountSettings = {
     showOnThisDayMemories?: boolean;
     showBirthdayMemories?: boolean;
     showFavorites?: boolean;
+    showAssetsInAlbums?: boolean;
     showArchived?: boolean;
     showVideos?: boolean;
     imagesFromDays?: number | null;
@@ -84,6 +90,8 @@ export type ServerAccountSettings = {
     excludedAlbums?: string[] | null;
     people?: string[] | null;
     tags?: string[] | null;
+    excludedPeople?: string[] | null;
+    excludedTags?: string[] | null;
     rating?: number | null;
 };
 export type ServerSettings = {
@@ -94,6 +102,103 @@ export type AccountTestResultDto = {
     success?: boolean;
     message?: string | null;
     version?: string | null;
+};
+export type AdminInfoDto = {
+    version?: string | null;
+    passwordFromEnvironment?: boolean;
+};
+export type LibraryAlbumDto = {
+    id?: string;
+    name?: string | null;
+    assetCount?: number;
+    shared?: boolean;
+    thumbnailAssetId?: string | null;
+};
+export type LibraryPersonDto = {
+    id?: string;
+    name?: string | null;
+};
+export type LibraryTagDto = {
+    id?: string;
+    name?: string | null;
+};
+export type AccountLibraryDto = {
+    success?: boolean;
+    message?: string | null;
+    userName?: string | null;
+    totalAssets?: number | null;
+    favoriteCount?: number | null;
+    matchingAssets?: number | null;
+    albums?: LibraryAlbumDto[] | null;
+    people?: LibraryPersonDto[] | null;
+    tags?: LibraryTagDto[] | null;
+};
+export type MatchingCountDto = {
+    count?: number | null;
+    message?: string | null;
+};
+export type WeatherPlaceRequestDto = {
+    apiKey?: string | null;
+    latLong?: string | null;
+    language?: string | null;
+};
+export type WeatherPlaceDto = {
+    name?: string | null;
+    message?: string | null;
+    failed?: boolean;
+};
+export type WeatherSearchRequestDto = {
+    apiKey?: string | null;
+    query?: string | null;
+    language?: string | null;
+};
+export type WeatherPlaceOptionDto = {
+    name?: string | null;
+    region?: string | null;
+    country?: string | null;
+    latLong?: string | null;
+};
+export type WeatherSearchDto = {
+    places?: WeatherPlaceOptionDto[] | null;
+    message?: string | null;
+    failed?: boolean;
+};
+export type ScreenDto = {
+    clientIdentifier?: string | null;
+    name?: string | null;
+    firstSeenUtc?: string;
+    lastSeenUtc?: string;
+    userAgent?: string | null;
+    remoteAddress?: string | null;
+};
+export type ScreenRenameDto = {
+    name?: string | null;
+};
+export type RejectedScreenDto = {
+    clientIdentifier?: string | null;
+    name?: string | null;
+    firstRejectedUtc?: string;
+    lastRejectedUtc?: string;
+    attempts?: number;
+    sentSecret?: boolean;
+    userAgent?: string | null;
+    remoteAddress?: string | null;
+};
+export type SettingsHistoryEntryDto = {
+    version?: number;
+    savedAtUtc?: string;
+    changes?: string[] | null;
+};
+export type AdminPreviewAssetDto = {
+    id?: string;
+    fileName?: string | null;
+    takenAt?: string | null;
+    city?: string | null;
+    country?: string | null;
+    people?: string[] | null;
+    description?: string | null;
+    tags?: string[] | null;
+    "type"?: string | null;
 };
 export type ExifResponseDto = {
     city?: string | null;
@@ -119,7 +224,7 @@ export type ExifResponseDto = {
     state?: string | null;
     timeZone?: string | null;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type UserResponseDto = {
@@ -130,7 +235,7 @@ export type UserResponseDto = {
     profileChangedAt: string;
     profileImagePath: string;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type PersonOtherResponseDto = {
@@ -139,7 +244,7 @@ export type PersonOtherResponseDto = {
     role: PersonUserRole;
     sharedById: string;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type PeopleUserResponseDto = {
@@ -151,7 +256,7 @@ export type PeopleUserResponseDto = {
     profileImagePath: string;
     role: PersonUserRole;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type PersonResponseDto = {
@@ -167,7 +272,7 @@ export type PersonResponseDto = {
     thumbnailPath: string;
     updatedAt?: string | null;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type AssetStackResponseDto = {
@@ -175,7 +280,7 @@ export type AssetStackResponseDto = {
     id: string;
     primaryAssetId: string;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type TagResponseDto = {
@@ -187,7 +292,7 @@ export type TagResponseDto = {
     updatedAt: string;
     value: string;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type AssetResponseDto = {
@@ -225,7 +330,7 @@ export type AssetResponseDto = {
     visibility: AssetVisibility;
     width?: number | null;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type AssetFaceResponseDto = {
@@ -239,21 +344,21 @@ export type AssetFaceResponseDto = {
     person?: PersonResponseDto;
     sourceType?: SourceType;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type AlbumUserResponseDto = {
     role: AlbumUserRole;
     user: UserResponseDto;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type ContributorCountResponseDto = {
     assetCount?: number;
     userId: string;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type AlbumResponseDto = {
@@ -274,7 +379,7 @@ export type AlbumResponseDto = {
     startDate?: string | null;
     updatedAt: string;
     additionalProperties?: {
-        [key: string]: any | null;
+        [key: string]: any;
     } | null;
 };
 export type ImageResponse = {
@@ -304,6 +409,7 @@ export type ClientSettingsDto = {
     photoDateFormat?: string | null;
     showImageDesc?: boolean;
     showPeopleDesc?: boolean;
+    showPeopleAge?: boolean;
     showTagsDesc?: boolean;
     showAlbumName?: boolean;
     showImageLocation?: boolean;
@@ -317,6 +423,7 @@ export type ClientSettingsDto = {
     imageZoom?: boolean;
     imagePan?: boolean;
     imageFill?: boolean;
+    useFullResolution?: boolean;
     playAudio?: boolean;
     layout?: string | null;
     language?: string | null;
@@ -374,6 +481,9 @@ export function updateAdminSettings(serverSettings?: ServerSettings, opts?: Oaza
     } | {
         status: 401;
         data: string;
+    } | {
+        status: 409;
+        data: ProblemDetails;
     }>("/api/Admin/Settings", oazapfts.json({
         ...opts,
         method: "PUT",
@@ -392,6 +502,219 @@ export function testAccount(serverAccountSettings?: ServerAccountSettings, opts?
         method: "POST",
         body: serverAccountSettings
     }));
+}
+export function getAdminInfo(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: AdminInfoDto;
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Info", {
+        ...opts
+    });
+}
+export function getAccountLibrary(serverAccountSettings?: ServerAccountSettings, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: AccountLibraryDto;
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Library", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: serverAccountSettings
+    }));
+}
+export function countMatchingAssets(serverAccountSettings?: ServerAccountSettings, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: MatchingCountDto;
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Library/Count", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: serverAccountSettings
+    }));
+}
+export function getWeatherPlace(weatherPlaceRequestDto?: WeatherPlaceRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: WeatherPlaceDto;
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Weather/Place", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: weatherPlaceRequestDto
+    }));
+}
+export function searchWeatherPlaces(weatherSearchRequestDto?: WeatherSearchRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: WeatherSearchDto;
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Weather/Search", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: weatherSearchRequestDto
+    }));
+}
+export function getScreens(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: ScreenDto[];
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Screens", {
+        ...opts
+    });
+}
+export function forgetScreen({ clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 204;
+    } | {
+        status: 401;
+        data: string;
+    } | {
+        status: 404;
+        data: ProblemDetails;
+    }>(`/api/Admin/Screens${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    });
+}
+export function renameScreen(screenRenameDto?: ScreenRenameDto, { clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 204;
+    } | {
+        status: 401;
+        data: string;
+    } | {
+        status: 404;
+        data: ProblemDetails;
+    } | {
+        status: 409;
+        data: ProblemDetails;
+    }>(`/api/Admin/Screens/Name${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: screenRenameDto
+    }));
+}
+export function getRejectedScreens(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: RejectedScreenDto[];
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Screens/Rejected", {
+        ...opts
+    });
+}
+export function dismissRejectedScreen({ clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 204;
+    } | {
+        status: 401;
+        data: string;
+    } | {
+        status: 404;
+        data: ProblemDetails;
+    }>(`/api/Admin/Screens/Rejected${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    });
+}
+export function getSettingsHistory(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: SettingsHistoryEntryDto[];
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Settings/History", {
+        ...opts
+    });
+}
+export function restoreSettingsVersion(version: number, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: SettingsUpdateResultDto;
+    } | {
+        status: 400;
+        data: ProblemDetails;
+    } | {
+        status: 401;
+        data: string;
+    } | {
+        status: 404;
+        data: ProblemDetails;
+    } | {
+        status: 409;
+        data: ProblemDetails;
+    }>(`/api/Admin/Settings/History/${encodeURIComponent(version)}/Restore`, {
+        ...opts,
+        method: "POST"
+    });
+}
+export function getAdminPreview({ count }: {
+    count?: number;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: AdminPreviewAssetDto[];
+    } | {
+        status: 401;
+        data: string;
+    } | {
+        status: 502;
+        data: ProblemDetails;
+    }>(`/api/Admin/Preview${QS.query(QS.explode({
+        count
+    }))}`, {
+        ...opts
+    });
+}
+export function getPersonThumbnail(index: number, id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchText(`/api/Admin/Accounts/${encodeURIComponent(index)}/People/${encodeURIComponent(id)}/Thumbnail`, {
+        ...opts
+    });
+}
+export function getAssetThumbnail(index: number, id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchText(`/api/Admin/Accounts/${encodeURIComponent(index)}/Assets/${encodeURIComponent(id)}/Thumbnail`, {
+        ...opts
+    });
+}
+export function getAccountAvatar(index: number, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchText(`/api/Admin/Accounts/${encodeURIComponent(index)}/Avatar`, {
+        ...opts
+    });
+}
+export function getAdminPreviewImage(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchText(`/api/Admin/Preview/${encodeURIComponent(id)}/Image`, {
+        ...opts
+    });
 }
 export function getAssets({ clientIdentifier }: {
     clientIdentifier?: string;

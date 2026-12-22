@@ -49,6 +49,7 @@ public class GeneralSettings : IGeneralSettings
     public bool ShowPhotoDate { get; set; } = true;
     public bool ShowImageDesc { get; set; } = true;
     public bool ShowPeopleDesc { get; set; } = true;
+    public bool ShowPeopleAge { get; set; } = false;
     public bool ShowTagsDesc { get; set; } = true;
     public bool ShowAlbumName { get; set; } = true;
     public bool ShowImageLocation { get; set; } = true;
@@ -61,14 +62,17 @@ public class GeneralSettings : IGeneralSettings
     public bool ImageZoom { get; set; } = true;
     public bool ImagePan { get; set; } = false;
     public bool ImageFill { get; set; } = false;
+    public bool UseFullResolution { get; set; } = false;
     public bool PlayAudio { get; set; } = false;
     public string Layout { get; set; } = "splitview";
     public int RenewImagesDuration { get; set; } = 30;
     public List<string> Webcalendars { get; set; } = new();
+    public int CalendarDaysAhead { get; set; } = 1;
+    public string SlideshowOrder { get; set; } = SlideshowOrders.Random;
     public int RefreshAlbumPeopleInterval { get; set; } = 12;
     public string? WeatherApiKey { get; set; } = string.Empty;
     public string? UnitSystem { get; set; } = "imperial";
-    public string? WeatherLatLong { get; set; } = "40.7128,74.0060";
+    public string? WeatherLatLong { get; set; } = "40.7128,-74.0060"; // New York (west is negative)
     public string? Webhook { get; set; }
     public string? AuthenticationSecret { get; set; }
     public string? AdminPassword { get; set; }
@@ -78,6 +82,8 @@ public class GeneralSettings : IGeneralSettings
 
 public class ServerAccountSettings : IAccountSettings
 {
+    /// <summary>What the admin page calls this account (e.g. "Family"). Only a label: the frame never shows it.</summary>
+    public string? Name { get; set; }
     public string ImmichServerUrl { get; set; } = string.Empty;
     public string ApiKey { get; set; } = string.Empty;
     public string? ApiKeyFile { get; set; } = null;
@@ -85,6 +91,7 @@ public class ServerAccountSettings : IAccountSettings
     public bool ShowOnThisDayMemories { get; set; } = true;
     public bool ShowBirthdayMemories { get; set; } = true;
     public bool ShowFavorites { get; set; } = false;
+    public bool ShowAssetsInAlbums { get; set; } = false;
     public bool ShowArchived { get; set; } = false;
     public bool ShowVideos { get; set; } = false;
 
@@ -95,6 +102,8 @@ public class ServerAccountSettings : IAccountSettings
     public List<Guid> ExcludedAlbums { get; set; } = new();
     public List<Guid> People { get; set; } = new();
     public List<string> Tags { get; set; } = new();
+    public List<Guid> ExcludedPeople { get; set; } = new();
+    public List<string> ExcludedTags { get; set; } = new();
     public int? Rating { get; set; }
 
     public void ValidateAndInitialize()
