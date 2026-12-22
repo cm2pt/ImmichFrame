@@ -405,6 +405,79 @@ namespace ImmichFrame.WebApi.Tests.Services
             Assert.That(ex!.Message, Does.Contain(mentions));
         }
 
+        // REGRESSION: a config that worked (a value typed by hand years ago) couldn't be edited any
+        // more: every save was refused for a setting it didn't touch.
+        [Test]
+        public async Task UpdateAsync_UnusualSavedValues_DontBlockOtherChanges()
+        {
+            WriteSettingsJson("""
+                {
+                    "General": { "Interval": 0, "TransitionDuration": -1, "Layout": "Splitview", "Style": "glass", "Language": "xx",
+                                 "BaseFontSize": "huge", "PrimaryColor": "nope", "ClockFormat": "Hello", "Webhook": "hook",
+                                 "WeatherLatLong": "home", "WeatherIconUrl": "/icons/{IconId}.png", "UnitSystem": "standard",
+                                 "Webcalendars": [ "not a link", "https://a.example/x.ics", "webcal://a.example/x.ics" ] },
+                    "Accounts": [
+                        { "ImmichServerUrl": "immich", "ApiKey": "k", "Rating": 9, "ImagesFromDays": 0, "Name": "Family",
+                          "ImagesFromDate": "2024-02-01", "ImagesUntilDate": "2024-01-01" },
+                        { "ImmichServerUrl": "http://immich:2283", "ApiKey": "k2", "Name": "family" } ]
+                }
+                """);
+            var service = CreateService();
+            await service.InitializeAsync();
+
+            var settings = service.GetSettingsForAdmin();
+            settings.GeneralSettingsImpl!.ShowClock = false;
+            settings.AccountsImpl = settings.AccountsImpl.Reverse().ToList();
+            await service.UpdateAsync(settings);
+            Assert.That(service.Current.GeneralSettings.ShowClock, Is.False);
+
+            // Changing one of them still has to be to something usable.
+            settings = service.GetSettingsForAdmin();
+            settings.GeneralSettingsImpl!.BaseFontSize = "enormous";
+            Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.SettingsNotValidException>(() => service.UpdateAsync(settings));
+        }
+
+        // "Read again for every request" (PooledImmichFrameLogic) is a value, not a mistake.
+        [Test]
+        public async Task UpdateAsync_RefreshIntervalOfZero_IsAccepted()
+        {
+            WriteSettingsJson(ValidV2Json);
+            var service = CreateService();
+            await service.InitializeAsync();
+            var settings = service.GetRawSettings();
+            settings.GeneralSettingsImpl!.RefreshAlbumPeopleInterval = 0;
+            await service.UpdateAsync(settings);
+            Assert.That(service.Current.GeneralSettings.RefreshAlbumPeopleInterval, Is.Zero);
+        }
+
+        // A key file that went away mustn't stop other settings from being saved, nor take the
+        // running account down with them; and once it's back with another key, that key is used.
+        [Test]
+        public async Task UpdateAsync_KeyFileGone_StillSavesTheRest_AndKeepsTheAccountRunning()
+        {
+            var keyFile = Path.Combine(_configDir, "immich.key");
+            File.WriteAllText(keyFile, "file-key");
+            WriteSettingsJson($$"""
+                { "General": {}, "Accounts": [ { "ImmichServerUrl": "http://immich.local", "ApiKeyFile": "{{keyFile}}" } ] }
+                """);
+            var service = CreateService();
+            await service.InitializeAsync();
+            File.Delete(keyFile);
+            var accountsChanged = new List<bool>();
+            service.SettingsChanged += (_, e) => accountsChanged.Add(e.AccountsChanged);
+
+            var settings = service.GetSettingsForAdmin();
+            settings.GeneralSettingsImpl!.ShowClock = false;
+            await service.UpdateAsync(settings);
+            Assert.That(service.Current.Accounts.Single().ApiKey, Is.EqualTo("file-key"));
+
+            File.WriteAllText(keyFile, "new-key");
+            settings.GeneralSettingsImpl.ShowClock = true;
+            await service.UpdateAsync(settings);
+            Assert.That(service.Current.Accounts.Single().ApiKey, Is.EqualTo("new-key"));
+            Assert.That(accountsChanged, Is.EqualTo(new[] { false, true }));
+        }
+
         [Test]
         public async Task UpdateAsync_WebcalAndUsualValues_AreAccepted()
         {
@@ -488,6 +561,14 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("17px\u000a", false)]
         [TestCase("\u0661\u0667px", false)]
         [TestCase("17 px", false)]
+        [TestCase("large", true)]
+        [TestCase("1.5vw", true)]
+        [TestCase(".9em", true)]
+        [TestCase("12PT", true)]
+        [TestCase("clamp(14px, 1.2vw, 24px)", true)]
+        [TestCase("huge", false)]
+        [TestCase("17", false)]
+        [TestCase("17px; color: red", false)]
         public void IsTextSize_MatchesThePage(string value, bool expected) =>
             Assert.That(SettingsService.IsTextSize(value), Is.EqualTo(expected));
 
@@ -501,6 +582,11 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("sr-La-tn", false)]
         [TestCase("pt-", false)]
         [TestCase("xx", false)]
+        [TestCase("zh_cn", true)]
+        [TestCase("pt_br", true)]
+        [TestCase("zh-cn", true)]
+        [TestCase("cz", true)]
+        [TestCase("pt_xx", false)]
         public void IsLanguage_MatchesThePage(string value, bool expected) =>
             Assert.That(SettingsService.IsLanguage(value), Is.EqualTo(expected));
 
@@ -512,6 +598,8 @@ namespace ImmichFrame.WebApi.Tests.Services
         [TestCase("black", true)]
         [TestCase("Black", true)]
         [TestCase("blac\u212a", false)]
+        [TestCase("oklch(70% 0.1 200)", true)]
+        [TestCase("url(x)", false)]
         [TestCase(" #fff", false)]
         [TestCase("#fff\u000a", false)]
         [TestCase("bogus", false)]

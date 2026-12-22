@@ -165,6 +165,26 @@ namespace ImmichFrame.WebApi.Tests.Services
         }
 
         [Test]
+        public async Task Update_ThatChangesNothing_MakesNoVersion()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            await service.UpdateAsync(Settings("single"));
+            var raised = 0;
+            service.SettingsChanged += (_, _) => raised++;
+
+            await service.UpdateAsync(Settings("single"), expectedVersion: 1);
+
+            Assert.Multiple(async () =>
+            {
+                Assert.That(service.CurrentVersion, Is.EqualTo(1));
+                Assert.That(await service.GetHistoryAsync(), Has.Count.EqualTo(1));
+                Assert.That(raised, Is.Zero);
+            });
+            Assert.ThrowsAsync<SettingsConflictException>(() => service.UpdateAsync(Settings("single"), expectedVersion: 0));
+        }
+
+        [Test]
         public async Task History_KeepsOnlyTheNewestVersions()
         {
             var service = CreateService();

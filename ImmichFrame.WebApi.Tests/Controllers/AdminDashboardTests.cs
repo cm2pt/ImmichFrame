@@ -422,6 +422,94 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That((await admin.SendAsync(current)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
         }
 
+        private static HttpRequestMessage Save(JsonNode body, string ifMatch)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Put, "/api/Admin/Settings") { Content = JsonContent.Create(body) };
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+            return request;
+        }
+
+        // REGRESSION: a proxy that compresses the answer weakens the ETag (nginx: W/"1", Apache:
+        // "1-gzip"). That counted as no If-Match at all, so a stale save went through.
+        [TestCase("W/\"1\"", HttpStatusCode.Conflict)]
+        [TestCase("\"1-gzip\"", HttpStatusCode.Conflict)]
+        [TestCase("1", HttpStatusCode.Conflict)]
+        [TestCase("W/\"2\"", HttpStatusCode.OK)]
+        [TestCase("*", HttpStatusCode.OK)]
+        [TestCase("\"abc\"", HttpStatusCode.BadRequest)]
+        [TestCase("\"1\", \"2\"", HttpStatusCode.BadRequest)]
+        [TestCase("\"-2\"", HttpStatusCode.BadRequest)]
+        public async Task Settings_IfMatch_AsProxiesSendIt(string ifMatch, HttpStatusCode expected)
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("splitview"))).EnsureSuccessStatusCode();
+
+            var response = await admin.SendAsync(Save(SettingsBody("single"), ifMatch));
+
+            Assert.That(response.StatusCode, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public async Task Restore_FromAnOlderVersion_IsRefused_AndWithoutIfMatchStillWorks()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("splitview"))).EnsureSuccessStatusCode();
+
+            async Task<HttpResponseMessage> Restore(string? ifMatch)
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "/api/Admin/Settings/History/1/Restore");
+                if (ifMatch != null) request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+                return await admin.SendAsync(request);
+            }
+
+            var refused = await Restore("\"1\"");
+            Assert.That(refused.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(refused.Headers.ETag!.Tag, Is.EqualTo("\"2\""));
+            Assert.That((await Restore("nonsense")).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            var restored = await Restore("\"2\"");
+            Assert.That(restored.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(restored.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
+            Assert.That((await Restore(null)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // REGRESSION: every save checked every account, so each autosave waited five seconds for a
+        // server that was down.
+        [Test]
+        public async Task Settings_Save_ChecksOnlyAccountsWhoseConnectionChanged()
+        {
+            var checkedHosts = new List<string>();
+            _immich.Protected()
+                .Setup<Task<HttpResponseMessage>>("SendAsync",
+                    ItExpr.Is<HttpRequestMessage>(r => r.RequestUri!.AbsolutePath.EndsWith("server/version")),
+                    ItExpr.IsAny<CancellationToken>())
+                .Callback<HttpRequestMessage, CancellationToken>((r, _) => { lock (checkedHosts) checkedHosts.Add(r.RequestUri!.Host); })
+                .ThrowsAsync(new HttpRequestException("down"));
+            var admin = CreateAdminClient();
+            async Task<List<string>> Warnings(JsonNode body)
+            {
+                lock (checkedHosts) checkedHosts.Clear();
+                var response = await admin.PutAsJsonAsync("/api/Admin/Settings", body);
+                response.EnsureSuccessStatusCode();
+                return JsonNode.Parse(await response.Content.ReadAsStringAsync())!["warnings"]!.AsArray().Select(w => (string)w!).ToList();
+            }
+
+            var body = SettingsBody("single");
+            Assert.That(await Warnings(body), Has.Count.EqualTo(1), "a new account is checked");
+
+            body["General"]!["Layout"] = "splitview";
+            body["Accounts"]![0]!["ShowFavorites"] = true;
+            Assert.That(await Warnings(body), Is.Empty);
+            Assert.That(checkedHosts, Is.Empty);
+
+            body["Accounts"]!.AsArray().Add(JsonNode.Parse("""{ "ImmichServerUrl": "http://second", "ApiKey": "k2" }"""));
+            var warnings = await Warnings(body);
+            Assert.That(warnings.Single(), Does.StartWith("Account 2: "));
+            Assert.That(checkedHosts, Is.EqualTo(new[] { "second" }));
+        }
+
         // REGRESSION: the same calendar twice (webcal:// and https://) showed its events twice.
         [Test]
         public async Task Settings_DuplicateCalendar_IsRefused()

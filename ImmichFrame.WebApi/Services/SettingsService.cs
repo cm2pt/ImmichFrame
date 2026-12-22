@@ -48,8 +48,9 @@ public class SettingsService : ISettingsProvider
     private readonly SettingsServiceOptions _options;
     private readonly SemaphoreSlim _updateLock = new(1, 1);
 
-    /// <summary>How many previous settings documents are kept for undo.</summary>
-    public const int HistoryLimit = 50;
+    /// <summary>How many previous settings documents are kept for undo. The page saves every change by
+    /// itself, so this covers an evening of trying things out, not just a few sittings.</summary>
+    public const int HistoryLimit = 200;
 
     /// <summary>SQLITE_CANTOPEN: the database file could not be opened, almost always a permission problem.</summary>
     private const int SQLITE_CANTOPEN = 14;
@@ -275,21 +276,24 @@ public class SettingsService : ISettingsProvider
     public async Task<IServerSettings> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
     {
         EnsureMutable();
-        await ResolveSavedKeysAsync(raw);
-        CheckAdminInput(raw);
-        var validated = NormalizeAndValidate(raw);
-
         await _updateLock.WaitAsync();
         try
         {
-            if (expectedVersion is { } expected && expected != _version)
-                throw new SettingsConflictException(_version);
-            return await PersistAsync(raw, validated);
+            CheckVersion(expectedVersion);
+            await ResolveSavedKeysAsync(raw);
+            CheckAdminInput(raw, _raw);
+            return await PersistAsync(raw, NormalizeAndValidate(raw, keepBroken: true));
         }
         finally
         {
             _updateLock.Release();
         }
+    }
+
+    private void CheckVersion(long? expectedVersion)
+    {
+        if (expectedVersion is { } expected && expected != _version)
+            throw new SettingsConflictException(_version);
     }
 
     /// <summary>
@@ -327,43 +331,49 @@ public class SettingsService : ISettingsProvider
     /// What the admin page may not save: values the frame can't use (a server address that isn't
     /// a web address, a date window of zero or negative days, unreadable weather coordinates, a
     /// webhook that isn't a web address). Only for saves from the page: config files and older
-    /// versions being restored load as before.
+    /// versions being restored load as before. And only what the save changes: an odd value that
+    /// came from one of those stays as it is, and mustn't stop anything else from being saved.
     /// </summary>
-    internal static void CheckAdminInput(ServerSettings raw)
+    internal static void CheckAdminInput(ServerSettings raw, ServerSettings saved)
     {
-
         var accounts = raw.AccountsImpl?.ToList() ?? [];
+        var savedAccounts = saved.AccountsImpl?.ToList() ?? [];
+        // By value, not by place: accounts can be added, removed or moved in the same save.
+        bool AccountChanged<T>(ServerAccountSettings account, Func<ServerAccountSettings, T> of) =>
+            !savedAccounts.Any(a => EqualityComparer<T>.Default.Equals(of(a), of(account)));
         for (var i = 0; i < accounts.Count; i++)
         {
             var account = accounts[i];
             var name = CleanName(account.Name) is { Length: > 0 } clean ? clean : $"Account {i + 1}";
-            if (!IsWebLink(account.ImmichServerUrl))
+            if (!IsWebLink(account.ImmichServerUrl) && AccountChanged(account, a => a.ImmichServerUrl))
                 throw new SettingsNotValidException($"{name}: the server address must be a web address, like http://immich:2283.");
-            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
+            var keyChanged = AccountChanged(account, a => (a.ApiKey, a.ApiKeyFile));
+            if (keyChanged && !string.IsNullOrWhiteSpace(account.ApiKeyFile) && !File.Exists(account.ApiKeyFile))
                 throw new SettingsNotValidException($"{name}: there’s no key file at {account.ApiKeyFile} on the ImmichFrame server.");
-            if (!string.IsNullOrWhiteSpace(account.ApiKey) && !string.IsNullOrWhiteSpace(account.ApiKeyFile))
+            if (keyChanged && !string.IsNullOrWhiteSpace(account.ApiKey) && !string.IsNullOrWhiteSpace(account.ApiKeyFile))
                 throw new SettingsNotValidException($"{name}: use either an API key or a key file, not both.");
             // The key goes into a request header: a file with more than the key (several lines, a
             // config file) would save and then break every request to Immich.
-            if (!string.IsNullOrWhiteSpace(account.ApiKeyFile))
+            if (keyChanged && !string.IsNullOrWhiteSpace(account.ApiKeyFile))
             {
                 var key = ReadKeyFile(account.ApiKeyFile)
                     ?? throw new SettingsNotValidException($"{name}: ImmichFrame can’t read the key file at {account.ApiKeyFile}. Check its permissions.");
                 if (!IsJustAKey(key))
                     throw new SettingsNotValidException($"{name}: the key file at {account.ApiKeyFile} must hold just the API key, on one line.");
             }
-            if (account.ImagesFromDays is < 1 or > 36500)
+            if (account.ImagesFromDays is < 1 or > 36500 && AccountChanged(account, a => a.ImagesFromDays))
                 throw new SettingsNotValidException($"{name}: “Taken in the last” must be a whole number of days from 1 to 36,500.");
-            if (account.Rating is < 0 or > 5)
+            if (account.Rating is < 0 or > 5 && AccountChanged(account, a => a.Rating))
                 throw new SettingsNotValidException($"{name}: the minimum rating must be 0 to 5 stars.");
-            if (account.ImagesFromDate is { } from && account.ImagesUntilDate is { } until && from > until)
+            if (account.ImagesFromDate is { } from && account.ImagesUntilDate is { } until && from > until
+                && AccountChanged(account, a => (a.ImagesFromDate, a.ImagesUntilDate)))
                 throw new SettingsNotValidException($"{name}: the start date is after the end date.");
         }
 
         var names = accounts
             .Where(a => NameKey(a.Name).Length > 0)
             .GroupBy(a => NameKey(a.Name), StringComparer.Ordinal)
-            .FirstOrDefault(g => g.Count() > 1);
+            .FirstOrDefault(g => g.Count() > 1 && g.Count() > savedAccounts.Count(a => NameKey(a.Name) == g.Key));
         if (names != null)
         {
             var shown = CleanName(names.First().Name);
@@ -372,65 +382,66 @@ public class SettingsService : ISettingsProvider
 
         var general = raw.GeneralSettingsImpl;
         if (general == null) return;
-        // Named as the admin page names the row (admin-editor.svelte.ts generalProblems).
-        void Range(double value, double min, double max, string row, string unit, bool whole = true)
+        var before = saved.GeneralSettings;
+        bool Changed<T>(Func<IGeneralSettings, T> of) => !EqualityComparer<T>.Default.Equals(of(before), of(general));
+        // Named as the admin page names the row (admin-editor.svelte.ts generalProblems, which
+        // checks the same things).
+        void Range(Func<IGeneralSettings, double> of, double min, double max, string row, string unit, bool whole = true)
         {
-            if (value < min || value > max || (whole && value != Math.Floor(value)))
+            var value = of(general);
+            if ((value < min || value > max || (whole && value != Math.Floor(value))) && Changed(of))
                 throw new SettingsNotValidException(
                     $"“{row}” must be {(whole ? "a whole" : "a")} number of {unit} from {min.ToString("N0", CultureInfo.InvariantCulture)} to {max.ToString("N0", CultureInfo.InvariantCulture)}.");
         }
-        void OneOf(string? value, string what, params string[] allowed)
+        void OneOf(Func<IGeneralSettings, string?> of, string what, params string[] allowed)
         {
-            if (!allowed.Contains(value))
+            if (!allowed.Contains(of(general)) && Changed(of))
                 throw new SettingsNotValidException($"{what} must be one of: {string.Join(", ", allowed)}.");
         }
+        void Text(Func<IGeneralSettings, string?> of, Func<string, bool> usable, string message)
+        {
+            if (of(general) is { } value && !string.IsNullOrWhiteSpace(value) && !usable(value) && Changed(of))
+                throw new SettingsNotValidException(message);
+        }
 
-        Range(general.Interval, 1, 86400, "Time on each photo", "seconds");
-        Range(general.TransitionDuration, 0, 60, "Change between photos", "seconds", whole: false);
-        Range(general.RenewImagesDuration, 0, 3650, "Download again after", "days");
-        Range(general.RefreshAlbumPeopleInterval, 1, 8760, "Refresh albums and people", "hours");
-        Range(general.CalendarDaysAhead, 0, 365, "Show events for", "days");
-        OneOf(general.Layout, "The layout", "single", "splitview");
-        OneOf(general.Style, "The style behind the clock and captions", "none", "solid", "transition", "blur");
-        OneOf(general.SlideshowOrder, "The order", SlideshowOrders.Random, SlideshowOrders.Shuffle,
+        Range(g => g.Interval, 1, 86400, "Time on each photo", "seconds");
+        Range(g => g.TransitionDuration, 0, 60, "Change between photos", "seconds", whole: false);
+        Range(g => g.RenewImagesDuration, 0, 3650, "Download again after", "days");
+        // 0: albums and people are read again for every request.
+        Range(g => g.RefreshAlbumPeopleInterval, 0, 8760, "Refresh albums and people", "hours");
+        Range(g => g.CalendarDaysAhead, 0, IcalCalendarService.MaxDaysAhead, "Show events for", "days");
+        OneOf(g => g.Layout, "The layout", "single", "splitview");
+        OneOf(g => g.Style, "The style behind the clock and captions", "none", "solid", "transition", "blur");
+        OneOf(g => g.SlideshowOrder, "The order", SlideshowOrders.Random, SlideshowOrders.Shuffle,
             SlideshowOrders.OldestFirst, SlideshowOrders.NewestFirst);
-        if (general.UnitSystem != null) OneOf(general.UnitSystem, "The units", "metric", "imperial");
-        if (!string.IsNullOrWhiteSpace(general.BaseFontSize) && !IsTextSize(general.BaseFontSize))
-            throw new SettingsNotValidException("The text size must be a CSS size, like 17px.");
-        if (!IsLanguage(general.Language ?? ""))
-            throw new SettingsNotValidException("The language isn’t one the frame can show.");
-        if (!string.IsNullOrWhiteSpace(general.WeatherIconUrl) && !IsWebLink(general.WeatherIconUrl.Replace("{IconId}", "x")))
-            throw new SettingsNotValidException("The weather icon address must be a web address.");
+        if (general.UnitSystem != null) OneOf(g => g.UnitSystem, "The units", "metric", "imperial");
+        Text(g => g.BaseFontSize, IsTextSize, "The text size must be a CSS size, like 17px.");
+        Text(g => g.Language, IsLanguage, "The language isn’t one the frame can show.");
+        Text(g => g.WeatherIconUrl, v => IsWebLink(v.Replace("{IconId}", "x")), "The weather icon address must be a web address.");
+        CheckCalendars(general.Webcalendars ?? [], before.Webcalendars ?? []);
+        Text(g => g.PrimaryColor, IsColour, "The text color isn’t a color, like #ffffff.");
+        Text(g => g.SecondaryColor, IsColour, "The box color isn’t a color, like #ffffff.");
+        const string unreadable = "can’t be read: letters must be date codes, other text in 'quotes'.";
+        Text(g => g.ClockFormat, IsDateFnsPattern, $"The time format {unreadable}");
+        Text(g => g.ClockDateFormat, IsDateFnsPattern, $"The date format {unreadable}");
+        Text(g => g.PhotoDateFormat, IsDateFnsPattern, $"The date taken format {unreadable}");
+        Text(g => g.Webhook, IsWebLink, "The webhook must be a web address, like https://example.com/hook.");
+        Text(g => g.WeatherLatLong, IsLatLong, "The weather location must be latitude, longitude, like 38.72, -9.14.");
+    }
+
+    private static void CheckCalendars(List<string> calendars, List<string> saved)
+    {
         // webcal:// is https:// for a calendar app, so "webcal://x" and "https://x" are one calendar
         // (listed twice, its events would show twice).
-        var calendarsSeen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var calendar in general.Webcalendars ?? [])
+        foreach (var calendar in calendars)
         {
             var asHttp = WebcalAsHttps(calendar ?? "");
-            if (!IsWebLink(asHttp))
+            if (!IsWebLink(asHttp) && !saved.Contains(calendar!))
                 throw new SettingsNotValidException($"The calendar “{calendar}” isn’t a link (https:// or webcal://).");
-            if (!calendarsSeen.Add(CalendarKey(asHttp)))
+            int Times(List<string> list) => list.Count(c => CalendarKey(c ?? "") == CalendarKey(asHttp));
+            if (Times(calendars) is > 1 and var times && times > Times(saved))
                 throw new SettingsNotValidException($"The calendar “{calendar}” is listed twice.");
         }
-        foreach (var (colour, what) in new[] { (general.PrimaryColor, "The text color"), (general.SecondaryColor, "The box color") })
-        {
-            if (!string.IsNullOrWhiteSpace(colour) && !IsColour(colour))
-                throw new SettingsNotValidException($"{what} isn’t a color, like #ffffff.");
-        }
-        foreach (var (pattern, what) in new[]
-                 {
-                     (general.ClockFormat, "The time format"),
-                     (general.ClockDateFormat, "The date format"),
-                     (general.PhotoDateFormat, "The date taken format")
-                 })
-        {
-            if (!string.IsNullOrEmpty(pattern) && !IsDateFnsPattern(pattern))
-                throw new SettingsNotValidException($"{what} can’t be read: letters must be date codes, other text in 'quotes'.");
-        }
-        if (!string.IsNullOrWhiteSpace(general.Webhook) && !IsWebLink(general.Webhook))
-            throw new SettingsNotValidException("The webhook must be a web address, like https://example.com/hook.");
-        if (!string.IsNullOrWhiteSpace(general.WeatherLatLong) && !IsLatLong(general.WeatherLatLong))
-            throw new SettingsNotValidException("The weather location must be latitude, longitude, like 38.72, -9.14.");
     }
 
     /// <summary>
@@ -559,20 +570,31 @@ public class SettingsService : ISettingsProvider
     internal static bool IsJustAKey(string key) =>
         key.Length > 0 && !key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));
 
-    /// <summary>A CSS size the frame can use: "17px", "1.2rem", "110%".</summary>
+    /// <summary>A CSS font size, which is what the frame hands it to: "17px", "1.5vw", "large", "calc(…)".</summary>
     internal static bool IsTextSize(string value) =>
-        Regex.IsMatch(value, @"^[0-9]+(\.[0-9]+)?(px|rem|em|%)\z");
+        value.All(char.IsAscii) && Regex.IsMatch(value,
+            @"^(([0-9]+(\.[0-9]+)?|\.[0-9]+)(px|rem|em|%|pt|pc|in|cm|mm|q|ex|ch|[sld]?v[wh]|[sld]?vmin|[sld]?vmax)"
+            + @"|(xx-|x-)?(small|large)|xxx-large|medium|smaller|larger|(calc|clamp|min|max)\([^;{}]+\))\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>A language the frame has a locale for: "pt", "ptBR" or "pt-BR" (one hyphen, after the language).</summary>
+    // What OpenWeatherMap calls languages date-fns names differently (Czech is its "cz"): the weather
+    // follows them, and the frame's dates stay in English.
+    private static readonly HashSet<string> WeatherLanguages = new("al cz kr la no sp ua".Split(' '), StringComparer.Ordinal);
+
+    /// <summary>A language the frame has: "pt", "ptBR", "pt-BR" or OpenWeatherMap's "pt_br"
+    /// (one separator, after the language), or one only the weather has.</summary>
     internal static bool IsLanguage(string value) =>
-        Languages.Contains(value)
-        || (Regex.IsMatch(value, @"^[a-z]{2,3}-[A-Za-z]+\z") && Languages.Contains(value.Replace("-", "")));
+        Languages.Contains(value) || WeatherLanguages.Contains(value)
+        || (Regex.Match(value, @"^([a-z]{2,3})[-_]([A-Za-z]{2,})\z") is { Success: true } m
+            && Languages.Contains(m.Groups[1].Value + (m.Groups[2].Length == 2
+                ? m.Groups[2].Value.ToUpperInvariant()
+                : char.ToUpperInvariant(m.Groups[2].Value[0]) + m.Groups[2].Value[1..].ToLowerInvariant())));
 
-    /// <summary>A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a CSS colour name.</summary>
+    /// <summary>A colour the frame can paint: #rgb(a) / #rrggbb(aa), a CSS colour function, or a CSS colour name.</summary>
     internal static bool IsColour(string v)
     {
         return Regex.IsMatch(v, @"^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\z")
-               || Regex.IsMatch(v, @"^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\([^)]*\)\z")
+               || Regex.IsMatch(v, @"^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)\z")
                || (Regex.IsMatch(v, @"^[A-Za-z]+\z") && ColourNames.Contains(v));
     }
 
@@ -588,13 +610,37 @@ public class SettingsService : ISettingsProvider
                && lat is >= -90 and <= 90 && lon is >= -180 and <= 180;
     }
 
-    private static ServerSettings NormalizeAndValidate(ServerSettings raw)
+    /// <param name="keepBroken">An account that already couldn't be used (its key file is gone) and
+    /// that this save leaves alone doesn't stop the save: it goes on as it was running, or stays out
+    /// as after a restart (<see cref="ValidateOrSafeMode"/>).</param>
+    private ServerSettings NormalizeAndValidate(ServerSettings raw, bool keepBroken = false)
     {
         Normalize(raw);
         var validated = Clone(raw);
         try
         {
-            validated.Validate();
+            validated.GeneralSettings.Validate();
+            var accounts = new List<ServerAccountSettings>();
+            foreach (var (account, asSent) in validated.AccountsImpl.Zip(raw.AccountsImpl))
+            {
+                try
+                {
+                    account.ValidateAndInitialize();
+                    accounts.Add(account);
+                }
+                catch (Exception ex) when (keepBroken && _raw.AccountsImpl.Any(a => SameConnection(a, asSent)))
+                {
+                    _logger.LogWarning("Account '{url}' can't be used as it is: {message}", account.ImmichServerUrl, ex.Message);
+                    if (_current.Accounts.OfType<ServerAccountSettings>().FirstOrDefault(a =>
+                            a.ImmichServerUrl == account.ImmichServerUrl && a.ApiKeyFile == account.ApiKeyFile) is { } running)
+                    {
+                        account.ApiKey = running.ApiKey;
+                        accounts.Add(account);
+                    }
+                }
+            }
+
+            validated.AccountsImpl = accounts;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -610,7 +656,12 @@ public class SettingsService : ISettingsProvider
         return validated;
     }
 
-    /// <summary>Writes the settings and publishes them. Caller must hold <see cref="_updateLock"/>.</summary>
+    /// <summary>Whether two accounts reach Immich the same way: the address, and the key or key file.</summary>
+    internal static bool SameConnection(ServerAccountSettings a, ServerAccountSettings b) =>
+        a.ImmichServerUrl == b.ImmichServerUrl && a.ApiKey == b.ApiKey && a.ApiKeyFile == b.ApiKeyFile;
+
+    /// <summary>Writes the settings and publishes them; settings that are the saved ones already make
+    /// no new version. Caller must hold <see cref="_updateLock"/>.</summary>
     private async Task<IServerSettings> PersistAsync(ServerSettings raw, ServerSettings validated, long? restoredFrom = null)
     {
         await using var db = await RequireDbFactory().CreateDbContextAsync();
@@ -621,34 +672,21 @@ public class SettingsService : ISettingsProvider
             db.SettingsDocuments.Add(row);
         }
 
-        var now = DateTime.UtcNow;
-        if (row.Version > 0)
-        {
-            // Keep the document being replaced, so this save can be undone.
-            db.SettingsHistory.Add(new SettingsHistoryEntry
-            {
-                Version = row.Version,
-                Json = row.Json,
-                SavedAtUtc = row.UpdatedAtUtc,
-                CreatedAtUtc = now,
-                RestoredFromVersion = row.RestoredFromVersion
-            });
-        }
-
-        row.Json = Serialize(raw);
-        row.UpdatedAtUtc = now;
-        row.RestoredFromVersion = restoredFrom;
-        row.Version++;
-        await db.SaveChangesAsync();
-        _version = row.Version;
-        await TrimHistoryAsync(db);
-
-        var old = _raw;
         // An account's Name is only the admin page's label: renaming one mustn't rebuild the
-        // slideshow (that would restart an oldest/newest-first round).
-        var accountsChanged = AccountsForComparison(old) != AccountsForComparison(raw)
-            || old.GeneralSettings.RefreshAlbumPeopleInterval != validated.GeneralSettings.RefreshAlbumPeopleInterval;
-        var generalChanged = Serialize(old.GeneralSettingsImpl) != Serialize(raw.GeneralSettingsImpl);
+        // slideshow (that would restart an oldest/newest-first round). Compared as they run, key
+        // files read, so a key file that changed or came back counts.
+        var accountsChanged = AccountsForComparison((ServerSettings)_current) != AccountsForComparison(validated)
+            || _current.GeneralSettings.RefreshAlbumPeopleInterval != validated.GeneralSettings.RefreshAlbumPeopleInterval;
+        var generalChanged = Serialize(_raw.GeneralSettingsImpl) != Serialize(raw.GeneralSettingsImpl);
+
+        if (row.Version == 0 || Serialize(raw) != Serialize(_raw))
+        {
+            await WriteAsync(db, row, raw, restoredFrom);
+        }
+        else if (!accountsChanged)
+        {
+            return _current;
+        }
 
         _raw = Clone(raw);
         _current = validated;
@@ -672,6 +710,31 @@ public class SettingsService : ISettingsProvider
         }
 
         return validated;
+    }
+
+    private async Task WriteAsync(SettingsDbContext db, SettingsDocument row, ServerSettings raw, long? restoredFrom)
+    {
+        var now = DateTime.UtcNow;
+        if (row.Version > 0)
+        {
+            // Keep the document being replaced, so this save can be undone.
+            db.SettingsHistory.Add(new SettingsHistoryEntry
+            {
+                Version = row.Version,
+                Json = row.Json,
+                SavedAtUtc = row.UpdatedAtUtc,
+                CreatedAtUtc = now,
+                RestoredFromVersion = row.RestoredFromVersion
+            });
+        }
+
+        row.Json = Serialize(raw);
+        row.UpdatedAtUtc = now;
+        row.RestoredFromVersion = restoredFrom;
+        row.Version++;
+        await db.SaveChangesAsync();
+        _version = row.Version;
+        await TrimHistoryAsync(db);
     }
 
     private static async Task TrimHistoryAsync(SettingsDbContext db)
@@ -748,12 +811,14 @@ public class SettingsService : ISettingsProvider
     /// The admin password is not rolled back, so restoring cannot lock the admin out.
     /// Returns null when the version is unknown.
     /// </summary>
-    public async Task<IServerSettings?> RestoreAsync(long version)
+    /// <param name="expectedVersion">As for <see cref="UpdateAsync"/>.</param>
+    public async Task<IServerSettings?> RestoreAsync(long version, long? expectedVersion = null)
     {
         EnsureMutable();
         await _updateLock.WaitAsync();
         try
         {
+            CheckVersion(expectedVersion);
             await using var db = await RequireDbFactory().CreateDbContextAsync();
             var current = await db.SettingsDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == 1);
             if (current?.Version == version)

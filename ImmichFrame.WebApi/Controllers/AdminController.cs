@@ -158,12 +158,16 @@ namespace ImmichFrame.WebApi.Controllers
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<ActionResult<SettingsUpdateResultDto>> UpdateSettings([FromBody] ServerSettings settings)
         {
+            if (!TryGetExpectedVersion(out var expected))
+            {
+                return UnreadableIfMatch();
+            }
+
+            var before = _settingsService.Current;
             Core.Interfaces.IServerSettings validated;
             try
             {
-                // If-Match: "<version>" — the version the page loaded. Without it (scripts, old
-                // pages) the save goes through as before.
-                validated = await _settingsService.UpdateAsync(settings, ExpectedVersion());
+                validated = await _settingsService.UpdateAsync(settings, expected);
             }
             catch (SettingsNotValidException ex)
             {
@@ -172,13 +176,11 @@ namespace ImmichFrame.WebApi.Controllers
             }
             catch (SettingsConflictException ex)
             {
-                _logger.LogWarning("Refused a settings update made from an older version (now {version})", ex.CurrentVersion);
-                SetETag(ex.CurrentVersion);
-                return Problem(detail: "The settings were changed somewhere else since this page loaded them.", statusCode: StatusCodes.Status409Conflict);
+                return ChangedSomewhereElse(ex);
             }
             SetETag(_settingsService.CurrentVersion);
 
-            return Ok(await WarningsFor(validated.Accounts));
+            return Ok(await WarningsFor(validated, before));
         }
 
         [HttpPost("Settings/TestAccount", Name = "TestAccount")]
@@ -192,7 +194,8 @@ namespace ImmichFrame.WebApi.Controllers
             var check = await ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory);
             return new AccountTestResultDto { Success = check.Success, Message = check.Message, Version = check.Version };
         }
-            [HttpGet("Info", Name = "GetAdminInfo")]
+
+        [HttpGet("Info", Name = "GetAdminInfo")]
         public AdminInfoDto GetInfo()
         {
             return new AdminInfoDto
@@ -317,12 +320,23 @@ namespace ImmichFrame.WebApi.Controllers
         [ProducesResponseType(typeof(SettingsUpdateResultDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<ActionResult<SettingsUpdateResultDto>> RestoreSettingsVersion(long version)
         {
+            if (!TryGetExpectedVersion(out var expected))
+            {
+                return UnreadableIfMatch();
+            }
+
+            var before = _settingsService.Current;
             Core.Interfaces.IServerSettings? restored;
             try
             {
-                restored = await _settingsService.RestoreAsync(version);
+                restored = await _settingsService.RestoreAsync(version, expected);
+            }
+            catch (SettingsConflictException ex)
+            {
+                return ChangedSomewhereElse(ex);
             }
             catch (SettingsNotValidException ex)
             {
@@ -335,7 +349,9 @@ namespace ImmichFrame.WebApi.Controllers
                 return Problem(detail: $"Settings version {version} is not in the history.", statusCode: StatusCodes.Status404NotFound);
             }
 
-            return Ok(await WarningsFor(restored.Accounts));
+            SetETag(_settingsService.CurrentVersion);
+
+            return Ok(await WarningsFor(restored, before));
         }
 
         /// <summary>
@@ -388,13 +404,14 @@ namespace ImmichFrame.WebApi.Controllers
 
         /// <summary>
         /// One line per distinct problem, naming the accounts it affects ("Family and Grandma: Can’t
-        /// connect to …"), instead of the same sentence once per account.
+        /// connect to …"), instead of the same sentence once per account. An account that wasn't
+        /// checked has none.
         /// </summary>
-        internal static List<string> AccountWarnings(IEnumerable<IAccountSettings> accounts, AccountCheckResult[] checks) =>
+        internal static List<string> AccountWarnings(IEnumerable<IAccountSettings> accounts, AccountCheckResult?[] checks) =>
             accounts.Zip(checks, (account, check) => (account, check))
                 .Select((pair, i) => (pair.account, pair.check, i))
-                .Where(x => !x.check.Success)
-                .GroupBy(x => x.check.Message)
+                .Where(x => x.check is { Success: false })
+                .GroupBy(x => x.check!.Message)
                 .Select(g =>
                 {
                     var names = g
@@ -443,19 +460,51 @@ namespace ImmichFrame.WebApi.Controllers
 
         /// <summary>
         /// Non-blocking checks after a save: saving is allowed even if a server is currently
-        /// unreachable (e.g. pre-provisioning), but the admin should know about it.
+        /// unreachable (e.g. pre-provisioning), but the admin should know about it. Only the
+        /// accounts whose server or key this save changed: the page saves after every edit, and
+        /// waiting for an unreachable server each time would hold up all of them.
         /// </summary>
-        private async Task<SettingsUpdateResultDto> WarningsFor(IEnumerable<IAccountSettings> accounts)
+        private async Task<SettingsUpdateResultDto> WarningsFor(IServerSettings saved, IServerSettings before)
         {
-            var list = accounts.ToList();
-            var checks = await Task.WhenAll(list.Select(account => ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
+            var known = before.Accounts.OfType<ServerAccountSettings>().ToList();
+            var list = saved.Accounts.ToList();
+            var checks = await Task.WhenAll(list.Select(async account =>
+                account is ServerAccountSettings a && known.Any(k => SettingsService.SameConnection(k, a))
+                    ? null
+                    : await ImmichServerVersionChecker.CheckAccount(account, _httpClientFactory)));
             return new SettingsUpdateResultDto { Warnings = AccountWarnings(list, checks) };
         }
 
-        private long? ExpectedVersion()
+        // The ETag this server sends, as it can come back: weakened (W/"5") or marked ("5-gzip") by
+        // a proxy that compressed the answer, or without its quotes.
+        private static readonly System.Text.RegularExpressions.Regex IfMatchVersion =
+            new("^(?:W/)?(\"?)([0-9]{1,18})(?:-{1,2}(?:gzip|br|zstd|deflate))?\\1\\z");
+
+        /// <summary>
+        /// If-Match: the version the page loaded. Null without one, or with "*" (any version): scripts
+        /// and old pages save as before. False when there is one that can't be read: saving
+        /// anyway would drop the check it asked for.
+        /// </summary>
+        private bool TryGetExpectedVersion(out long? version)
         {
-            var header = Request.Headers.IfMatch.ToString().Trim().Trim('"');
-            return long.TryParse(header, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+            version = null;
+            if (Request.Headers.IfMatch.Count == 0) return true;
+            var header = Request.Headers.IfMatch.ToString().Trim();
+            if (header == "*") return true;
+            var match = IfMatchVersion.Match(header);
+            if (!match.Success) return false;
+            version = long.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        private ObjectResult UnreadableIfMatch() =>
+            Problem(detail: "The If-Match header must be the ETag the settings were loaded with.", statusCode: StatusCodes.Status400BadRequest);
+
+        private ObjectResult ChangedSomewhereElse(SettingsConflictException ex)
+        {
+            _logger.LogWarning("Refused a settings change made from an older version (now {version})", ex.CurrentVersion);
+            SetETag(ex.CurrentVersion);
+            return Problem(detail: "The settings were changed somewhere else since this page loaded them.", statusCode: StatusCodes.Status409Conflict);
         }
 
         internal static int ClampPreviewCount(int count) => Math.Clamp(count, 1, MaxPreviewCount);
