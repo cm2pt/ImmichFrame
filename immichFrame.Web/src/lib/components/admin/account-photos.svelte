@@ -5,6 +5,7 @@
 	import { accountDefaults, effective, hasSource, showsMemories } from './admin-defaults';
 	import { datesBackwards, validDays } from './admin-editor.svelte';
 	import { formatCount, libraryFor } from './admin-library.svelte';
+	import { itemKey } from './item-ids';
 	import ItemChecklist from './item-checklist.svelte';
 	import NeverShow from './never-show.svelte';
 	import PageCard from './page-card.svelte';
@@ -56,7 +57,7 @@
 
 	// One album, person or tag can't be both shown and hidden: each list marks the other's.
 	const marks = (ids: readonly unknown[] | null | undefined, reason: string) =>
-		new Map((ids ?? []).map((id) => [String(id).toLowerCase(), reason]));
+		new Map((ids ?? []).map((id) => [itemKey(String(id)), reason]));
 	let includedMap = $derived(marks(account.albums, 'Shown'));
 	let excludedMap = $derived(marks(account.excludedAlbums, 'In Never Show'));
 	let includedPeopleMap = $derived(marks(account.people, 'Shown'));

@@ -16,6 +16,7 @@
 	import Btn from './btn.svelte';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
+	import { itemKey, uniqueBy } from './item-ids';
 	import PageCard from './page-card.svelte';
 	import Spinner from './spinner.svelte';
 	import Thumbnail from './thumbnail.svelte';
@@ -28,7 +29,7 @@
 		items: ChecklistItem[] | null;
 		loading?: boolean;
 		selected: string[];
-		/** Ids already used elsewhere (e.g. in Never Show): listed but disabled, with the reason. */
+		/** Ids already used elsewhere (e.g. in Never Show), by itemKey: listed but disabled, with the reason. */
 		usedElsewhere?: Map<string, string>;
 		manualPattern?: RegExp;
 		manualPlaceholder?: string;
@@ -57,7 +58,7 @@
 	let list: HTMLElement | undefined = $state();
 	let search: HTMLInputElement | undefined = $state();
 
-	const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+	const same = (a: string, b: string) => itemKey(a) === itemKey(b);
 	const isChecked = (id: string) => selected.some((s) => same(s, id));
 
 	// What was checked when the list opened comes first; rows then stay where they are while they're
@@ -68,7 +69,7 @@
 		const top = first.map(
 			(id) => all.find((item) => same(item.id, id)) ?? { id, name: id, missing: !!items }
 		);
-		return [...top, ...all.filter((item) => !first.some((id) => same(id, item.id)))];
+		return uniqueBy([...top, ...all], (row) => row.id);
 	});
 	let matches = $derived.by(() => {
 		const q = query.trim().toLowerCase();
@@ -135,7 +136,7 @@
 			}
 			value = value.toLowerCase();
 		}
-		const elsewhere = usedElsewhere?.get(value.toLowerCase());
+		const elsewhere = usedElsewhere?.get(itemKey(value));
 		if (isChecked(value)) manualError = 'That one is already in the list.';
 		else if (elsewhere) manualError = `That one can’t be added: ${elsewhere}.`;
 		else {
@@ -185,9 +186,9 @@
 			<!-- Keys bubble up from the rows inside: the group only listens. -->
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 			<div bind:this={list} id="{uid}-list" role="group" aria-label={noun} onkeydown={onListKey}>
-				{#each visible as item (item.id.toLowerCase())}
+				{#each visible as item (itemKey(item.id))}
 					{@const checked = isChecked(item.id)}
-					{@const elsewhere = checked ? undefined : usedElsewhere?.get(item.id.toLowerCase())}
+					{@const elsewhere = checked ? undefined : usedElsewhere?.get(itemKey(item.id))}
 					<button
 						type="button"
 						role="checkbox"
