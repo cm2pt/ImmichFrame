@@ -11,7 +11,8 @@
 	import AdminSetup from './admin-setup.svelte';
 	import { invalidFormats } from './format-presets';
 	import { settingLabel } from './admin-history';
-	import AlertDialog from './alert-dialog.svelte';
+	import { savedConnections } from './admin-library.svelte';
+	import type { SaveOutcome } from './save-flow.svelte';
 
 	type PageState = 'loading' | 'setup' | 'disabled' | 'file' | 'login' | 'editor' | 'error';
 
@@ -20,10 +21,6 @@
 	adminApi.trackEditedAccounts(() => editor.settings.Accounts ?? []);
 	let loginError = $state('');
 	let setupError = $state('');
-	let saving = $state(false);
-	let saveError = $state('');
-	let saveWarnings: string[] = $state([]);
-	let savedAt = $state(0);
 
 	onMount(loadStatus);
 	// While the server can't be reached, try again every 10 seconds.
@@ -115,7 +112,7 @@
 					draftBeforeSignIn = null;
 					adminApi.useSettingsVersion(draftVersion);
 				}
-				adminApi.setSavedAccounts(res.data.Accounts ?? []);
+				savedConnections(res.data.Accounts ?? []);
 				pageState = 'editor';
 				loginError = '';
 			} else {
@@ -139,25 +136,25 @@
 		pageState = 'login';
 	}
 
-	// Saved somewhere else since this page loaded the settings: ask before replacing that.
-	let conflict = $state(false);
-	/** How a save went, so the shell can confirm it, offer Undo, or stop saving on its own. */
-	type SaveResult = 'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed';
-	async function save(overwrite = false): Promise<SaveResult> {
-		if (invalidFormats.size > 0 || editor.problems.length > 0) return 'invalid';
-		let result: SaveResult = 'failed';
-		saving = true;
-		saveError = '';
-		saveWarnings = [];
+	// The session ended: the edits wait for signing in again.
+	function signedOut(): SaveOutcome {
+		draftBeforeSignIn = editor.dirty ? editor.snapshot() : null;
+		draftVersion = adminApi.settingsVersionNow();
+		adminPasswordStore.set(null);
+		loginError = 'Session expired. Sign in again.';
+		pageState = 'login';
+		return { result: 'signed-out' };
+	}
+
+	const noConnection = 'Couldn’t save. Check the connection to ImmichFrame.';
+	async function save(): Promise<SaveOutcome> {
+		if (invalidFormats.size > 0 || editor.problems.length > 0) return { result: 'invalid' };
 		try {
 			const sent = editor.snapshot();
-			const res = await adminApi.updateSettings(sent as ServerSettings, overwrite);
-			if (res.status == 409) {
-				conflict = true;
-				result = 'conflict';
-			} else if (res.status == 200) {
-				result = 'saved';
-				saveWarnings = res.data.warnings ?? [];
+			const res = await adminApi.updateSettings(sent as ServerSettings);
+			if (res.status == 409) return { result: 'conflict' };
+			if (res.status == 401) return signedOut();
+			if (res.status == 200) {
 				// A new admin password signs this browser in with it. Only when this save changed it:
 				// with IMMICHFRAME_ADMIN_PASSWORD set, the stored one isn't the password in use.
 				const passwordBefore = (JSON.parse(editor.saved) as ServerSettings).General?.adminPassword;
@@ -166,47 +163,59 @@
 					adminPasswordStore.set(password);
 				}
 				editor.markSaved(sent);
-				adminApi.setSavedAccounts(sent.Accounts ?? []);
-				savedAt = Date.now();
-			} else if (res.status == 401) {
-				draftBeforeSignIn = editor.snapshot();
-				draftVersion = adminApi.settingsVersionNow();
-				adminPasswordStore.set(null);
-				loginError = 'Session expired. Sign in again.';
-				pageState = 'login';
-				result = 'signed-out';
-			} else {
-				const data = res.data as
-					| { detail?: string; errors?: Record<string, string[]> }
-					| string
-					| null;
-				// The server couldn't read a value at all (model binding): name the setting.
-				const unreadable =
-					typeof data === 'object' && data?.errors
-						? (
-								Object.keys(data.errors).find((k) => k.startsWith('$')) ??
-								Object.keys(data.errors)[0]
-							)
-								?.replace(/^\$\.?/, '')
-								.replace(/\[\d+\]/g, '')
-								.split('.')
-								.at(-1)
-						: undefined;
-				// The server's own explanation (JSON detail) when it sent one; any other body (a
-				// proxy's error page, plain text) shows only as its status.
-				saveError =
-					(typeof data === 'object' && data?.detail) ||
-					(unreadable
-						? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
-						: '') ||
-					'Couldn’t save. Check the connection to ImmichFrame.';
+				savedConnections(sent.Accounts ?? []);
+				return { result: 'saved', warnings: res.data.warnings ?? [] };
 			}
+			const data = res.data as
+				| { detail?: string; errors?: Record<string, string[]> }
+				| string
+				| null;
+			// The server couldn't read a value at all (model binding): name the setting.
+			const unreadable =
+				typeof data === 'object' && data?.errors
+					? (Object.keys(data.errors).find((k) => k.startsWith('$')) ?? Object.keys(data.errors)[0])
+							?.replace(/^\$\.?/, '')
+							.replace(/\[\d+\]/g, '')
+							.split('.')
+							.at(-1)
+					: undefined;
+			// The server's own explanation (JSON detail) when it sent one; any other body (a
+			// proxy's error page, plain text) shows only as its status.
+			const error =
+				(typeof data === 'object' && data?.detail) ||
+				(unreadable
+					? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
+					: '') ||
+				noConnection;
+			return { result: 'failed', error };
 		} catch {
-			saveError = 'Couldn’t save. Check the connection to ImmichFrame.';
-		} finally {
-			saving = false;
+			return { result: 'failed', error: noConnection };
 		}
-		return result;
+	}
+
+	async function restore(version: number): Promise<SaveOutcome> {
+		try {
+			const res = await adminApi.restoreSettingsVersion(version);
+			if (res.status == 409) return { result: 'conflict' };
+			if (res.status == 401) return signedOut();
+			if (res.status == 200) return { result: 'saved', warnings: res.data.warnings ?? [] };
+		} catch {
+			// said below
+		}
+		return { result: 'failed' };
+	}
+
+	// "Keep Mine": the edits stay, now made on what the other device saved.
+	async function rebase(): Promise<boolean> {
+		try {
+			const res = await adminApi.getSettings();
+			if (res.status != 200) return false;
+			editor.rebase(res.data);
+			adminApi.setSavedAccounts(res.data.Accounts ?? []);
+			return true;
+		} catch {
+			return false;
+		}
 	}
 </script>
 
@@ -214,12 +223,9 @@
 	{#if pageState === 'editor'}
 		<AdminEditorShell
 			{editor}
-			{saving}
-			bind:saveError
-			{saveWarnings}
-			{savedAt}
-			onsave={() => save()}
-			{conflict}
+			onsave={save}
+			onrestore={restore}
+			onrebase={rebase}
 			onreload={loadSettings}
 			onlogout={logout}
 		/>
@@ -274,29 +280,3 @@
 		</AppShell>
 	{/if}
 </div>
-
-{#if conflict}
-	<AlertDialog
-		title="Settings changed somewhere else"
-		message="They were changed on another device or tab after this page loaded them. Keeping yours replaces those changes; reloading shows them and drops yours."
-		buttons={[
-			{
-				label: 'Reload',
-				role: 'destructive',
-				onclick: () => {
-					conflict = false;
-					editor.discard();
-					loadSettings();
-				}
-			},
-			{
-				label: 'Keep Mine',
-				onclick: () => {
-					conflict = false;
-					save(true);
-				}
-			},
-			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (conflict = false) }
-		]}
-	/>
-{/if}

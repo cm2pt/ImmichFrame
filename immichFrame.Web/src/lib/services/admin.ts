@@ -37,12 +37,15 @@ export async function getSettings() {
 	return res;
 }
 
-/** `overwrite` saves even if the settings changed elsewhere (after the person chose to). */
-export async function updateSettings(settings: ServerSettings, overwrite = false) {
-	const opts = authOpts();
-	const headers: Record<string, string> = { ...opts.headers };
-	if (settingsVersion && !overwrite) headers['If-Match'] = settingsVersion;
-	const res = await api.updateAdminSettings(clean(settings), { headers });
+// Only if the settings are still at the version this page loaded; the server answers 409 if not.
+function ifUnchanged() {
+	const headers: Record<string, string> = { ...authOpts().headers };
+	if (settingsVersion) headers['If-Match'] = settingsVersion;
+	return { headers };
+}
+
+export async function updateSettings(settings: ServerSettings) {
+	const res = await api.updateAdminSettings(clean(settings), ifUnchanged());
 	if (res.status === 200) settingsVersion = res.headers.get('ETag') ?? settingsVersion;
 	return res;
 }
@@ -102,8 +105,10 @@ export function getSettingsHistory() {
 	return api.getSettingsHistory(authOpts());
 }
 
-export function restoreSettingsVersion(version: number) {
-	return api.restoreSettingsVersion(version, authOpts());
+export async function restoreSettingsVersion(version: number) {
+	const res = await api.restoreSettingsVersion(version, ifUnchanged());
+	if (res.status === 200) settingsVersion = res.headers.get('ETag') ?? settingsVersion;
+	return res;
 }
 
 export function getAdminInfo() {
@@ -158,6 +163,10 @@ const identity = (account: ServerAccountSettings | undefined) =>
 	account ? connectionOf(account) : null;
 let savedAccounts: string[] = [];
 let editedAccounts: () => ServerAccountSettings[] = () => [];
+
+/** Whether the server holds an account with this address and key. */
+export const isSavedConnection = (account: ServerAccountSettings) =>
+	savedAccounts.includes(connectionOf(account));
 
 /** After loading or saving: the accounts the server now holds. When they changed, forgets the
  * cached images, whose paths now point at other places (the ones on screen stay valid: they're

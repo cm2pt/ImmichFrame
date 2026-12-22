@@ -10,6 +10,8 @@ describe('frameLocale', () => {
 		['pt-BR', ptBR],
 		['ptBR', ptBR],
 		['zh-TW', zhTW],
+		['zh_tw', zhTW],
+		['pt_br', ptBR],
 		['en', enUS],
 		['xx', enUS],
 		[null, enUS]

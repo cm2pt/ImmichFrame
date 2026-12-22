@@ -40,47 +40,68 @@ export class AdminEditor {
 	problems: Problem[] = $derived.by(() => {
 		const out: Problem[] = [];
 		const accounts = this.settings.Accounts ?? [];
+		const saved: ServerSettings = JSON.parse(this.saved);
+		const savedAccounts = saved.Accounts ?? [];
 		accounts.forEach((a, i) => {
+			// By value, not by place: accounts can be added, removed or moved.
+			const changed = (...keys: (keyof typeof a)[]) =>
+				!savedAccounts.some((s) => keys.every((key) => sameValue(s[key], a[key])));
 			const name = cleanName(a.name) || `Account ${i + 1}`;
 			const photos = (title: string) => ({
 				page: 'photos',
 				title,
 				account: accounts.length > 1 ? i : undefined
 			});
-			if (!isWebAddress(a.immichServerUrl))
+			if (!isWebAddress(a.immichServerUrl) && changed('immichServerUrl'))
 				out.push({
 					text: `${name}: fix the server address to save.`,
 					at: photos('Server and key')
 				});
 			// A key or a key file: without either the server refuses the save, so it's said here,
 			// in the page's words, before anything is sent.
-			if (isWebAddress(a.immichServerUrl) && !a.apiKey?.trim() && !a.apiKeyFile?.trim())
+			if (
+				isWebAddress(a.immichServerUrl) &&
+				!a.apiKey?.trim() &&
+				!a.apiKeyFile?.trim() &&
+				changed('immichServerUrl', 'apiKey', 'apiKeyFile')
+			)
 				out.push({
 					text: `${name}: add an API key or a key file to save.`,
 					at: photos('Server and key')
 				});
 			// The server takes one or the other (as it says when both come in a file).
-			if (a.apiKey?.trim() && a.apiKeyFile?.trim())
+			if (a.apiKey?.trim() && a.apiKeyFile?.trim() && changed('apiKey', 'apiKeyFile'))
 				out.push({
 					text: `${name}: use either an API key or a key file, not both.`,
 					at: photos('Server and key')
 				});
-			if (a.imagesFromDays != null && !validDays(a.imagesFromDays))
+			if (a.imagesFromDays != null && !validDays(a.imagesFromDays) && changed('imagesFromDays'))
 				out.push({
 					text: `${name}: “Taken in the last” must be a whole number of days from 1 to 36,500.`,
 					at: photos('Taken')
 				});
-			if (a.rating != null && (a.rating < 0 || a.rating > 5 || !Number.isInteger(a.rating)))
+			if (
+				a.rating != null &&
+				(a.rating < 0 || a.rating > 5 || !Number.isInteger(a.rating)) &&
+				changed('rating')
+			)
 				out.push({
 					text: `${name}: the minimum rating must be 0 to 5 stars.`,
 					at: photos('Minimum rating')
 				});
-			if (datesBackwards(a.imagesFromDate, a.imagesUntilDate))
+			if (
+				datesBackwards(a.imagesFromDate, a.imagesUntilDate) &&
+				changed('imagesFromDate', 'imagesUntilDate')
+			)
 				out.push({ text: `${name}: the start date is after the end date.`, at: photos('Taken') });
 		});
 		const keys = accounts.map((a) => nameKey(a.name));
 		// The later of the two is the one to rename (usually the account just added).
-		const later = keys.findIndex((k, i) => !!k && keys.indexOf(k) !== i);
+		const savedKeys = savedAccounts.map((a) => nameKey(a.name));
+		const times = (list: string[], key: string) => list.filter((k) => k === key).length;
+		const later = keys.findIndex(
+			(k, i) => !!k && keys.indexOf(k) !== i && times(keys, k) > times(savedKeys, k)
+		);
 		if (later >= 0) {
 			const shown = accounts[keys.indexOf(keys[later])];
 			out.push({
@@ -93,19 +114,36 @@ export class AdminEditor {
 			});
 		}
 		const g = this.settings.General ?? {};
-		out.push(...generalProblems(g));
-		if (g.weatherLatLong?.trim() && !isLatLong(g.weatherLatLong))
+		const before = saved.General ?? {};
+		out.push(...generalProblems(g, before));
+		if (
+			g.weatherLatLong?.trim() &&
+			!isLatLong(g.weatherLatLong) &&
+			!sameValue(g.weatherLatLong, before.weatherLatLong)
+		)
 			out.push({
 				text: 'Fix the weather location (latitude, longitude) to save.',
 				at: { page: 'look', title: 'Location', sub: 'weather' }
 			});
-		if (g.webhook?.trim() && !isFullWebAddress(g.webhook))
+		if (g.webhook?.trim() && !isFullWebAddress(g.webhook) && !sameValue(g.webhook, before.webhook))
 			out.push({
 				text: 'Fix the webhook address to save.',
 				at: { page: 'advanced', title: 'Webhook' }
 			});
 		return out;
 	});
+
+	/** Replaces the settings on screen without saving them: they show as edits. */
+	loadUnsaved(settings: ServerSettings) {
+		const saved = this.saved;
+		this.load(settings);
+		this.saved = saved;
+	}
+
+	/** Another device's saved settings become the ones these edits are made on. */
+	rebase(settings: ServerSettings) {
+		this.saved = normalize({ General: settings.General ?? {}, Accounts: settings.Accounts ?? [] });
+	}
 
 	load(settings: ServerSettings) {
 		// Unfinished format drafts belong to the document being replaced (reload, discard, restore).
@@ -133,6 +171,10 @@ export class AdminEditor {
 		return JSON.parse(JSON.stringify(this.settings));
 	}
 }
+
+/** Two values that save as the same thing (empty is the server default). */
+const sameValue = (a: unknown, b: unknown) =>
+	JSON.stringify(a || null) === JSON.stringify(b || null);
 
 // Empty values mean "server default", the same as a missing key (see services/admin.ts clean).
 function normalize(settings: ServerSettings): string {
@@ -193,8 +235,6 @@ export function isLatLong(value: string): boolean {
 	return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 }
 
-/** The settings that must be in a range or one of a set (the server checks the same). A value
- * the page can't show (a file, an old config) would otherwise save unnoticed. */
 /** What's wrong, and where on the page to fix it (the save bar's message jumps there). */
 export interface Problem {
 	text: string;
@@ -209,10 +249,19 @@ export interface Problem {
 	};
 }
 
+type NumberSetting =
+	| 'interval'
+	| 'transitionDuration'
+	| 'renewImagesDuration'
+	| 'refreshAlbumPeopleInterval'
+	| 'calendarDaysAhead';
+
 /** The settings that must be in a range or one of a set (the server checks the same). A value
- * the page can't show (a file, an old config) would otherwise save unnoticed. */
-export function generalProblems(g: GeneralSettings): Problem[] {
+ * the page can't show (a file, an old config) would otherwise save unnoticed. Only
+ * what differs from `saved`: an odd value saved long ago mustn't block changing something else. */
+export function generalProblems(g: GeneralSettings, saved: GeneralSettings = {}): Problem[] {
 	const out: Problem[] = [];
+	const changed = (key: keyof GeneralSettings) => !(key in saved) || g[key] !== saved[key];
 	const look = (title: string) => ({ page: 'look', title });
 	const captions = (title: string, ...then: string[]) => ({
 		page: 'look',
@@ -230,7 +279,7 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 	const n = (v: number) => v.toLocaleString('en');
 	// Named as the page names the row: "“Show events for” must be a whole number of days…".
 	const range = (
-		v: number | null | undefined,
+		key: NumberSetting,
 		min: number,
 		max: number,
 		row: string,
@@ -238,6 +287,8 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		at: Problem['at'],
 		whole = true
 	) => {
+		const v = g[key];
+		if (!changed(key)) return;
 		if (v != null && (Number.isNaN(v) || v < min || v > max || (whole && !Number.isInteger(v))))
 			out.push({
 				text: `“${row}” must be ${whole ? 'a whole' : 'a'} number of ${unit} from ${n(min)} to ${n(max)}.`,
@@ -245,17 +296,18 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 			});
 	};
 	const oneOf = (
-		v: string | null | undefined,
+		key: 'layout' | 'style' | 'slideshowOrder' | 'unitSystem',
 		allowed: string[],
 		what: string,
 		at: Problem['at']
 	) => {
-		if (v != null && v !== '' && !allowed.includes(v))
+		const v = g[key];
+		if (v != null && v !== '' && changed(key) && !allowed.includes(v))
 			out.push({ text: `${what} isn’t one of the choices.`, at });
 	};
-	range(g.interval, 1, 86400, 'Time on each photo', 'seconds', look('Time on each photo'));
+	range('interval', 1, 86400, 'Time on each photo', 'seconds', look('Time on each photo'));
 	range(
-		g.transitionDuration,
+		'transitionDuration',
 		0,
 		60,
 		'Change between photos',
@@ -263,74 +315,82 @@ export function generalProblems(g: GeneralSettings): Problem[] {
 		look('Change between photos'),
 		false
 	);
-	range(g.renewImagesDuration, 0, 3650, 'Download again after', 'days', {
+	range('renewImagesDuration', 0, 3650, 'Download again after', 'days', {
 		...advanced('Download again after'),
 		then: ['Keep images on disk']
 	});
+	// 0: albums and people are read again for every request.
 	range(
-		g.refreshAlbumPeopleInterval,
-		1,
+		'refreshAlbumPeopleInterval',
+		0,
 		8760,
 		'Refresh albums and people',
 		'hours',
 		advanced('Refresh albums and people')
 	);
-	range(g.calendarDaysAhead, 0, 365, 'Show events for', 'days', {
+	range('calendarDaysAhead', 0, 365, 'Show events for', 'days', {
 		...weather('Show events for'),
 		then: ['Calendars']
 	});
-	oneOf(g.layout, ['single', 'splitview'], 'The layout', look('Layout'));
+	oneOf('layout', ['single', 'splitview'], 'The layout', look('Layout'));
 	oneOf(
-		g.style,
+		'style',
 		['none', 'solid', 'transition', 'blur'],
 		'Behind the clock and captions',
 		captions('Behind the clock and captions')
 	);
-	oneOf(g.slideshowOrder, ['random', 'shuffle', 'oldest', 'newest'], 'The order', look('Order'));
-	oneOf(g.unitSystem, ['metric', 'imperial'], 'The units', weather('Units', 'API key'));
-	for (const [colour, what, title] of [
-		[g.primaryColor, 'The text color', 'Text color'],
-		[g.secondaryColor, 'The box color', 'Box color']
+	oneOf('slideshowOrder', ['random', 'shuffle', 'oldest', 'newest'], 'The order', look('Order'));
+	oneOf('unitSystem', ['metric', 'imperial'], 'The units', weather('Units', 'API key'));
+	for (const [key, what, title] of [
+		['primaryColor', 'The text color', 'Text color'],
+		['secondaryColor', 'The box color', 'Box color']
 	] as const) {
-		if (colour && !isColour(colour))
+		const colour = g[key];
+		if (colour && changed(key) && !isColour(colour))
 			out.push({
 				text: `${what} isn’t a color, like #ffffff.`,
 				at: captions(title, 'Behind the clock and captions')
 			});
 	}
-	for (const [pattern, what, title, parent] of [
-		[g.clockFormat, 'The time format', 'Time format', 'Clock'],
-		[g.clockDateFormat, 'The date format', 'Date format', 'Clock'],
-		[g.photoDateFormat, 'The date taken format', 'Date taken', 'Date taken']
+	for (const [key, what, title, parent] of [
+		['clockFormat', 'The time format', 'Time format', 'Clock'],
+		['clockDateFormat', 'The date format', 'Date format', 'Clock'],
+		['photoDateFormat', 'The date taken format', 'Date taken', 'Date taken']
 	] as const) {
-		if (pattern && formatExample(pattern, g.language, false) === null)
+		const pattern = g[key];
+		if (pattern && changed(key) && formatExample(pattern, g.language, false) === null)
 			out.push({
 				text: `${what} can’t be read: letters must be date codes, other text in 'quotes'.`,
 				at: captions(title, parent)
 			});
 	}
-	if (g.baseFontSize && !isTextSize(g.baseFontSize))
+	if (g.baseFontSize && changed('baseFontSize') && !isTextSize(g.baseFontSize))
 		out.push({ text: 'The text size must be a size like 17px.', at: captions('Text size') });
-	if (g.language && !isLanguage(g.language))
+	if (g.language && changed('language') && !isLanguage(g.language))
 		out.push({ text: 'The language isn’t one the frame can show.', at: captions('Language') });
-	if (g.weatherIconUrl && !isFullWebAddress(g.weatherIconUrl.replaceAll('{IconId}', 'x')))
+	if (
+		g.weatherIconUrl &&
+		changed('weatherIconUrl') &&
+		!isFullWebAddress(g.weatherIconUrl.replaceAll('{IconId}', 'x'))
+	)
 		out.push({
 			text: 'The weather icon address must be a web address.',
 			at: captions('Icon address')
 		});
-	const calendarsSeen: string[] = [];
-	for (const calendar of g.webcalendars ?? []) {
-		if (!isCalendarLink(calendar)) {
+	const calendars = g.webcalendars ?? [];
+	const savedCalendars = saved.webcalendars ?? [];
+	// webcal:// and https:// to the same file are one calendar (the server checks the same).
+	const times = (list: string[], url: string) =>
+		list.filter((c) => calendarKey(c) === calendarKey(url)).length;
+	for (const calendar of calendars) {
+		if (!isCalendarLink(calendar) && !savedCalendars.includes(calendar)) {
 			out.push({ text: `The calendar “${calendar}” isn’t a link.`, at: weather('Calendars') });
 			break;
 		}
-		// webcal:// and https:// to the same file are one calendar (the server checks the same).
-		const asHttp = calendarKey(calendar);
-		if (calendarsSeen.includes(asHttp)) {
+		if (times(calendars, calendar) > Math.max(1, times(savedCalendars, calendar))) {
 			out.push({ text: `The calendar “${calendar}” is listed twice.`, at: weather('Calendars') });
 			break;
 		}
-		calendarsSeen.push(asHttp);
 	}
 	return out;
 }

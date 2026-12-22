@@ -5,10 +5,12 @@
 	import { accountDefaults, effective } from './admin-defaults';
 	import {
 		accountLabel,
+		commitConnection,
 		connectionOf,
 		current as stillCurrent,
 		formatCount,
 		hasConnection,
+		isCommitted,
 		isWebAddress,
 		libraryFor,
 		monogramOf,
@@ -65,6 +67,7 @@
 	let statuses: AccountStatus[] = $state([]);
 	async function check(account: ServerAccountSettings): Promise<AccountStatus> {
 		const checked = connectionOf(account);
+		commitConnection(account);
 		try {
 			const res = await adminApi.testAccount(JSON.parse(JSON.stringify(account)));
 			return res.status === 200
@@ -135,6 +138,7 @@
 		}
 		const account = $state.snapshot(draft) as ServerAccountSettings;
 		account.immichServerUrl = withScheme(account.immichServerUrl ?? '');
+		commitConnection(account);
 		const status = draftStatus;
 		draft = null;
 		onaddaccount(account);
@@ -146,7 +150,7 @@
 
 	onMount(() => {
 		(settings.Accounts ?? []).forEach((account, i) => {
-			if (hasConnection(account)) test(i);
+			if (hasConnection(account) && isCommitted(account)) test(i);
 		});
 	});
 	// The status card's Add Account and Check Account arrive while this page may already be on
@@ -206,16 +210,18 @@
 		void retries;
 		const snapshot = JSON.stringify(accounts);
 		const list: ServerAccountSettings[] = JSON.parse(snapshot);
+		// Not while an address or key is being typed: counting sends the key there.
+		const countable = list.map((account) => hasConnection(account) && isCommitted(account));
 		// Only this run may write the counts: an older, slower answer must not overwrite a newer
 		// one. Removed or disconnected accounts lose their old number at once.
 		let current = true;
 		const previous = untrack(() => matching);
 		matching = list.map((account, i) => (hasConnection(account) ? (previous[i] ?? null) : null));
-		recounting = list.some(hasConnection);
+		recounting = countable.some(Boolean);
 		const timer = setTimeout(async () => {
 			await Promise.all(
 				list.map(async (account, i) => {
-					if (!hasConnection(account)) return;
+					if (!countable[i]) return;
 					let count: number | null = null;
 					try {
 						const res = await adminApi.countMatchingAssets(account);
@@ -394,6 +400,7 @@
 						? status.message
 						: null}
 				ontest={() => {
+					commitConnection(accounts[i]);
 					libraryFor(accounts[i], true);
 					retries++;
 					test(i);

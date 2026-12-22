@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { datesBackwards, generalProblems, isLatLong, validDays } from './admin-editor.svelte';
+import {
+	AdminEditor,
+	datesBackwards,
+	generalProblems,
+	isLatLong,
+	validDays
+} from './admin-editor.svelte';
 import { formatExample } from './format-presets';
 import {
 	cleanName,
@@ -48,6 +54,43 @@ describe('generalProblems', () => {
 				.map((p) => p.text)
 				.join(' ')
 		).toContain(mentions);
+	});
+});
+
+describe('unusual values that are already saved', () => {
+	const odd = {
+		interval: 0,
+		layout: 'Splitview',
+		style: 'glass',
+		baseFontSize: 'huge',
+		language: 'xx',
+		primaryColor: 'nope',
+		clockFormat: 'Hello',
+		weatherIconUrl: '/icons/{IconId}.png',
+		webcalendars: ['not a link', 'https://a.example/x.ics', 'webcal://a.example/x.ics'],
+		webhook: 'hook',
+		weatherLatLong: 'home'
+	};
+	const accounts = [
+		{ immichServerUrl: 'immich?', apiKey: 'k', rating: 9, imagesFromDays: 0, name: 'Family' },
+		{ immichServerUrl: 'http://immich', apiKey: 'k2', name: 'family' }
+	];
+
+	// REGRESSION: one of them blocked every save, whatever was changed.
+	it('don’t block saving something else', () => {
+		const editor = new AdminEditor();
+		editor.load({ General: odd, Accounts: accounts });
+		editor.settings = {
+			General: { ...odd, showClock: false },
+			Accounts: [accounts[1], accounts[0]]
+		};
+		expect(editor.dirty).toBe(true);
+		expect(editor.problems).toEqual([]);
+		editor.settings = { General: { ...odd, baseFontSize: 'enormous' }, Accounts: accounts };
+		expect(editor.problems).toHaveLength(1);
+	});
+	it('0 hours reads albums and people again for every request', () => {
+		expect(generalProblems({ refreshAlbumPeopleInterval: 0 })).toEqual([]);
 	});
 });
 
@@ -172,6 +215,8 @@ describe('language names', () => {
 	it.each([
 		['pt-BR', 'Portuguese (Brazil)'],
 		['ptBR', 'Portuguese (Brazil)'],
+		['pt_br', 'Portuguese (Brazil)'],
+		['cz', 'Czech'],
 		['en', 'English'],
 		['sr-Latn', 'Serbian (Latin)'],
 		['beTarask', 'Belarusian (Taraškievica)']
@@ -189,7 +234,15 @@ describe('shared rules', () => {
 		['110%', true],
 		['17px\n', false],
 		['\u0661\u0667px', false],
-		['17 px', false]
+		['17 px', false],
+		['large', true],
+		['1.5vw', true],
+		['.9em', true],
+		['12PT', true],
+		['clamp(14px, 1.2vw, 24px)', true],
+		['huge', false],
+		['17', false],
+		['17px; color: red', false]
 	])('isTextSize(%j) → %s', (v, ok) => {
 		expect(isTextSize(v)).toBe(ok);
 	});
@@ -202,7 +255,12 @@ describe('shared rules', () => {
 		['-en-', false],
 		['sr-La-tn', false],
 		['pt-', false],
-		['xx', false]
+		['xx', false],
+		['zh_cn', true],
+		['pt_br', true],
+		['zh-cn', true],
+		['cz', true],
+		['pt_xx', false]
 	])('isLanguage(%j) → %s', (v, ok) => {
 		expect(isLanguage(v)).toBe(ok);
 	});
@@ -216,6 +274,8 @@ describe('shared rules', () => {
 		['blac\u212a', false],
 		[' #fff', false],
 		['#fff\n', false],
+		['oklch(70% 0.1 200)', true],
+		['url(x)', false],
 		['bogus', false]
 	])('isColour(%j) → %s', (v, ok) => {
 		expect(isColour(v)).toBe(ok);

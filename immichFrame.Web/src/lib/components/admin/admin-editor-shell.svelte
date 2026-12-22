@@ -22,6 +22,7 @@
 	import PagePhotos from './page-photos.svelte';
 	import PageScreens from './page-screens.svelte';
 	import RecentActivity from './recent-activity.svelte';
+	import { SaveFlow, type FlowToast, type SaveOutcome } from './save-flow.svelte';
 	import SettingsBackup from './settings-backup.svelte';
 	import UpNext from './up-next.svelte';
 	import SettingsSearch, { type SearchHit } from './settings-search.svelte';
@@ -29,38 +30,17 @@
 
 	interface Props {
 		editor: AdminEditor;
-		saving: boolean;
-		saveError: string;
-		saveWarnings: string[];
-		savedAt: number;
-		/** Saves the edits; says how it went. */
-		onsave: () => Promise<'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed'>;
-		/** "Settings changed somewhere else" is open: nothing saves until it's answered. */
-		conflict?: boolean;
-		onreload: () => void;
+		/** Sends the edits; says how it went. */
+		onsave: () => Promise<SaveOutcome>;
+		onrestore: (version: number) => Promise<SaveOutcome>;
+		/** Takes what another device saved as the saved settings, keeping the edits. */
+		onrebase: () => Promise<boolean>;
+		onreload: () => Promise<void>;
 		onlogout: () => void;
 	}
 
-	let {
-		editor,
-		saving,
-		saveError = $bindable(''),
-		saveWarnings,
-		savedAt,
-		onsave,
-		conflict = false,
-		onreload,
-		onlogout
-	}: Props = $props();
-	// A failed save's message is about those edits: it goes once they're saved or reverted.
-	$effect(() => {
-		if (!editor.dirty) untrack(() => (saveError = ''));
-	});
+	let { editor, onsave, onrestore, onrebase, onreload, onlogout }: Props = $props();
 
-	// Changes apply as they're made, as in System Settings: a moment after the last one, or once
-	// a text field is left (never half-typed), and never while a sheet or an alert is open (it
-	// saves when that closes). A change that can't be saved waits, with the bar saying why.
-	let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
 	const modalOpen = () => !!document.querySelector('[data-if-modal], [aria-modal="true"]');
 	const typingIn = (): HTMLElement | null => {
 		const el = document.activeElement as HTMLElement | null;
@@ -71,100 +51,39 @@
 			) && el.getAttribute('aria-label') !== 'Search settings';
 		return text || el.matches('textarea, [contenteditable="true"]') ? el : null;
 	};
-	function scheduleSave(ms = 450) {
-		clearTimeout(autosaveTimer);
-		autosaveTimer = setTimeout(() => autosave(), ms);
-	}
+	const flow = new SaveFlow({
+		editor: untrack(() => editor),
+		send: () => onsave(),
+		restore: (version) => onrestore(version),
+		load: () => onreload(),
+		rebase: () => onrebase(),
+		version: adminApi.settingsVersionNow,
+		blocked: () => barProblems.length > 0,
+		modalOpen,
+		typingIn,
+		describe: () => ({
+			what: unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'change'),
+			// Settings apply quietly, as in System Settings (⌘Z still steps back); the toast and its
+			// Undo are for what's costly to redo: an account added or removed, a secret or password,
+			// several settings at once.
+			weighty:
+				editor.changeCount > 1 ||
+				editor.changedKeys.some((k) =>
+					/^Accounts\.length$|authenticationSecret|adminPassword/.test(k)
+				)
+		}),
+		notify: (t) => {
+			if (t) showToast(t);
+			else if (toast?.tone === 'error') toast = null;
+		}
+	});
 	$effect(() => {
 		// Every edit (the changed keys are worked out again each time) starts the wait over.
 		void editor.changedKeys;
 		if (!editor.dirty) return;
-		untrack(() => scheduleSave());
+		untrack(() => flow.edited());
 	});
-	$effect(() => {
-		// Answering "Settings changed somewhere else" with Keep Mine saves; Reload drops them.
-		if (!conflict && editor.dirty) untrack(() => scheduleSave(150));
-	});
-	async function autosave(force = false) {
-		if (!editor.dirty || conflict) return;
-		if (saving || modalOpen()) return scheduleSave(400);
-		if (barProblems.length) return;
-		const field = force ? null : typingIn();
-		if (field) {
-			// Saved once the field is left or Return commits it.
-			const go = () => {
-				field.removeEventListener('change', go);
-				field.removeEventListener('focusout', go);
-				scheduleSave(120);
-			};
-			field.addEventListener('change', go);
-			field.addEventListener('focusout', go);
-			return;
-		}
-		await saveWithUndo();
-	}
-	/** Saves now whatever is waiting (⌘S, Lock). */
-	async function flush() {
-		clearTimeout(autosaveTimer);
-		if (editor.dirty && !barProblems.length && !conflict) await saveWithUndo();
-	}
-
-	// Each save can be undone: the settings as they were before it, newest last. ⌘Z (outside a
-	// text field) and the toast's Undo step back one save at a time.
-	const undoStack: { saved: string; what: string }[] = [];
-	// A note for the next save's toast instead of the change itself ("Restored the settings…").
-	let nextNote: string | null = null;
-	async function saveWithUndo(undoing = false) {
-		const before = editor.saved;
-		const what = nextNote ?? unsavedPhrase ?? plural(Math.max(editor.changeCount, 1), 'change');
-		const noted = nextNote !== null;
-		nextNote = null;
-		// The accounts whose connection this save changed: only their warnings belong in its toast
-		// (the status card already says when another account can't connect).
-		const reconnected = editor.changedKeys
-			.map((k) => /^Accounts\.(\d+)\.(immichServerUrl|apiKey|apiKeyFile)$/.exec(k)?.[1])
-			.filter((i): i is string => i !== undefined)
-			.map((i) => accountNames[Number(i)]);
-		// Settings apply quietly, as in System Settings (⌘Z still steps back); the toast and its
-		// Undo are for what's costly to redo: an account added or removed, a secret or password,
-		// several settings at once, a restore.
-		const weighty =
-			noted ||
-			editor.changeCount > 1 ||
-			editor.changedKeys.some((k) =>
-				/^Accounts\.length$|authenticationSecret|adminPassword/.test(k)
-			);
-		const result = await onsave();
-		if (result !== 'saved') {
-			if (result === 'failed') showToast({ text: saveError || 'Couldn’t save.', tone: 'error' });
-			return;
-		}
-		if (!undoing) undoStack.push({ saved: before, what });
-		// Connection warnings come with every save while an account can't be reached: the status
-		// card shows that, so a save only mentions them when it changed the accounts.
-		const ownWarnings = saveWarnings.filter((w) =>
-			reconnected.some((n) => n && w.startsWith(`${n}:`))
-		);
-		if (ownWarnings.length)
-			showToast({ text: ownWarnings.join(' '), tone: 'warn', undo: !undoing });
-		else if (weighty || undoing)
-			showToast({ text: undoing ? undidText(what) : what, undo: !undoing });
-	}
-	// "Progress bar: off" undone reads "Progress bar turned back on"; anything else "Undid …".
-	function undidText(what: string) {
-		const m = /^(.+): (on|off)$/.exec(what);
-		return m ? `${m[1]} turned back ${m[2] === 'on' ? 'off' : 'on'}` : `Undid ${what}`;
-	}
-	async function undo() {
-		const last = undoStack.pop();
-		if (!last || saving) return;
-		clearTimeout(autosaveTimer);
-		const now = editor.saved;
-		editor.load(JSON.parse(last.saved));
-		editor.saved = now;
-		nextNote = last.what;
-		await saveWithUndo(true);
-	}
+	$effect(() => () => flow.stop());
 
 	// Alerts: Lock while a change can't be saved yet.
 	let alert: { title: string; message?: string; buttons: AlertButton[] } | null = $state(null);
@@ -188,13 +107,13 @@
 			};
 			return;
 		}
-		await flush();
-		if (!editor.dirty) onlogout();
+		await flow.flush();
+		if (!editor.dirty && !flow.conflict) onlogout();
 	}
 	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
 	// the bar goes, so focus lands on the page title rather than on nothing.
 	function revert() {
-		editor.discard();
+		flow.revert();
 		[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
 			.find((el) => el.getClientRects().length > 0)
 			?.focus({ preventScroll: true });
@@ -572,12 +491,18 @@
 			const key = e.key.toLowerCase();
 			if (key === 's') {
 				e.preventDefault();
-				flush();
-			} else if (key === 'z' && !e.shiftKey && !typingIn() && !modalOpen() && undoStack.length) {
+				flow.flush();
+			} else if (
+				key === 'z' &&
+				!e.shiftKey &&
+				!typingIn() &&
+				!modalOpen() &&
+				(flow.canUndo || flow.saving || editor.dirty)
+			) {
 				// ⌘Z steps back one save, as in any Mac app (a text field keeps its own undo).
 				e.preventDefault();
 				toast = null;
-				undo();
+				flow.undo();
 			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
 				const field = [
 					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
@@ -611,9 +536,12 @@
 		};
 	});
 
-	// After a save, the sample reflects the new choice.
+	// After a save, the sample reflects the new choice; once after several in a row, since a changed
+	// account starts its photos afresh each time.
 	$effect(() => {
-		if (savedAt) preview.load(4);
+		if (!flow.savedAt) return;
+		const timer = setTimeout(() => preview.load(4), 800);
+		return () => clearTimeout(timer);
 	});
 
 	let savedSettings: ServerSettings = $derived(JSON.parse(editor.saved));
@@ -651,22 +579,12 @@
 		editor.version++;
 	}
 
-	/** Loads a settings file as unsaved changes; false when it matches what's saved. */
-	function restoreFromFile(settings: ServerSettings): boolean {
-		const saved = editor.saved;
-		editor.load(settings);
-		editor.saved = saved; // unsaved for a moment: autosave sends it, and Undo can take it back
-		if (editor.dirty) nextNote = 'Restored the settings from the file';
-		return editor.dirty;
-	}
-
 	// The toast: what was just saved, with Undo, for a few seconds (longer for a warning, and not
 	// while the pointer or keyboard focus is on it). A failed save stays until it's retried.
-	let toast: { text: string; tone?: 'warn' | 'error'; undo?: boolean; id: number } | null =
-		$state(null);
+	let toast: (FlowToast & { id: number }) | null = $state(null);
 	let toastHeld = $state(false);
 	let toastId = 0;
-	function showToast(t: { text: string; tone?: 'warn' | 'error'; undo?: boolean }) {
+	function showToast(t: FlowToast) {
 		toast = { ...t, id: ++toastId };
 	}
 	$effect(() => {
@@ -680,7 +598,7 @@
 	});
 
 	// The bar only appears while a change can't be saved: it says why and offers Revert.
-	let barVisible = $derived.by(() => editor.dirty && barProblems.length > 0);
+	let barVisible = $derived.by(() => editor.dirty && (barProblems.length > 0 || !!flow.held));
 	// When the bar first appears, the focused control must not end up under it: scroll it up.
 	$effect(() => {
 		if (!barVisible) return;
@@ -1112,23 +1030,14 @@
 								{/key}
 							{:else}
 								<RecentActivity
-									refreshKey={savedAt}
+									refreshKey={flow.savedAt}
 									dirty={editor.dirty}
 									accounts={editor.settings.Accounts ?? []}
-									onrestored={(when) => {
-										undoStack.push({ saved: editor.saved, what: 'Restore' });
-										onreload();
-										showToast({
-											text: `Restored the settings from ${when
-												.replace(/^(Today|Yesterday), /, (_, d) => `${d.toLowerCase()} at `)
-												.replace(/, /, ' at ')}`,
-											undo: true
-										});
-									}}
+									onrestore={(version, when) => flow.restore(version, when)}
 								/>
 								<SettingsBackup
 									saved={savedSettings}
-									onrestore={restoreFromFile}
+									onrestore={(settings) => flow.loadFile(settings)}
 									unsaved={editor.dirty ? editor.changeCount : 0}
 								/>
 							{/if}
@@ -1155,7 +1064,13 @@
 				>
 					<div class="min-w-0 flex-1">
 						<p class="text-[0.8125rem] font-semibold">Not saved</p>
-						{#if barProblems[0]?.at}
+						{#if !barProblems.length}
+							<button
+								type="button"
+								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
+								onclick={() => flow.review()}>The settings changed somewhere else.</button
+							>
+						{:else if barProblems[0]?.at}
 							<button
 								type="button"
 								class="text-left text-[0.8125rem] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
@@ -1176,7 +1091,7 @@
 						variant="outline"
 						color="secondary"
 						size="small"
-						disabled={saving}
+						disabled={flow.saving}
 						class="if-hit"
 						onclick={revert}
 					>
@@ -1223,26 +1138,29 @@
 							type="button"
 							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
 							onclick={() => {
+								const retry = toast?.retry;
 								toast = null;
-								autosave(true);
+								retry?.();
 							}}>Try Again</button
 						>
-						<button
-							type="button"
-							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-medium text-primary hover:bg-primary/10"
-							onclick={() => {
-								toast = null;
-								revert();
-							}}>Revert</button
-						>
-					{:else if toast.undo && undoStack.length}
+						{#if editor.dirty}
+							<button
+								type="button"
+								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-medium text-primary hover:bg-primary/10"
+								onclick={() => {
+									toast = null;
+									revert();
+								}}>Revert</button
+							>
+						{/if}
+					{:else if toast.undo && flow.canUndo}
 						<button
 							type="button"
 							class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] font-semibold text-primary hover:bg-primary/10"
 							title="Undo (⌘Z)"
 							onclick={() => {
 								toast = null;
-								undo();
+								flow.undo();
 							}}>Undo</button
 						>
 					{:else}
@@ -1256,4 +1174,22 @@
 
 {#if alert}
 	<AlertDialog title={alert.title} message={alert.message} buttons={alert.buttons} />
+{/if}
+
+{#if flow.conflict}
+	{@const restoring = flow.conflict.kind === 'restore'}
+	<AlertDialog
+		title="Settings changed somewhere else"
+		message={restoring
+			? 'They were changed on another device or tab after this page loaded them. Restoring replaces those changes; reloading shows them.'
+			: 'They were changed on another device or tab after this page loaded them. Keeping yours replaces those changes; reloading shows them and drops yours.'}
+		buttons={[
+			{ label: 'Reload', role: 'destructive', onclick: () => flow.reload() },
+			{
+				label: restoring ? 'Restore Anyway' : 'Keep Mine',
+				onclick: () => flow.keepConflict()
+			},
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => flow.cancelConflict() }
+		]}
+	/>
 {/if}

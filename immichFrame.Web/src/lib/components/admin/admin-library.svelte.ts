@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity';
 import type { ServerAccountSettings } from '$lib/immichFrameApi';
 import * as adminApi from '$lib/services/admin';
 import { cleanName, isWebLink } from './admin-rules';
@@ -34,6 +35,26 @@ export function hasConnection(account: ServerAccountSettings) {
 	return !!account.immichServerUrl && !!(account.apiKey || account.apiKeyFile);
 }
 
+// The connections requests may use: loaded or saved ones, and an address or key once its field is
+// left or it's tested. Each request carries the account's key, so a server address being typed
+// must not send it to every host it spells on the way ("http://immich.co").
+const committed = new SvelteSet<string>();
+
+/** The account's address and key are as the person meant them. A saved key (the page only has its
+ * placeholder) at another address waits for the save: until then the server won't send it there. */
+export function commitConnection(account: ServerAccountSettings) {
+	if (account.apiKey?.startsWith('saved-key:') && !adminApi.isSavedConnection(account)) return;
+	committed.add(connectionOf(account));
+}
+
+export const isCommitted = (account: ServerAccountSettings) => committed.has(connectionOf(account));
+
+/** The accounts the server now holds. */
+export function savedConnections(accounts: ServerAccountSettings[]) {
+	adminApi.setSavedAccounts(accounts);
+	accounts.forEach(commitConnection);
+}
+
 // When each connection last failed, so a failed one is tried again only now and then (or when
 // asked), not every time a component looks at it.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -43,7 +64,8 @@ const failedAt = new Map<string, number>();
  * The library for an account's connection: one object per connection, shared by every card
  * that shows it, and loaded again into that same object when it failed (Try Again, or a later
  * look after a short pause). A fresh object each time would leave some cards holding one that
- * no request ever updates.
+ * no request ever updates. While the address or key is being typed there's no request, and
+ * nothing to show yet.
  */
 export function libraryFor(account: ServerAccountSettings, refresh = false): AccountLibrary {
 	const key = connectionOf(account);
@@ -65,6 +87,7 @@ export function libraryFor(account: ServerAccountSettings, refresh = false): Acc
 		people: null,
 		tags: null
 	});
+	if (hasConnection(account) && !isCommitted(account)) return library;
 	cache.set(key, library);
 	if (!hasConnection(account)) {
 		library.state = 'error';

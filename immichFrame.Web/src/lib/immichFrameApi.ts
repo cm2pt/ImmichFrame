@@ -670,6 +670,9 @@ export function restoreSettingsVersion(version: number, opts?: Oazapfts.RequestO
     } | {
         status: 404;
         data: ProblemDetails;
+    } | {
+        status: 409;
+        data: ProblemDetails;
     }>(`/api/Admin/Settings/History/${encodeURIComponent(version)}/Restore`, {
         ...opts,
         method: "POST"

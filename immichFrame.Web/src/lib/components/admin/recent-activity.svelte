@@ -15,11 +15,11 @@
 		refreshKey: number;
 		dirty: boolean;
 		accounts: ServerAccountSettings[];
-		/** After a restore, with when the restored version was saved ("Today, 2:34 AM"). */
-		onrestored: (when: string) => void;
+		/** Restores a version, saved then ("today at 2:34 AM"). Whether it did. */
+		onrestore: (version: number, when: string) => Promise<boolean>;
 	}
 
-	let { refreshKey, dirty, accounts, onrestored }: Props = $props();
+	let { refreshKey, dirty, accounts, onrestore }: Props = $props();
 
 	let entries: SettingsHistoryEntryDto[] | null = $state(null);
 	let error = $state('');
@@ -126,16 +126,13 @@
 		busy = row.version;
 		confirming = null;
 		try {
-			const res = await adminApi.restoreSettingsVersion(row.version);
-			if (res.status !== 200) throw new Error();
-			onrestored(savedAt(new Date(row.savedAtUtc).getTime()));
+			const when = inSentence(savedAt(new Date(row.savedAtUtc).getTime()));
+			if (!(await onrestore(row.version, when))) return;
 			// The restore is itself a new version: list it, and put focus on it (the button that
 			// had focus is gone).
 			await load();
 			await tick();
 			document.querySelector<HTMLElement>('[data-history-row]')?.focus({ preventScroll: true });
-		} catch {
-			error = 'That didn’t work. Try again.';
 		} finally {
 			busy = null;
 		}

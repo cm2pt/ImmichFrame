@@ -1,0 +1,322 @@
+import type { AdminEditor } from './admin-editor.svelte';
+import type { ServerSettings } from '$lib/immichFrameApi';
+
+/** How a save, or a restore, went. */
+export interface SaveOutcome {
+	/** `invalid`: not sent, the save bar says why. `signed-out`: the sign-in page is showing. */
+	result: 'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed';
+	/** Why it failed, in words. */
+	error?: string;
+	/** Accounts it reconnected that can't be reached. */
+	warnings?: string[];
+}
+
+export interface FlowToast {
+	text: string;
+	tone?: 'warn' | 'error';
+	undo?: boolean;
+	/** For an error: what Try Again does. */
+	retry?: () => void;
+}
+
+/** What the flow needs from the page around it. */
+export interface SaveFlowPage {
+	editor: AdminEditor;
+	/** Sends the settings as edited, checked against the version they were loaded with. */
+	send: () => Promise<SaveOutcome>;
+	/** Brings an earlier version back on the server (the editor isn't touched). */
+	restore: (version: number) => Promise<SaveOutcome>;
+	/** Loads the server's settings into the editor, dropping any edits. */
+	load: () => Promise<void>;
+	/** Takes the server's settings as the saved ones, keeping the edits. False when it can't. */
+	rebase: () => Promise<boolean>;
+	/** The version the page's settings are at (the server's ETag). */
+	version: () => string | null;
+	/** Something that can't be saved as it is (the save bar says what). */
+	blocked: () => boolean;
+	/** A sheet or an alert is open. */
+	modalOpen: () => boolean;
+	/** The text field being typed in, if any. */
+	typingIn: () => EventTarget | null;
+	/** What the unsaved changes are, in a few words, and whether they're worth a toast. */
+	describe: () => { what: string; weighty: boolean };
+	/** Shows a toast; null takes a failed save's away once something saved. */
+	notify: (toast: FlowToast | null) => void;
+}
+
+/** "Settings changed somewhere else", and what each answer does. */
+export interface Conflict {
+	kind: 'save' | 'restore';
+	/** Go ahead over the other device's changes. */
+	keep: () => Promise<void>;
+	/** Leave everything as it was before trying. */
+	cancel: () => void;
+}
+
+/**
+ * Saving as you go: when edits are sent, undoing them, and what happens when the settings
+ * changed on another device. One thing at a time: a save, undo or restore waits for the one
+ * before it, so the page never conflicts with itself.
+ */
+export class SaveFlow {
+	saving = $state(false);
+	/** Bumped by everything that changed the saved settings. */
+	savedAt = $state(0);
+	conflict: Conflict | null = $state.raw(null);
+	/** A conflict that was cancelled: nothing is saved by itself until the next edit. */
+	held: Conflict | null = $state.raw(null);
+	/** The settings before each save, newest last. */
+	private undoable: { saved: string; what: string }[] = $state.raw([]);
+	/** The next save's toast instead of the change itself ("Restored the settings…"). */
+	note: string | null = null;
+
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	private queue: Promise<unknown> = Promise.resolve();
+
+	constructor(private page: SaveFlowPage) {}
+
+	get canUndo() {
+		return this.undoable.length > 0;
+	}
+
+	private inTurn<T>(task: () => Promise<T>): Promise<T> {
+		const run = this.queue.then(task);
+		this.queue = run.catch(() => {});
+		return run;
+	}
+
+	/** After every edit: the wait before saving starts over. */
+	edited() {
+		this.held = null;
+		this.schedule();
+	}
+
+	private schedule(ms = 450) {
+		clearTimeout(this.timer);
+		this.timer = setTimeout(() => this.autosave(), ms);
+	}
+
+	stop() {
+		clearTimeout(this.timer);
+	}
+
+	// Changes apply as they're made, as in System Settings: a moment after the last one, or once
+	// a text field is left (never half-typed), and never while a sheet or an alert is open (it
+	// saves when that closes). A change that can't be saved waits, with the bar saying why.
+	private async autosave() {
+		const { editor, blocked, modalOpen, typingIn } = this.page;
+		if (!editor.dirty || this.conflict || this.held) return;
+		if (this.saving || modalOpen()) return this.schedule(400);
+		if (blocked()) return;
+		const field = typingIn();
+		if (field) {
+			// Saved once the field is left or Return commits it.
+			const go = () => {
+				field.removeEventListener('change', go);
+				field.removeEventListener('focusout', go);
+				this.schedule(120);
+			};
+			field.addEventListener('change', go);
+			field.addEventListener('focusout', go);
+			return;
+		}
+		await this.flush();
+	}
+
+	/** Saves whatever is waiting now (⌘S, Lock, Try Again), after a save already on its way. */
+	async flush() {
+		this.stop();
+		this.held = null;
+		await this.inTurn(async () => {
+			if (this.page.editor.dirty && !this.page.blocked() && !this.conflict) await this.save();
+		});
+	}
+
+	private async send(task: () => Promise<SaveOutcome>): Promise<SaveOutcome> {
+		this.saving = true;
+		try {
+			return await task();
+		} finally {
+			this.saving = false;
+		}
+	}
+
+	private async save() {
+		const { editor, describe, notify, send } = this.page;
+		const before = editor.saved;
+		const change = describe();
+		const note = this.note;
+		const { result, error, warnings } = await this.send(send);
+		if (result === 'conflict') {
+			this.ask({ kind: 'save', keep: () => this.keepMine(), cancel: () => {} });
+		} else if (result === 'failed') {
+			notify({ text: error || 'Couldn’t save.', tone: 'error', retry: () => this.flush() });
+		} else if (result === 'saved') {
+			this.note = null;
+			this.savedAt = Date.now();
+			this.undoable = [...this.undoable, { saved: before, what: note ?? change.what }];
+			if (warnings?.length) notify({ text: warnings.join(' '), tone: 'warn', undo: true });
+			else if (note || change.weighty) notify({ text: note ?? change.what, undo: true });
+			else notify(null);
+		}
+	}
+
+	/** Steps back one save, or drops an edit that isn't saved yet (that one came last). */
+	undo(): Promise<void> {
+		this.stop();
+		return this.inTurn(async () => {
+			const { editor, blocked, notify, send } = this.page;
+			if (this.conflict) return;
+			if (editor.dirty) {
+				this.revert();
+				return;
+			}
+			const last = this.undoable.at(-1);
+			if (!last) return;
+			const now = editor.saved;
+			editor.loadUnsaved(JSON.parse(last.saved));
+			const sent = JSON.stringify(editor.settings);
+			// Only taken off the list once it's undone, and the settings as they are come back
+			// otherwise (unless something was edited meanwhile).
+			const putBack = () => {
+				if (JSON.stringify(editor.settings) === sent) editor.load(JSON.parse(now));
+			};
+			const { result, error, warnings } = blocked()
+				? { result: 'failed' as const, error: 'Couldn’t undo that.', warnings: [] }
+				: await this.send(send);
+			if (result === 'conflict') {
+				this.ask({ kind: 'save', keep: () => this.keepMine(), cancel: putBack });
+			} else if (result === 'saved') {
+				this.undoable = this.undoable.slice(0, -1);
+				this.savedAt = Date.now();
+				notify(
+					warnings?.length
+						? { text: warnings.join(' '), tone: 'warn' }
+						: { text: undidText(last.what) }
+				);
+			} else if (result !== 'signed-out') {
+				putBack();
+				notify({ text: error || 'Couldn’t undo that.', tone: 'error', retry: () => this.undo() });
+			}
+		});
+	}
+
+	/** Drops the edits that aren't saved. */
+	revert() {
+		this.stop();
+		this.note = null;
+		this.held = null;
+		this.page.editor.discard();
+	}
+
+	/** Brings back an earlier version, which can be undone. Whether it did. */
+	restore(version: number, when: string): Promise<boolean> {
+		this.stop();
+		return this.inTurn(() => this.restoreNow(version, when));
+	}
+
+	private async restoreNow(version: number, when: string): Promise<boolean> {
+		const { editor, load, notify, restore } = this.page;
+		if (this.conflict) return false;
+		const before = editor.saved;
+		const { result, error, warnings } = await this.send(() => restore(version));
+		if (result === 'conflict') {
+			this.ask({
+				kind: 'restore',
+				keep: () =>
+					this.inTurn(async () => {
+						// From what the other device saved, so that's what Undo goes back to.
+						await this.loadFresh();
+						await this.restoreNow(version, when);
+					}),
+				cancel: () => {}
+			});
+			return false;
+		}
+		if (result !== 'saved') {
+			if (result === 'failed')
+				notify({
+					text: error || 'Couldn’t restore that version.',
+					tone: 'error',
+					retry: () => this.restore(version, when)
+				});
+			return false;
+		}
+		this.note = null;
+		this.held = null;
+		const restored = this.page.version();
+		this.undoable = [...this.undoable, { saved: before, what: 'Restore' }];
+		await load();
+		// Someone saved in between: going back past that would take their changes along.
+		if (this.page.version() !== restored) this.undoable = [];
+		this.savedAt = Date.now();
+		notify(
+			warnings?.length
+				? { text: warnings.join(' '), tone: 'warn', undo: true }
+				: { text: `Restored the settings from ${when}`, undo: true }
+		);
+		return true;
+	}
+
+	private ask(conflict: Conflict) {
+		this.held = null;
+		this.conflict = conflict;
+	}
+
+	/** Shows the question again after Cancel. */
+	review() {
+		if (this.held) this.ask(this.held);
+	}
+
+	cancelConflict() {
+		const conflict = this.conflict;
+		this.conflict = null;
+		conflict?.cancel();
+		if (this.page.editor.dirty) this.held = conflict;
+	}
+
+	/** Shows what the other device saved; the edits, and undoing earlier ones, go. */
+	reload(): Promise<void> {
+		this.conflict = null;
+		return this.inTurn(() => this.loadFresh());
+	}
+
+	async keepConflict() {
+		const conflict = this.conflict;
+		this.conflict = null;
+		await conflict?.keep();
+	}
+
+	private async loadFresh() {
+		this.undoable = [];
+		this.revert();
+		await this.page.load();
+	}
+
+	// The other device's settings become what these edits are made on: Undo then brings those back.
+	private keepMine() {
+		return this.inTurn(async () => {
+			const { editor, blocked, notify, rebase } = this.page;
+			this.undoable = [];
+			if (!(await rebase())) {
+				notify({ text: 'Couldn’t save.', tone: 'error', retry: () => this.flush() });
+				return;
+			}
+			if (editor.dirty && !blocked()) await this.save();
+		});
+	}
+
+	/** Loads a settings file as edits to save; false when it matches what's saved. */
+	loadFile(settings: ServerSettings): boolean {
+		const { editor } = this.page;
+		editor.loadUnsaved(settings);
+		if (editor.dirty) this.note = 'Restored the settings from the file';
+		return editor.dirty;
+	}
+}
+
+// "Progress bar: off" undone reads "Progress bar turned back on"; anything else "Undid …".
+function undidText(what: string) {
+	const m = /^(.+): (on|off)$/.exec(what);
+	return m ? `${m[1]} turned back ${m[2] === 'on' ? 'off' : 'on'}` : `Undid ${what}`;
+}

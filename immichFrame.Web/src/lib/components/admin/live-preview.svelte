@@ -142,12 +142,42 @@
 	const text = $derived(general.primaryColor || '#f5deb3');
 	const box = $derived(general.secondaryColor || '#000000');
 	const style = $derived(get('style'));
+	// What each CSS unit is worth on the stage, and the browser's size for each keyword. Anything
+	// else (calc(…)) is shown at the usual size.
+	const unitPx: Record<string, number> = {
+		px: 1,
+		rem: 16,
+		em: 16,
+		'%': 0.16,
+		pt: 4 / 3,
+		pc: 16,
+		in: 96,
+		cm: 96 / 2.54,
+		mm: 9.6 / 2.54,
+		q: 2.4 / 2.54,
+		vw: STAGE_W / 100,
+		vh: STAGE_H / 100,
+		vmin: STAGE_H / 100,
+		vmax: STAGE_W / 100
+	};
+	const keywordPx: Record<string, number> = {
+		'xx-small': 9,
+		'x-small': 10,
+		small: 13,
+		medium: 16,
+		large: 18,
+		'x-large': 24,
+		'xx-large': 32,
+		'xxx-large': 48,
+		smaller: 13.3,
+		larger: 19.2
+	};
 	// The frame's root font size in px, from any size it takes ("20px", "1.3rem", "110%").
 	const base = $derived.by(() => {
-		const m = /^([0-9]+(?:\.[0-9]+)?)(px|rem|em|%)$/.exec(general.baseFontSize ?? '');
-		if (!m) return 16;
-		const n = Number(m[1]);
-		return m[2] === 'px' ? n : m[2] === '%' ? (n * 16) / 100 : n * 16;
+		const size = (general.baseFontSize ?? '').toLowerCase();
+		const m = /^([0-9]*\.?[0-9]+)([a-z%]+)$/.exec(size);
+		const px = m ? Number(m[1]) * (unitPx[m[2]] ?? 0) : keywordPx[size];
+		return px || 16;
 	});
 	const fit = $derived(get('imageFill') ? 'object-cover' : 'object-contain');
 	const zoom = $derived(!!get('imageZoom'));

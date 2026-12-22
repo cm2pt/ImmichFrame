@@ -3,7 +3,7 @@
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
 	import InlineConfirm from './inline-confirm.svelte';
-	import { isWebAddress, withScheme } from './admin-library.svelte';
+	import { commitConnection, isWebAddress, withScheme } from './admin-library.svelte';
 	import { nameKey } from './admin-rules';
 	import PageCard from './page-card.svelte';
 
@@ -77,7 +77,10 @@
 	function commitReplace() {
 		if (!editingKey || !hasSavedKey) return;
 		const key = newKey.trim();
-		if (key) account.apiKey = key;
+		if (key) {
+			account.apiKey = key;
+			commitConnection(account);
+		}
 		newKey = '';
 		editingKey = false;
 	}
@@ -105,6 +108,7 @@
 		const v = path.trim();
 		account.apiKeyFile = v || null;
 		if (v) account.apiKey = null;
+		commitConnection(account);
 	}
 </script>
 
@@ -118,7 +122,10 @@
 		type="url"
 		value={account.immichServerUrl}
 		oninput={(v) => (account.immichServerUrl = v)}
-		onchange={(v) => (account.immichServerUrl = withScheme(v))}
+		onchange={(v) => {
+			account.immichServerUrl = withScheme(v);
+			commitConnection(account);
+		}}
 		invalid={badAddress}
 		describedby={badAddress ? `${uid}-address` : undefined}
 	/>
@@ -200,6 +207,7 @@
 			oninput={(v) => (account.apiKey = v)}
 			onchange={(v) => {
 				if (v.trim()) account.apiKeyFile = null;
+				commitConnection(account);
 			}}
 		/>
 	{/if}

@@ -2,6 +2,7 @@
  * Rules the page and the server share (SettingsService has the same lists), so a value one
  * accepts is never refused by the other.
  */
+import { localeKey } from '$lib/utils/frame-locale';
 
 const colourNames = new Set(
 	'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent'.split(
@@ -9,11 +10,11 @@ const colourNames = new Set(
 	)
 );
 
-/** A colour the frame can paint: #rgb(a) / #rrggbb(aa), rgb()/hsl(), or a CSS colour name. */
+/** A colour the frame can paint: #rgb(a) / #rrggbb(aa), a CSS colour function, or a CSS colour name. */
 export function isColour(v: string): boolean {
 	return (
 		/^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v) ||
-		/^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\([^)]*\)$/.test(v) ||
+		/^([rR][gG][bB][aA]?|[hH][sS][lL][aA]?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)$/.test(v) ||
 		(/^[A-Za-z]+$/.test(v) && colourNames.has(v.toLowerCase()))
 	);
 }
@@ -24,16 +25,23 @@ const languages = new Set(
 	)
 );
 
-/** A language the frame has a locale for: "pt", "ptBR" or "pt-BR" (one hyphen, after the language). */
-export function isLanguage(value: string): boolean {
-	return (
-		languages.has(value) ||
-		(/^[a-z]{2,3}-[A-Za-z]+$/.test(value) && languages.has(value.replace('-', '')))
-	);
-}
+// What OpenWeatherMap calls languages date-fns names differently (Czech is its "cz"): the weather
+// follows them, and the frame's dates stay in English.
+const weatherLanguages = new Set(['al', 'cz', 'kr', 'la', 'no', 'sp', 'ua']);
 
-/** A CSS size the frame can use: "17px", "1.2rem", "110%". */
-export const isTextSize = (value: string) => /^[0-9]+(\.[0-9]+)?(px|rem|em|%)$/.test(value);
+/** A language the frame has: "pt", "ptBR", "pt-BR" or OpenWeatherMap's "pt_br" (one separator,
+ * after the language), or one only the weather has. */
+export const isLanguage = (value: string) =>
+	languages.has(value) ||
+	weatherLanguages.has(value) ||
+	(/^[a-z]{2,3}[-_][A-Za-z]{2,}$/.test(value) && languages.has(localeKey(value)));
+
+/** A CSS font size, which is what the frame hands it to: "17px", "1.5vw", "large", "calc(…)". */
+export const isTextSize = (value: string) =>
+	/^[\0-\x7f]*$/.test(value) &&
+	/^(([0-9]+(\.[0-9]+)?|\.[0-9]+)(px|rem|em|%|pt|pc|in|cm|mm|q|ex|ch|[sld]?v[wh]|[sld]?vmin|[sld]?vmax)|(xx-|x-)?(small|large)|xxx-large|medium|smaller|larger|(calc|clamp|min|max)\([^;{}]+\))$/i.test(
+		value
+	);
 
 /**
  * A web address the frame and the server both read the same way: http(s)://, a host made of

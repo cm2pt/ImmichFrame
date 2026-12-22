@@ -152,7 +152,8 @@ function value(key: string, raw: string): string {
 				.map((p) => (p.trim() === 'State' ? 'region' : p.trim().toLowerCase()))
 				.join(', ')
 		);
-	if (key === 'RefreshAlbumPeopleInterval') return raw === '1' ? '1 hour' : `${raw} hours`;
+	if (key === 'RefreshAlbumPeopleInterval')
+		return raw === '0' ? 'every request' : raw === '1' ? '1 hour' : `${raw} hours`;
 	// As the rows show them: the frame reads 0 days ahead as today, and 0 days kept as none.
 	if (key === 'CalendarDaysAhead') return Number(raw) <= 1 ? 'Today' : `Next ${raw} days`;
 	if (key === 'RenewImagesDuration')
