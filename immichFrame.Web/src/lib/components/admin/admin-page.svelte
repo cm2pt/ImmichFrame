@@ -187,7 +187,7 @@
 					? `Couldn’t save: “${settingLabel(unreadable)}” has a value the server can’t read.`
 					: '') ||
 				noConnection;
-			return { result: 'failed', error };
+			return { result: 'failed', error, refused: res.status == 400 };
 		} catch {
 			return { result: 'failed', error: noConnection };
 		}
@@ -199,6 +199,9 @@
 			if (res.status == 409) return { result: 'conflict' };
 			if (res.status == 401) return signedOut();
 			if (res.status == 200) return { result: 'saved', warnings: res.data.warnings ?? [] };
+			// Not in the history any more, or not usable: said as the server puts it.
+			if (res.status == 400 || res.status == 404)
+				return { result: 'failed', error: res.data.detail ?? undefined, refused: true };
 		} catch {
 			// said below
 		}

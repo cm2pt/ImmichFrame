@@ -7,6 +7,8 @@ export interface SaveOutcome {
 	result: 'saved' | 'invalid' | 'conflict' | 'signed-out' | 'failed';
 	/** Why it failed, in words. */
 	error?: string;
+	/** The server won't take these settings: trying again gets the same answer. */
+	refused?: boolean;
 	/** Accounts it reconnected that can't be reached. */
 	warnings?: string[];
 }
@@ -67,8 +69,8 @@ export class SaveFlow {
 	conflict: Conflict | null = $state.raw(null);
 	/** A conflict that was cancelled: nothing is saved by itself until the next edit. */
 	held: Conflict | null = $state.raw(null);
-	/** The settings before each save, newest last. */
-	private undoable: { saved: string; what: string }[] = $state.raw([]);
+	/** The settings before each save, and the version they were, newest last. */
+	private undoable: { saved: string; version: number | null; what: string }[] = $state.raw([]);
 	/** The next save's toast instead of the change itself ("Restored the settings…"). */
 	note: string | null = null;
 
@@ -109,7 +111,9 @@ export class SaveFlow {
 		const { editor, blocked, modalOpen, typingIn } = this.page;
 		if (!editor.dirty || this.conflict || this.held) return;
 		if (this.saving || modalOpen()) return this.schedule(400);
-		if (blocked()) return;
+		// Not every fix is an edit (deleting a wrong letter from a time format goes back to what the
+		// settings had), so it looks again until it can.
+		if (blocked()) return this.schedule(400);
 		const field = typingIn();
 		if (field) {
 			// Saved once the field is left or Return commits it.
@@ -132,6 +136,7 @@ export class SaveFlow {
 		await this.inTurn(async () => {
 			if (this.page.editor.dirty && !this.page.blocked() && !this.conflict) await this.save();
 		});
+		if (this.page.blocked()) this.schedule();
 	}
 
 	private async send(task: () => Promise<SaveOutcome>): Promise<SaveOutcome> {
@@ -145,7 +150,7 @@ export class SaveFlow {
 
 	private async save() {
 		const { editor, describe, notify, send } = this.page;
-		const before = editor.saved;
+		const before = { saved: editor.saved, version: this.versionNumber() };
 		const change = describe();
 		const note = this.note;
 		const { result, error, warnings } = await this.send(send);
@@ -156,7 +161,7 @@ export class SaveFlow {
 		} else if (result === 'saved') {
 			this.note = null;
 			this.savedAt = Date.now();
-			this.undoable = [...this.undoable, { saved: before, what: note ?? change.what }];
+			this.undoable = [...this.undoable, { ...before, what: note ?? change.what }];
 			if (warnings?.length) notify({ text: warnings.join(' '), tone: 'warn', undo: true });
 			else if (note || change.weighty) notify({ text: note ?? change.what, undo: true });
 			else notify({ text: 'Saved', undo: true, quiet: true });
@@ -183,10 +188,13 @@ export class SaveFlow {
 			const putBack = () => {
 				if (JSON.stringify(editor.settings) === sent) editor.load(JSON.parse(now));
 			};
-			const { result, error, warnings } = blocked()
-				? { result: 'failed' as const, error: 'Couldn’t undo that.', warnings: [] }
+			const { result, error, warnings, refused }: SaveOutcome = blocked()
+				? { result: 'failed', refused: true }
 				: await this.send(send);
-			if (result === 'conflict') {
+			if (refused) {
+				putBack();
+				await this.undoByRestoring(last);
+			} else if (result === 'conflict') {
 				this.ask({ kind: 'save', keep: () => this.keepMine(), cancel: putBack });
 			} else if (result === 'saved') {
 				this.undoable = this.undoable.slice(0, -1);
@@ -200,6 +208,64 @@ export class SaveFlow {
 				putBack();
 				notify({ text: error || 'Couldn’t undo that.', tone: 'error', retry: () => this.undo() });
 			}
+		});
+	}
+
+	/**
+	 * Undoes to settings that can't be saved as they are: an unusual value from a config file, which
+	 * was changed since. As a version the server had, it takes them back whole (all but the admin
+	 * password, which restoring never changes).
+	 */
+	private async undoByRestoring({ version, what }: { version: number | null; what: string }) {
+		const { notify, restore } = this.page;
+		const { result, error, warnings, refused }: SaveOutcome =
+			version === null
+				? { result: 'failed', refused: true }
+				: await this.send(() => restore(version));
+		if (result === 'conflict') {
+			this.ask({
+				kind: 'restore',
+				keep: () => this.restoreOver(version!, 'before that change'),
+				cancel: () => {}
+			});
+		} else if (result === 'saved') {
+			this.undoable = this.undoable.slice(0, -1);
+			await this.loadRestored();
+			notify(
+				warnings?.length ? { text: warnings.join(' '), tone: 'warn' } : { text: undidText(what) }
+			);
+		} else if (refused) {
+			// It will never work: the steps before it can still be undone.
+			this.undoable = this.undoable.slice(0, -1);
+			notify({ text: `Couldn’t undo “${what}”. ${error ?? ''}`.trim(), tone: 'warn' });
+		} else if (result === 'failed') {
+			notify({ text: error || 'Couldn’t undo that.', tone: 'error', retry: () => this.undo() });
+		}
+	}
+
+	/** The version number in the page's ETag ("12" or W/"12"). */
+	private versionNumber() {
+		const digits = /\d+/.exec(this.page.version() ?? '');
+		return digits ? Number(digits[0]) : null;
+	}
+
+	/** Shows what was just restored. */
+	private async loadRestored() {
+		this.note = null;
+		this.held = null;
+		const restored = this.page.version();
+		await this.page.load();
+		// Someone saved in between: going back past that would take their changes along.
+		if (this.page.version() !== restored) this.undoable = [];
+		this.savedAt = Date.now();
+	}
+
+	/** Restores over another device's changes. */
+	private restoreOver(version: number, when: string) {
+		return this.inTurn(async () => {
+			// From what the other device saved, so that's what Undo goes back to.
+			await this.loadFresh();
+			await this.restoreNow(version, when);
 		});
 	}
 
@@ -218,19 +284,14 @@ export class SaveFlow {
 	}
 
 	private async restoreNow(version: number, when: string): Promise<boolean> {
-		const { editor, load, notify, restore } = this.page;
+		const { editor, notify, restore } = this.page;
 		if (this.conflict) return false;
-		const before = editor.saved;
+		const before = { saved: editor.saved, version: this.versionNumber() };
 		const { result, error, warnings } = await this.send(() => restore(version));
 		if (result === 'conflict') {
 			this.ask({
 				kind: 'restore',
-				keep: () =>
-					this.inTurn(async () => {
-						// From what the other device saved, so that's what Undo goes back to.
-						await this.loadFresh();
-						await this.restoreNow(version, when);
-					}),
+				keep: () => this.restoreOver(version, when),
 				cancel: () => {}
 			});
 			return false;
@@ -244,14 +305,8 @@ export class SaveFlow {
 				});
 			return false;
 		}
-		this.note = null;
-		this.held = null;
-		const restored = this.page.version();
-		this.undoable = [...this.undoable, { saved: before, what: 'Restore' }];
-		await load();
-		// Someone saved in between: going back past that would take their changes along.
-		if (this.page.version() !== restored) this.undoable = [];
-		this.savedAt = Date.now();
+		this.undoable = [...this.undoable, { ...before, what: 'Restore' }];
+		await this.loadRestored();
 		notify(
 			warnings?.length
 				? { text: warnings.join(' '), tone: 'warn', undo: true }
@@ -305,6 +360,7 @@ export class SaveFlow {
 				return;
 			}
 			if (editor.dirty && !blocked()) await this.save();
+			else this.schedule();
 		});
 	}
 

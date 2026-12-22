@@ -15,7 +15,14 @@ function setup() {
 	const server = { versions: [settings(10)], fail: false, delay: 0, requests: 0 };
 	let version = 1;
 	const toasts: FlowToast[] = [];
-	const page = { blocked: false, modal: false, weighty: true };
+	const page = {
+		blocked: false,
+		modal: false,
+		weighty: true,
+		/** Settings a save is refused for (a restore isn't), and a history without old versions. */
+		refuses: (() => false) as (doc: ServerSettings) => boolean,
+		forgotten: false
+	};
 	const put = async (next: () => ServerSettings) => {
 		server.requests++;
 		const from = version;
@@ -35,11 +42,15 @@ function setup() {
 		editor,
 		send: async () => {
 			const sent = editor.snapshot();
+			if (page.refuses(sent)) return { result: 'failed', refused: true };
 			const result = await put(() => sent);
 			if (result === 'saved') editor.markSaved(sent);
 			return { result };
 		},
-		restore: async (v) => ({ result: await put(() => server.versions[v - 1]) }),
+		restore: async (v) =>
+			page.forgotten
+				? { result: 'failed', refused: true }
+				: { result: await put(() => server.versions[v - 1]) },
 		load,
 		rebase: async () => {
 			editor.rebase(server.versions.at(-1)!);
@@ -96,6 +107,55 @@ describe('SaveFlow', () => {
 		t.edit({ interval: 20 });
 		await wait();
 		expect(t.toasts).toEqual([{ text: 'Saved', undo: true, quiet: true }]);
+		await Promise.all([t.flow.undo(), wait()]);
+		expect(t.now()?.interval).toBe(10);
+	});
+
+	// REGRESSION: a value that was wrong for a moment stopped the changes made meanwhile from ever
+	// being saved: putting it right isn't an edit when the settings never had the wrong one.
+	it('saves once what blocked it is gone, without another edit', async () => {
+		const t = setup();
+		t.page.blocked = true;
+		t.edit({ interval: 20 });
+		await wait();
+		await t.flow.flush(); // ⌘S meanwhile
+		expect(t.server.requests).toBe(0);
+		t.page.blocked = false;
+		await wait();
+		expect(t.now()?.interval).toBe(20);
+	});
+
+	// REGRESSION: back to a value only a config file can have (0 seconds), Undo was refused each
+	// time, and nothing before it could be undone either.
+	it('undoes to a value that can only be restored', async () => {
+		const t = setup();
+		t.edit({ interval: 0 });
+		await wait();
+		t.edit({ interval: 20 });
+		await wait();
+		t.page.refuses = (doc) => doc.General?.interval === 0;
+		await Promise.all([t.flow.undo(), wait()]);
+		expect(t.now()?.interval).toBe(0);
+		expect(t.editor.settings.General?.interval).toBe(0);
+		expect(t.editor.dirty).toBe(false);
+		expect(t.toasts.at(-1)?.tone).toBeUndefined();
+		await Promise.all([t.flow.undo(), wait()]);
+		expect(t.now()?.interval).toBe(10);
+		expect(t.flow.canUndo).toBe(false);
+	});
+
+	it('steps past an undo the server never takes, and says which', async () => {
+		const t = setup();
+		t.edit({ interval: 20 });
+		await wait();
+		t.edit({ interval: 30 });
+		await wait();
+		t.page.refuses = (doc) => doc.General?.interval === 20;
+		t.page.forgotten = true;
+		await Promise.all([t.flow.undo(), wait()]);
+		expect(t.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'Couldn’t undo “a change”.' });
+		expect(t.toasts.at(-1)?.retry).toBeUndefined();
+		expect(t.editor.settings.General?.interval).toBe(30);
 		await Promise.all([t.flow.undo(), wait()]);
 		expect(t.now()?.interval).toBe(10);
 	});
