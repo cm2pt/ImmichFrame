@@ -15,13 +15,18 @@ public class AccountSearchPool(
     ImmichApi immichApi,
     IAccountSettings accountSettings,
     Func<string>? order = null,
-    Random? random = null) : IAssetPool
+    Random? random = null,
+    CancellationToken replaced = default) : IAssetPool
 {
     /// <summary>Immich's largest page for a metadata search.</summary>
     internal const int DeckPageSize = 1000;
 
     /// <summary>A cap on the deck, so a huge library can't hold the server's memory.</summary>
     internal const int MaxDeckSize = 250_000;
+
+    /// <summary>Deleted photos one call skips before it settles for what it has; the next call goes on
+    /// from there. A key that lost its access answers "gone" for every photo in the deck.</summary>
+    public const int MaxMissesPerCall = 100;
 
     private readonly Random _random = random ?? Random.Shared;
     private readonly SemaphoreSlim _deckLock = new(1, 1);
@@ -90,14 +95,15 @@ public class AccountSearchPool(
         await _deckLock.WaitAsync(ct);
         try
         {
-            // A peek (advance=false) works on local copies and never moves the screens' place.
-            // When it runs past the end it builds the next round and keeps it in _nextDeck, so the
-            // round the screens get is the one the admin previewed.
+            // Everything works on local copies until the photos are in hand, so a request that fails
+            // (Immich down, busy, refusing the key) leaves the screens' place where it was. A peek
+            // (advance=false) never moves it.
             var deck = _deckOrder == currentOrder ? _deck : null;
             var position = deck == null ? 0 : _position;
+            var misses = 0;
             // A deck that was emptied once, or a library with no matches, gives up after one rebuild.
             var rebuilt = false;
-            while (dealt.Count < requested)
+            while (dealt.Count < requested && misses < MaxMissesPerCall)
             {
                 if (deck == null || position >= deck.Count)
                 {
@@ -106,22 +112,25 @@ public class AccountSearchPool(
                         break;
                     }
 
-                    deck = _nextDeck != null && _nextDeckOrder == currentOrder
-                        ? _nextDeck
-                        : await BuildDeck(currentOrder, filter, ct);
-                    position = 0;
-                    rebuilt = true;
-                    if (advance)
+                    // Looking at the start of a round by date takes its first page only.
+                    if (!advance && NextDeckFor(currentOrder) == null && currentOrder != SlideshowOrders.Shuffle
+                        && await PeekFirstPage(requested - dealt.Count, currentOrder, filter, ct) is { } firstPage)
                     {
-                        _nextDeck = null;
-                        _nextDeckOrder = null;
+                        dealt.AddRange(firstPage);
+                        break;
                     }
-                    else
+
+                    // A new round is kept in _nextDeck until it's dealt from: the round the screens get
+                    // is the one the admin previewed, and a failed request doesn't build it twice.
+                    if (NextDeckFor(currentOrder) == null)
                     {
-                        _nextDeck = deck;
+                        _nextDeck = await BuildDeck(currentOrder, filter, ct);
                         _nextDeckOrder = currentOrder;
                     }
 
+                    deck = _nextDeck!;
+                    position = 0;
+                    rebuilt = true;
                     if (deck.Count == 0)
                     {
                         break;
@@ -129,10 +138,10 @@ public class AccountSearchPool(
                 }
 
                 var batch = deck.Skip(position).Take(requested - dealt.Count).ToList();
+                var assets = await FetchAssets(batch, ct);
                 position += batch.Count;
-                var assets = await Task.WhenAll(batch.Select(id => FetchAsset(id, ct)));
-                // Photos deleted since the deck was built are skipped.
-                dealt.AddRange(assets.OfType<AssetResponseDto>());
+                misses += batch.Count - assets.Count;
+                dealt.AddRange(assets);
             }
 
             if (advance)
@@ -140,6 +149,17 @@ public class AccountSearchPool(
                 _deck = deck;
                 _deckOrder = currentOrder;
                 _position = position;
+                if (rebuilt)
+                {
+                    _nextDeck = null;
+                    _nextDeckOrder = null;
+                }
+            }
+            else if (rebuilt && deck!.Count == 0)
+            {
+                // Nothing matched: the screens look again rather than being dealt an empty round.
+                _nextDeck = null;
+                _nextDeckOrder = null;
             }
         }
         finally
@@ -150,45 +170,71 @@ public class AccountSearchPool(
         return dealt;
     }
 
+    private List<Guid>? NextDeckFor(string currentOrder) => _nextDeckOrder == currentOrder ? _nextDeck : null;
+
+    /// <summary>
+    /// The first photos of a round by date, from one page of the library instead of all of it. Null
+    /// when that page isn't enough (photos in it are gone), for the whole deck to answer.
+    /// </summary>
+    private async Task<List<AssetResponseDto>?> PeekFirstPage(int requested, string currentOrder, SearchFilter filter, CancellationToken ct)
+    {
+        var (ids, cursor, page) = await SearchPage(currentOrder, filter, null, null, ct);
+        var hasMore = cursor != null || page != null;
+        var assets = await FetchAssets(ids.Take(requested).ToList(), ct);
+        return assets.Count == requested || (!hasMore && ids.Count <= requested) ? assets : null;
+    }
+
+    private async Task<List<AssetResponseDto>> FetchAssets(List<Guid> ids, CancellationToken ct) =>
+        (await Task.WhenAll(ids.Select(id => FetchAsset(id, ct)))).OfType<AssetResponseDto>().ToList();
+
+    /// <summary>The photo, or null when it was deleted since the deck was built. Immich answers 400 for
+    /// an asset that is missing or not the account's. Anything else (401, 429, 502…) is Immich's
+    /// trouble, not the photo's, and is thrown.</summary>
     private async Task<AssetResponseDto?> FetchAsset(Guid id, CancellationToken ct)
     {
         try
         {
             return await immichApi.GetAssetInfoAsync(id, null, null, ct);
         }
-        catch (ApiException)
+        catch (ApiException ex) when (ex.StatusCode is 400 or 404)
         {
             return null;
         }
     }
 
-    private async Task<List<Guid>> BuildDeck(string currentOrder, SearchFilter filter, CancellationToken ct)
+    private async Task<(List<Guid> Ids, string? Cursor, long? Page)> SearchPage(
+        string currentOrder, SearchFilter filter, string? cursor, long? page, CancellationToken ct)
     {
         var direction = currentOrder == SlideshowOrders.NewestFirst ? AssetOrder.Desc : AssetOrder.Asc;
+        var response = await immichApi.SearchAssetsAsync(null, null, new MetadataSearchDto
+        {
+            Filter = filter,
+            Size = DeckPageSize,
+            // Not the deprecated Order field: Immich rejects it next to Filter/OrderBy.
+            OrderBy = new SearchOrder { Field = SearchOrderField.FileCreatedAt, Direction = direction },
+            Cursor = cursor,
+            Page = page
+        }, ct);
+
+        var ids = (response?.Assets?.Items ?? []).Select(a => a.Id).ToList();
+        var nextCursor = response?.Assets?.NextCursor;
+        long? nextPage = nextCursor == null && long.TryParse(response?.Assets?.NextPage, out var next) ? next : null;
+        return ids.Count == 0 ? (ids, null, null) : (ids, nextCursor, nextPage);
+    }
+
+    private async Task<List<Guid>> BuildDeck(string currentOrder, SearchFilter filter, CancellationToken ct)
+    {
+        // A pool that was replaced (an account changed) stops reading the library: nobody will see
+        // the deck it's building.
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, replaced);
         var ids = new List<Guid>();
         string? cursor = null;
         long? page = null;
         do
         {
-            var response = await immichApi.SearchAssetsAsync(null, null, new MetadataSearchDto
-            {
-                Filter = filter,
-                Size = DeckPageSize,
-                // Not the deprecated Order field: Immich rejects it next to Filter/OrderBy.
-                OrderBy = new SearchOrder { Field = SearchOrderField.FileCreatedAt, Direction = direction },
-                Cursor = cursor,
-                Page = page
-            }, ct);
-
-            var items = response?.Assets?.Items ?? [];
-            ids.AddRange(items.Select(a => a.Id));
-
-            cursor = response?.Assets?.NextCursor;
-            page = cursor == null && long.TryParse(response?.Assets?.NextPage, out var next) ? next : null;
-            if (items.Count == 0)
-            {
-                break;
-            }
+            cts.Token.ThrowIfCancellationRequested();
+            (var pageIds, cursor, page) = await SearchPage(currentOrder, filter, cursor, page, cts.Token);
+            ids.AddRange(pageIds);
         } while ((cursor != null || page != null) && ids.Count < MaxDeckSize);
 
         if (ids.Count > MaxDeckSize)

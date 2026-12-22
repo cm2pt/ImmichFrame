@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ImmichFrame.Core.Logic;
 
-public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
+public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IReplaceableLogic, IDisposable
 {
     private readonly FrozenDictionary<IAccountSettings, IAccountImmichFrameLogic> _accountToDelegate;
     private readonly IServerSettings _serverSettings;
@@ -66,6 +66,14 @@ public class MultiImmichFrameLogicDelegate : IImmichFrameLogic, IDisposable
 
     public Task SendWebhookNotification(IWebhookNotification notification) =>
         WebhookHelper.SendWebhookNotification(notification, _serverSettings.GeneralSettings.Webhook);
+
+    public void OnReplaced()
+    {
+        foreach (var accountLogic in _accountToDelegate.Values)
+        {
+            (accountLogic as IReplaceableLogic)?.OnReplaced();
+        }
+    }
 
     public void Dispose()
     {

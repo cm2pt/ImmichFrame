@@ -8,7 +8,8 @@ namespace ImmichFrame.Core.Logic;
 /// <summary>
 /// Delegates to an inner <see cref="IImmichFrameLogic"/> that is rebuilt whenever the
 /// account settings change, so account changes apply without a restart. The previous
-/// instance is disposed after a grace delay to let in-flight requests finish.
+/// instance is disposed after a grace delay to let in-flight requests finish; only a deck it's
+/// still building is given up at once, and the request that wanted it asks the new instance.
 /// </summary>
 public class ReloadingImmichFrameLogic : IImmichFrameLogic, IDisposable
 {
@@ -48,6 +49,8 @@ public class ReloadingImmichFrameLogic : IImmichFrameLogic, IDisposable
             old = Interlocked.Exchange(ref _inner, _innerFactory());
         }
 
+        (old as IReplaceableLogic)?.OnReplaced();
+
         if (old is IDisposable disposable)
         {
             var delay = _disposeGraceDelay;
@@ -71,11 +74,27 @@ public class ReloadingImmichFrameLogic : IImmichFrameLogic, IDisposable
         }
     }
 
-    public Task<AssetResponseDto?> GetNextAsset() => _inner.GetNextAsset();
+    /// <summary>Runs on the current instance, and again on the next one if it was replaced and gave up.</summary>
+    private async Task<T> OnCurrent<T>(Func<IImmichFrameLogic, Task<T>> call)
+    {
+        while (true)
+        {
+            var inner = _inner;
+            try
+            {
+                return await call(inner);
+            }
+            catch (OperationCanceledException) when (!ReferenceEquals(inner, _inner))
+            {
+            }
+        }
+    }
 
-    public Task<IEnumerable<AssetResponseDto>> GetAssets() => _inner.GetAssets();
+    public Task<AssetResponseDto?> GetNextAsset() => OnCurrent(logic => logic.GetNextAsset());
 
-    public Task<IEnumerable<AssetResponseDto>> PeekAssets() => _inner.PeekAssets();
+    public Task<IEnumerable<AssetResponseDto>> GetAssets() => OnCurrent(logic => logic.GetAssets());
+
+    public Task<IEnumerable<AssetResponseDto>> PeekAssets() => OnCurrent(logic => logic.PeekAssets());
 
     public Task<AssetResponseDto> GetAssetInfoById(Guid assetId) => _inner.GetAssetInfoById(assetId);
 

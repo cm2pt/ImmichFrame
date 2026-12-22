@@ -334,8 +334,7 @@ public class AccountSearchPoolTests
                     }
                 };
             });
-        _api.Setup(a => a.GetAssetInfoAsync(It.IsAny<Guid>(), null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid id, string _, string _, CancellationToken _) => new AssetResponseDto { Id = id });
+        SetupLibraryAssets();
         return ids;
     }
 
@@ -451,6 +450,114 @@ public class AccountSearchPoolTests
         _api.Verify(a => a.SearchAssetsAsync(It.IsAny<string>(), It.IsAny<string>(),
             It.Is<MetadataSearchDto>(d => d.OrderBy.Direction == AssetOrder.Desc), It.IsAny<CancellationToken>()), Times.AtLeastOnce);
     }
+
+    private void SetupAssetFailure(int status, params Guid[] ids)
+    {
+        foreach (var id in ids)
+        {
+            _api.Setup(a => a.GetAssetInfoAsync(id, null, null, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new ApiException("failed", status, null, null, null));
+        }
+    }
+
+    private int AssetRequests() =>
+        _api.Invocations.Count(i => i.Method.Name == nameof(ImmichApi.GetAssetInfoAsync));
+
+    private int LibraryReads() =>
+        _api.Invocations.Count(i => i.Method.Name == nameof(ImmichApi.SearchAssetsAsync));
+
+    // REGRESSION: every error counted as "photo deleted", so an outage walked the whole deck and
+    // the slideshow lost its place.
+    [TestCase(401)]
+    [TestCase(429)]
+    [TestCase(502)]
+    public async Task Deck_ImmichFailing_Throws_AndKeepsItsPlace(int status)
+    {
+        var ids = SetupLibrary(9);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+        await pool.GetAssets(2);
+        SetupAssetFailure(status, ids.ToArray());
+        var before = AssetRequests();
+
+        Assert.ThrowsAsync<ApiException>(() => pool.GetAssets(2));
+        Assert.That(AssetRequests() - before, Is.EqualTo(2), "it stops at the first batch");
+
+        SetupLibraryAssets();
+        Assert.That((await pool.GetAssets(2)).Select(a => a.Id), Is.EqualTo(ids.Skip(2).Take(2)));
+    }
+
+    // The round a failed request had built is dealt by the next one, not built again.
+    [Test]
+    public async Task Deck_FailingRightAfterABuild_KeepsTheDeck()
+    {
+        var ids = SetupLibrary(3);
+        var pool = OrderedPool(SlideshowOrders.Shuffle);
+        SetupAssetFailure(502, ids.ToArray());
+        Assert.ThrowsAsync<ApiException>(() => pool.GetAssets(1));
+        SetupLibraryAssets();
+
+        await pool.GetAssets(1);
+
+        Assert.That(LibraryReads(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Deck_ManyDeletedPhotos_StopsAndGoesOnFromThereNextTime()
+    {
+        var ids = SetupLibrary(AccountSearchPool.MaxMissesPerCall + 3);
+        SetupAssetFailure(404, ids.Take(AccountSearchPool.MaxMissesPerCall).ToArray());
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+
+        Assert.That(await pool.GetAssets(1), Is.Empty);
+        Assert.That(AssetRequests(), Is.EqualTo(AccountSearchPool.MaxMissesPerCall));
+
+        Assert.That((await pool.GetAssets(1)).Single().Id, Is.EqualTo(ids[AccountSearchPool.MaxMissesPerCall]));
+    }
+
+    // Each account change starts a new pool, and the admin's preview peeks at it: by date that
+    // takes one page, not the whole library.
+    [Test]
+    public async Task Peek_ByDate_ReadsOnePage_AndMatchesWhatComesNext()
+    {
+        var ids = SetupLibrary(9);
+        SetupAssetFailure(400, ids[0]);
+        var pool = OrderedPool(SlideshowOrders.OldestFirst);
+
+        var peeked = (await pool.PeekAssets(1)).Select(a => a.Id).ToList();
+        Assert.That(peeked, Is.EqualTo(new[] { ids[1] }), "a deleted photo falls back to the whole deck");
+        SetupLibraryAssets();
+
+        pool = OrderedPool(SlideshowOrders.OldestFirst);
+        var before = LibraryReads();
+        peeked = (await pool.PeekAssets(3)).Select(a => a.Id).ToList();
+
+        Assert.That(LibraryReads() - before, Is.EqualTo(1));
+        Assert.That(peeked, Is.EqualTo((await pool.GetAssets(3)).Select(a => a.Id)));
+    }
+
+    [Test]
+    public void Replaced_StopsBuildingItsDeck()
+    {
+        SetupLibrary(9);
+        using var replaced = new CancellationTokenSource();
+        _api.Setup(a => a.SearchAssetsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<MetadataSearchDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, MetadataSearchDto _, CancellationToken _) =>
+            {
+                replaced.Cancel();
+                return new SearchResponseDto
+                {
+                    Assets = new SearchAssetResponseDto { Items = [new AssetResponseDto { Id = Guid.NewGuid() }], NextCursor = "more" }
+                };
+            });
+        var pool = new AccountSearchPool(_cache.Object, _api.Object, _settings.Object, () => SlideshowOrders.Shuffle, replaced: replaced.Token);
+
+        Assert.That(async () => await pool.GetAssets(1), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(LibraryReads(), Is.EqualTo(1));
+    }
+
+    private void SetupLibraryAssets() =>
+        _api.Setup(a => a.GetAssetInfoAsync(It.IsAny<Guid>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, string _, string _, CancellationToken _) => new AssetResponseDto { Id = id });
 
     private void VerifyRandom(Func<RandomSearchDto, bool> match) =>
         _api.Verify(a => a.SearchRandomAsync(It.Is<RandomSearchDto>(dto => match(dto)), It.IsAny<CancellationToken>()), Times.Once);

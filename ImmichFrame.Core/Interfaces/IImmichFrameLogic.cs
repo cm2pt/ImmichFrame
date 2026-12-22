@@ -31,6 +31,14 @@ namespace ImmichFrame.Core.Interfaces
 
     }
 
+    /// <summary>Logic that can stop its long reads once new settings have replaced it.</summary>
+    public interface IReplaceableLogic
+    {
+        /// <summary>Another instance took over: gives up reading the library (those requests end as
+        /// cancelled). Everything else keeps working for the requests still running.</summary>
+        void OnReplaced();
+    }
+
     public interface IAccountSelectionStrategy
     {
         Task<(IAccountImmichFrameLogic, AssetResponseDto)?> GetNextAsset();
