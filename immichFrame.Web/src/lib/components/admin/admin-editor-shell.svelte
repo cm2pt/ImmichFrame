@@ -1071,7 +1071,7 @@
 					aria-label="Change not saved"
 					aria-live="polite"
 				>
-					<div class="min-w-0 flex-1">
+					<div class="min-w-[10rem] flex-1">
 						<p class="text-[0.8125rem] font-semibold">Not saved</p>
 						{#if !barProblems.length}
 							<p
@@ -1096,7 +1096,7 @@
 							</p>
 						{/if}
 					</div>
-					<div class="flex shrink-0 gap-2">
+					<div class="ml-auto flex shrink-0 gap-2">
 						<Btn
 							variant="outline"
 							color="secondary"
