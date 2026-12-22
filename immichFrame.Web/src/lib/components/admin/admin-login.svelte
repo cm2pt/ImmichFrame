@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Glyph from './glyph.svelte';
+	import WelcomePage from './welcome-page.svelte';
 
 	interface Props {
 		error?: string;
@@ -27,20 +28,9 @@
 	});
 </script>
 
-<!-- Like signing in to iCloud.com: the app's icon, a title, one field with its own arrow. -->
-<div
-	class="mx-auto flex min-h-[80dvh] max-w-sm flex-col items-center justify-center px-4 text-center"
->
-	<img src="/logo.svg" alt="" class="h-16 w-16" />
-	<h1 class="mt-5 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">
-		Sign in to ImmichFrame
-	</h1>
-	<p class="text-label-2 mt-1.5 text-[0.9375rem]">Enter the admin password to change the frame.</p>
-
+<WelcomePage title="Sign in to ImmichFrame" message="Enter the admin password to change the frame.">
 	<form class="mt-7 w-full" onsubmit={submit}>
-		<div
-			class="bg-group flex items-center rounded-[12px] p-1 pl-4 shadow-[0_0_0_1px_rgb(0_0_0/0.12)] focus-within:shadow-[0_0_0_1px_color-mix(in_oklab,var(--if-accent-fill)_70%,transparent)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.16)]"
-		>
+		<div class="if-entry bg-group flex items-center rounded-[12px] p-1 pl-4">
 			<input
 				use:focusOnMount
 				bind:this={field}
@@ -51,7 +41,7 @@
 				aria-invalid={!!error || undefined}
 				aria-describedby="admin-login-message"
 				bind:value={password}
-				class="h-10 min-w-0 flex-1 bg-transparent text-[1.0625rem] outline-none placeholder:text-[#8e8e93]"
+				class="h-10 min-w-0 flex-1 bg-transparent text-[1.0625rem] outline-none"
 			/>
 			<button
 				type="submit"
@@ -77,4 +67,4 @@
 	<p class="text-label-2 mt-6 text-[0.8125rem]">
 		Forgot it? Whoever runs ImmichFrame can reset it.
 	</p>
-</div>
+</WelcomePage>

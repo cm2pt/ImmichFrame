@@ -1,15 +1,5 @@
 <script lang="ts">
-	import {
-		Alert,
-		Button,
-		Card,
-		CardBody,
-		Field,
-		HelperText,
-		PasswordInput,
-		Text
-	} from '@immich/ui';
-	import AdminBrand from './admin-brand.svelte';
+	import WelcomePage from './welcome-page.svelte';
 
 	interface Props {
 		error?: string;
@@ -29,34 +19,55 @@
 		if (!canSubmit) return;
 		onsetup(password);
 	}
+	function focusOnMount(node: HTMLInputElement) {
+		node.focus();
+	}
+	const field =
+		'h-11 w-full min-w-0 bg-transparent pr-4 text-[1.0625rem] outline-none focus-visible:outline-none';
 </script>
 
-<Card class="mx-auto mt-24 max-w-md">
-	<CardBody>
-		<form class="flex flex-col gap-4" onsubmit={submit}>
-			<AdminBrand subtitle="Welcome" />
+<WelcomePage
+	title="Create a Password"
+	message="It protects these settings: you’ll enter it to change the frame."
+>
+	<form class="mt-7 w-full" onsubmit={submit}>
+		<!-- Two rows in one group, as in the password sheets of iOS Settings. -->
+		<div class="if-entry bg-group rounded-[12px] py-1 pl-4 text-left">
+			<input
+				use:focusOnMount
+				type="password"
+				autocomplete="new-password"
+				placeholder="Password"
+				aria-label="Password"
+				bind:value={password}
+				class={field}
+			/>
+			<input
+				type="password"
+				autocomplete="new-password"
+				placeholder="Password again"
+				aria-label="Password again"
+				aria-invalid={mismatch || undefined}
+				aria-describedby="admin-setup-message"
+				bind:value={confirmation}
+				class="border-sep border-t {field}"
+			/>
+		</div>
+		<p
+			id="admin-setup-message"
+			class="mt-3 min-h-5 text-[0.8125rem] text-[#d70015] dark:text-[#ff6961]"
+			role="alert"
+		>
+			{mismatch ? 'The passwords don’t match.' : error}
+		</p>
+		<button
+			type="submit"
+			disabled={!canSubmit}
+			class="mt-3 min-h-11 w-full rounded-full px-6 text-[1.0625rem] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {canSubmit
+				? 'bg-accent'
+				: 'bg-fill text-label-2'}">Continue</button
+		>
+	</form>
 
-			<Text class="text-label-2" size="small">
-				Choose a password for the admin UI. You will use it to sign in from now on, and you can
-				configure your Immich accounts right after.
-			</Text>
-
-			<Field label="Admin password">
-				<PasswordInput autocomplete="new-password" autofocus bind:value={password} />
-			</Field>
-
-			<Field label="Repeat password" invalid={mismatch}>
-				<PasswordInput autocomplete="new-password" bind:value={confirmation} />
-				{#if mismatch}
-					<HelperText color="danger">The passwords do not match.</HelperText>
-				{/if}
-			</Field>
-
-			{#if error}
-				<Alert color="danger">{error}</Alert>
-			{/if}
-
-			<Button type="submit" fullWidth disabled={!canSubmit}>Get started</Button>
-		</form>
-	</CardBody>
-</Card>
+	<p class="text-label-2 mt-6 text-[0.8125rem]">Next, you’ll connect your Immich account.</p>
+</WelcomePage>
