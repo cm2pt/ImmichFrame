@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { settingsForExport } from '$lib/components/admin/settings-file';
 import * as adminApi from './admin';
 
 const json = (body: unknown, status = 200) =>
@@ -40,6 +41,23 @@ describe('account checks', () => {
 			expect(body).not.toHaveProperty('apiKey');
 			expect(body.apiKeyFile).toBe('/k');
 		}
+	});
+
+	// REGRESSION: a restored backup holds every unset setting as null, which the server refuses
+	// for an on/off setting: Photos said the connection had failed until the page was reloaded.
+	it('never sends a setting that isn’t set, as after restoring a backup', async () => {
+		fetchMock.mockResolvedValue(json({ success: true }));
+		const restored = {
+			...settingsForExport({ General: {}, Accounts: [family] }).Accounts![0],
+			apiKey: family.apiKey
+		};
+		expect(restored.showFavorites).toBe(null);
+		await adminApi.testAccount(restored);
+		await adminApi.getAccountLibrary(restored);
+		await adminApi.countMatchingAssets(restored);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+		for (const [, init] of fetchMock.mock.calls)
+			expect(JSON.parse(String((init as RequestInit).body))).toEqual(family);
 	});
 });
 
