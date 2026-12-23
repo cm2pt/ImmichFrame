@@ -119,6 +119,24 @@ describe('recheckLibraries', () => {
 		expect(peekLibrary(account)?.state).toBe('ready');
 	});
 
+	// REGRESSION: while a container is stopped or updated its name can't be found, and some proxies
+	// answer 404. The page took both for a wrong address and never asked again.
+	it.each([
+		'Can’t find immich:2283. Check the server address.',
+		'immich:2283 answered, but it isn’t an Immich server. Check the address; Immich usually listens on port 2283.'
+	])('notices that Immich is back after “%s”', async (message) => {
+		library({ success: false, message });
+		const account = { immichServerUrl: `http://away-${message.length}`, apiKey: 'k' };
+		loadLibraries([account]);
+		await vi.waitFor(() => expect(peekLibrary(account)?.state).toBe('error'));
+
+		check({ success: true });
+		library({ success: true, albums: [], people: [], tags: [] });
+		await recheckLibraries([account]);
+		await settled();
+		expect(peekLibrary(account)?.state).toBe('ready');
+	});
+
 	it('learns nothing about Immich when ImmichFrame itself doesn’t answer', async () => {
 		const account = await opened('http://frame-down');
 		vi.spyOn(adminApi, 'testAccount').mockRejectedValue(new TypeError('Failed to fetch'));

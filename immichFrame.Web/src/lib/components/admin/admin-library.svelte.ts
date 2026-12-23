@@ -1,7 +1,7 @@
 import type { ServerAccountSettings } from '$lib/immichFrameApi';
 import * as adminApi from '$lib/services/admin';
 import { SvelteMap } from 'svelte/reactivity';
-import { worthRetrying } from './account-messages';
+import { troubleOf } from './account-messages';
 import { cleanName, isWebLink, nameKey } from './admin-rules';
 
 export interface LibraryItem {
@@ -119,7 +119,9 @@ export async function recheckLibraries(accounts: ServerAccountSettings[]) {
 		accounts.map(async (account) => {
 			const library = peekLibrary(account);
 			if (!askable(account) || !library) return;
-			if (library.state !== 'ready' && !worthRetrying(library.message)) return;
+			if (library.state === 'loading') return;
+			const trouble = troubleOf(library.message, account.apiKeyFile);
+			if (library.state === 'error' && (trouble === 'key' || trouble === 'keyFile')) return;
 			const res = await adminApi.testAccount(account).catch(() => null);
 			// Anything else is ImmichFrame's own trouble, and says nothing about Immich.
 			if (res?.status === 200 && !!res.data.success !== (library.state === 'ready'))
