@@ -1,6 +1,7 @@
 import type { ServerAccountSettings } from '$lib/immichFrameApi';
 import * as adminApi from '$lib/services/admin';
 import { SvelteMap } from 'svelte/reactivity';
+import { worthRetrying } from './account-messages';
 import { cleanName, isWebLink, nameKey } from './admin-rules';
 
 export interface LibraryItem {
@@ -107,6 +108,26 @@ export function refreshLibrary(account: ServerAccountSettings) {
 	load(cache.get(key) ?? newLibrary(key), account, key);
 }
 
+/**
+ * Has Immich stopped, or come back, since the libraries were read? A light check per account; one
+ * whose answer disagrees with its library has the library read again. Quietly: what's shown stays
+ * until the new answer is in. Troubles only a person can fix (a refused key, an unreadable key
+ * file) wait for Try Again.
+ */
+export async function recheckLibraries(accounts: ServerAccountSettings[]) {
+	await Promise.all(
+		accounts.map(async (account) => {
+			const library = peekLibrary(account);
+			if (!askable(account) || !library) return;
+			if (library.state !== 'ready' && !worthRetrying(library.message)) return;
+			const res = await adminApi.testAccount(account).catch(() => null);
+			// Anything else is ImmichFrame's own trouble, and says nothing about Immich.
+			if (res?.status === 200 && !!res.data.success !== (library.state === 'ready'))
+				load(library, account, connectionKey(account), true);
+		})
+	);
+}
+
 function newLibrary(key: string): AccountLibrary {
 	const library: AccountLibrary = $state({
 		state: 'loading',
@@ -138,11 +159,18 @@ export function refusal(res: { status: number; data?: unknown }): string {
 	return UNREACHABLE;
 }
 
-function load(library: AccountLibrary, account: ServerAccountSettings, key: string) {
+function load(
+	library: AccountLibrary,
+	account: ServerAccountSettings,
+	key: string,
+	quietly = false
+) {
 	if (inFlight.has(key)) return;
 	inFlight.add(key);
-	library.state = 'loading';
-	library.message = undefined;
+	if (!quietly) {
+		library.state = 'loading';
+		library.message = undefined;
+	}
 	adminApi
 		.getAccountLibrary({
 			immichServerUrl: account.immichServerUrl,
@@ -179,8 +207,14 @@ function load(library: AccountLibrary, account: ServerAccountSettings, key: stri
 				? data.tags.map((t) => ({ id: t.name ?? '', name: t.name ?? '' }))
 				: null;
 			library.message = data.message ?? undefined;
-			// A partial answer is still useful: show what came back.
-			const partial = !!(data.albums?.length || data.people?.length || data.tags?.length);
+			// A partial answer is still useful: show what came back. A photo count alone means the
+			// frame can show photos.
+			const partial = !!(
+				data.albums?.length ||
+				data.people?.length ||
+				data.tags?.length ||
+				data.totalAssets != null
+			);
 			library.state = data.success || partial ? 'ready' : 'error';
 			if (library.state === 'error') failedAt.set(key, Date.now());
 		})

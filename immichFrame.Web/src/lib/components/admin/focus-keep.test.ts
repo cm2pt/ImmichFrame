@@ -8,6 +8,7 @@ import {
 	focusLost,
 	initialFocusIn,
 	markFocus,
+	openerOrTitle,
 	restoreFocus,
 	type FocusDocument,
 	WAITING
@@ -137,6 +138,19 @@ describe('keeping focus when the page re-renders', () => {
 	it('marks nothing for <body>', () => {
 		const doc = new FakeDocument();
 		expect(markFocus(asElement(doc.body), asElement(doc.body))).toBeNull();
+	});
+});
+
+describe('openerOrTitle', () => {
+	// REGRESSION: Add with a second account opens that account, so the button that opened the
+	// sheet was gone and focus fell to <body>.
+	it('goes back to what opened the sheet, or to the title once that’s gone', () => {
+		const add = el('button', { id: 'photos-add-account' });
+		const heading = title();
+		const doc = new FakeDocument(heading, add);
+		expect(openerOrTitle(asDocument<FocusDocument>(doc), 'photos-add-account')).toBe(add);
+		doc.remove(add);
+		expect(openerOrTitle(asDocument<FocusDocument>(doc), 'photos-add-account')).toBe(heading);
 	});
 });
 

@@ -15,7 +15,13 @@
 	import { hashOf, pages, parsePlace, type PageId, type Place } from './admin-place';
 	import { invalidFormats } from './format-presets';
 	import type { AdminEditor } from './admin-editor.svelte';
-	import { accountLabel, libraryFor, loadLibraries, peekLibrary } from './admin-library.svelte';
+	import {
+		accountLabel,
+		libraryFor,
+		loadLibraries,
+		peekLibrary,
+		recheckLibraries
+	} from './admin-library.svelte';
 	import {
 		editShortcut,
 		fieldHasOwnRedo,
@@ -494,6 +500,8 @@
 		screensUnknown = status !== 200;
 		if (res?.status === 200) {
 			countLive(res.data);
+			// Immich may have stopped, or come back, since the page opened.
+			if (!document.hidden) void recheckLibraries(liveAccounts);
 			// The server answers again: a save that couldn't reach it goes now.
 			engine.retry();
 		}

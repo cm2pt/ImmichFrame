@@ -248,6 +248,17 @@
 			!library.tags
 		);
 	};
+	// Which accounts can't be reached. When that changes while the page is open (Immich stopped, or
+	// it's back), the counts are asked for again, and a check that failed is made again.
+	let outOfReach = $derived(accounts.map((_, i) => unreachable(i)).join());
+	$effect(() => {
+		void outOfReach;
+		untrack(() =>
+			statuses.forEach((status, i) => {
+				if (!unreachable(i) && !status?.testing && status?.success === false) test(i);
+			})
+		);
+	});
 	// Why an account can't be read, as its page says it: the latest check's answer when it
 	// failed, else what its library lookup said.
 	const failure = (i: number) => {
@@ -273,6 +284,7 @@
 	);
 	$effect(() => {
 		void retries;
+		void outOfReach;
 		const list: ServerAccountSettings[] = JSON.parse(countKey);
 		// Only this run may write the counts: an older, slower answer must not overwrite a newer
 		// one. Removed or disconnected accounts lose their old number at once.

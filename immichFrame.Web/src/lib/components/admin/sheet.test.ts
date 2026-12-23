@@ -66,6 +66,24 @@ const buttons = (busy: boolean, disabled = false) =>
 	].map((m) => m[0]);
 
 describe('a sheet’s confirm button', () => {
+	// Two branches changed this button, one for how it's drawn and one for when it can be pressed:
+	// Add Anyway is plain in the nav bar and at the bottom, and the photos page asks for it.
+	it('Add Anyway is drawn as a plain button in both places', () => {
+		const drawn = (plain: boolean) =>
+			[
+				...render(Sheet, {
+					props: {
+						title: 'Add Immich Account',
+						onclose: () => {},
+						confirm: { label: 'Add Anyway', plain, onconfirm: () => {} },
+						children
+					}
+				}).body.matchAll(/<button[^>]*>Add Anyway<\/button>/g)
+			].map((m) => /font-semibold|bg-accent/.test(m[0]));
+		expect(drawn(true)).toEqual([false, false]);
+		expect(drawn(false)).toEqual([true, true]);
+	});
+
 	// REGRESSION: Add was disabled while “Verifying…”, so pressing it (or Return) dropped keyboard
 	// and VoiceOver focus to <body> until the check came back.
 	it('stays focusable while it works: aria-disabled, not disabled', () => {

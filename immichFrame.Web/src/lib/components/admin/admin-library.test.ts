@@ -4,11 +4,16 @@ import {
 	libraryFor,
 	loadLibraries,
 	peekLibrary,
+	recheckLibraries,
 	refreshLibrary,
 	refusal,
 	signedInAs,
 	type AccountLibrary
 } from './admin-library.svelte';
+
+// (Node's types aren't installed, so the module name isn't a literal.)
+const fs = 'node:fs';
+const { readFileSync } = await import(/* @vite-ignore */ fs);
 
 const answer = (data: object) => ({ status: 200, data, headers: new Headers() }) as never;
 
@@ -67,6 +72,96 @@ describe('account libraries', () => {
 		expect(peekLibrary(account)?.message).toBe('ImmichFrame can’t read the key file.');
 		expect(refusal({ status: 500 })).toBe('Couldn’t reach the ImmichFrame server.');
 	});
+});
+
+describe('recheckLibraries', () => {
+	const down = { success: false, message: 'ImmichFrame can’t connect to Immich at http://home.' };
+	const library = (data: object) =>
+		vi.mocked(adminApi.getAccountLibrary).mockResolvedValue(answer(data));
+	const check = (data: object) => vi.spyOn(adminApi, 'testAccount').mockResolvedValue(answer(data));
+	const settled = () => new Promise((done) => setTimeout(done));
+
+	async function opened(address: string) {
+		const account = { immichServerUrl: address, apiKey: 'k' };
+		loadLibraries([account]);
+		await vi.waitFor(() => expect(peekLibrary(account)?.state).toBe('ready'));
+		vi.mocked(adminApi.getAccountLibrary).mockClear();
+		return account;
+	}
+
+	// REGRESSION: with Immich stopped while the page was open, the status card went on saying
+	// "Showing Photos": the libraries were only read when the page opened.
+	it('notices that Immich stopped, and that it’s back', async () => {
+		const account = await opened('http://stops');
+		check({ success: true });
+		await recheckLibraries([account]);
+		expect(adminApi.getAccountLibrary).not.toHaveBeenCalled();
+
+		check(down);
+		library(down);
+		const asked = recheckLibraries([account]);
+		// Nothing blinks while it asks.
+		expect(peekLibrary(account)?.state).toBe('ready');
+		await asked;
+		await settled();
+		expect(peekLibrary(account)).toMatchObject({
+			state: 'error',
+			albums: null,
+			message: down.message
+		});
+
+		check({ success: true });
+		library({ success: true, albums: [], people: [], tags: [] });
+		await recheckLibraries([account]);
+		await settled();
+		expect(peekLibrary(account)?.state).toBe('ready');
+	});
+
+	it('learns nothing about Immich when ImmichFrame itself doesn’t answer', async () => {
+		const account = await opened('http://frame-down');
+		vi.spyOn(adminApi, 'testAccount').mockRejectedValue(new TypeError('Failed to fetch'));
+		await recheckLibraries([account]);
+		vi.spyOn(adminApi, 'testAccount').mockResolvedValue({ status: 502, data: null } as never);
+		await recheckLibraries([account]);
+		await settled();
+		expect(adminApi.getAccountLibrary).not.toHaveBeenCalled();
+		expect(peekLibrary(account)?.state).toBe('ready');
+	});
+
+	// A key Immich refused, or a key file that can't be read, won't get better by asking: only
+	// Try Again (or another key) does.
+	it('leaves what only a person can fix alone', async () => {
+		library({ success: false, message: 'Immich didn’t accept the API key.' });
+		const account = { immichServerUrl: 'http://refused-key', apiKey: 'k' };
+		loadLibraries([account]);
+		await vi.waitFor(() => expect(peekLibrary(account)?.state).toBe('error'));
+		const asked = check({ success: true });
+		await recheckLibraries([account]);
+		expect(asked).not.toHaveBeenCalled();
+	});
+
+	it('goes along with each look at the screens', () => {
+		const shell: string = readFileSync(
+			new URL('admin-editor-shell.svelte', import.meta.url),
+			'utf8'
+		);
+		const asking = shell.slice(shell.indexOf('async function askScreens'));
+		expect(asking.slice(0, asking.indexOf('\n\t}'))).toContain('recheckLibraries(liveAccounts)');
+	});
+});
+
+// A key that may show photos but not list albums still works: its photos are on the frame.
+it('a key that can’t list anything, but can show photos, isn’t broken', async () => {
+	vi.mocked(adminApi.getAccountLibrary).mockResolvedValue(
+		answer({
+			success: false,
+			totalAssets: 12,
+			message: 'albums: The API key is missing the permission album.read.'
+		})
+	);
+	const account = { immichServerUrl: 'http://photos-only', apiKey: 'k' };
+	refreshLibrary(account);
+	await vi.waitFor(() => expect(peekLibrary(account)?.state).toBe('ready'));
 });
 
 describe('signedInAs', () => {
