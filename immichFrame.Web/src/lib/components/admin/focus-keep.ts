@@ -105,6 +105,13 @@ export function firstShown(doc: FocusDocument, ...ids: (string | null | undefine
 	return null;
 }
 
+/** Where focus goes back to when a sheet closes: the control that opened it, else (its action
+ * took the page elsewhere: Add with a second account opens that account) the title of the
+ * screen now on show, as on landing on any screen. */
+export function openerOrTitle(doc: FocusDocument, id: string): HTMLElement | null {
+	return firstShown(doc, id) ?? pageTitle(doc);
+}
+
 /** What to focus first in a sheet: the element with this id, or, for a row that holds a field
  * (a FieldRow carries the id on its row), the first field or control inside it. */
 export function initialFocusIn(doc: FocusDocument, id: string): HTMLElement | null {

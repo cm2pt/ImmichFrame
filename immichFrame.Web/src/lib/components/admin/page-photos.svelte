@@ -26,6 +26,7 @@
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 	import Sheet from './sheet.svelte';
+	import { openerOrTitle } from './focus-keep';
 	import AccountPhotos from './account-photos.svelte';
 	import Glyph from './glyph.svelte';
 	import Monogram from './monogram.svelte';
@@ -542,7 +543,7 @@
 {#if draft}
 	<Sheet
 		title="Add Immich Account"
-		returnFocusTo="photos-add-account"
+		returnFocusTo={() => openerOrTitle(document, 'photos-add-account')}
 		onclose={closeDraft}
 		confirm={{
 			label: verifying

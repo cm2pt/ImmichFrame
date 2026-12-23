@@ -2,7 +2,7 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { sheetMotion } from './motion';
-	import { holdFocus } from './modal-focus';
+	import { holdFocus, type FocusReturn } from './modal-focus';
 	import { focusLost, nextRequired, pressFromField, returnAction } from './sheet-default';
 	import { initialFocusIn } from './focus-keep';
 
@@ -10,7 +10,7 @@
 		title: string;
 		onclose: () => void;
 		/** id of the element that opened the sheet, to focus again when it closes. */
-		returnFocusTo?: string;
+		returnFocusTo?: FocusReturn;
 		children: Snippet;
 		/** Buttons for the bottom of the desktop sheet; defaults to a prominent Done. */
 		actions?: Snippet;
