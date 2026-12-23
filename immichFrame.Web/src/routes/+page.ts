@@ -2,7 +2,12 @@ import * as api from '$lib/immichFrameApi';
 import { setBearer } from '$lib';
 import { AdminUiState } from '$lib/immichFrameApi';
 import { configStore } from '$lib/stores/config.store.js';
-import { clientIdentifierStore } from '$lib/stores/persist.store';
+import {
+	authSecretStore,
+	clientIdentifierStore,
+	typedOverSecretStore
+} from '$lib/stores/persist.store';
+import { secretToUse } from '$lib/utils/frame-address';
 import { redirect } from '@sveltejs/kit';
 import { get } from 'svelte/store';
 import type { PageLoad } from './$types';
@@ -11,6 +16,15 @@ export const load: PageLoad = async ({ url }) => {
 	const clientParam = url.searchParams.get('client');
 	if (clientParam) {
 		clientIdentifierStore.set(clientParam);
+	}
+
+	const secret = secretToUse(
+		url.searchParams.get('authsecret'),
+		get(authSecretStore),
+		get(typedOverSecretStore)
+	);
+	if (secret) {
+		authSecretStore.set(secret);
 	}
 
 	// The secret goes on this first request too: without it a screen with the right secret

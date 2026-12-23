@@ -13,7 +13,7 @@ Apple does not allow WebViews for tvOS. This app mimics the WebView look with na
 ### iOS (iPhone, iPad, Mac with Apple Silicon)
 ImmichFrame is available on the [Apple App Store][app-store-link] for iOS 17+ (iPad 6th gen and newer). Also supports [Remote Control](https://immichframe.dev/docs/getting-started/apps#remote-control)
 
-You can alternatively "install" ImmichFrame as a PWA by opening in a browser and going to Share Menu-Add to Homescreen.
+You can alternatively "install" ImmichFrame as a PWA by opening in a browser and going to Share Menu-Add to Homescreen. The icon opens the address you added it from, so open the frame's link with its name and secret first.
 
 See also: [ImmichFrame Apple repository][github-apple-repo]
 

@@ -2,7 +2,7 @@
 	import * as api from '$lib/index';
 	import ProgressBar from '$lib/components/elements/progress-bar.svelte';
 	import { slideshowStore } from '$lib/stores/slideshow.store';
-	import { clientIdentifierStore, authSecretStore } from '$lib/stores/persist.store';
+	import { clientIdentifierStore } from '$lib/stores/persist.store';
 	import { onDestroy, onMount, setContext, tick } from 'svelte';
 	import OverlayControls from '../elements/overlay-controls.svelte';
 	import AssetComponent from '../elements/asset-component.svelte';
@@ -13,9 +13,9 @@
 	import Clock from '../elements/clock.svelte';
 	import Appointments from '../elements/appointments.svelte';
 	import LoadingElement from '../elements/LoadingElement.svelte';
-	import { page } from '$app/state';
 	import { ProgressBarLocation, ProgressBarStatus } from '../elements/progress-bar.types';
 	import { isImageAsset, isVideoAsset } from '$lib/constants/asset-type';
+	import { reloadDue } from '$lib/utils/frame-address';
 
 	interface AssetsState {
 		assets: [string, api.AssetResponseDto, api.AssetFaceResponseDto[], api.AlbumResponseDto[]][];
@@ -58,6 +58,7 @@
 	let error: boolean = $state(false);
 	let infoVisible: boolean = $state(false);
 	let authError: boolean = $state(false);
+	let secretTypedAt = 0;
 	let errorMessage: string = $state('');
 	let assetsState: AssetsState = $state({
 		assets: [],
@@ -77,13 +78,6 @@
 	let settingsInterval: number;
 
 	let cursorVisible = $state(true);
-
-	const authsecret = page.url.searchParams.get('authsecret');
-
-	if (authsecret && authsecret != $authSecretStore) {
-		authSecretStore.set(authsecret);
-		api.init();
-	}
 
 	const hideCursor = () => {
 		cursorVisible = false;
@@ -436,7 +430,7 @@
 
 		// 30 second reload on error
 		refreshInterval = window.setInterval(() => {
-			if (error) window.location.reload();
+			if (reloadDue(error, secretTypedAt, Date.now())) window.location.reload();
 		}, RELOAD_ON_ERROR_MS);
 
 		unsubscribeRestart = restartProgress.subscribe((value) => {
@@ -504,7 +498,11 @@
 
 <section class="fixed grid h-dvh-safe w-screen bg-black" class:cursor-none={!cursorVisible}>
 	{#if error}
-		<ErrorElement {authError} message={errorMessage} />
+		<ErrorElement
+			{authError}
+			message={errorMessage}
+			ontyping={() => (secretTypedAt = Date.now())}
+		/>
 	{:else if displayingAssets}
 		<div class="absolute h-screen w-screen">
 			<AssetComponent

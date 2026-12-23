@@ -24,3 +24,5 @@ function generateGUID() {
 
 export const clientIdentifierStore = persistStore('clientIdentifier', generateGUID());
 export const authSecretStore = persistStore('authSecret', null);
+// The secret in this screen's address that was typed over here (see secretToUse).
+export const typedOverSecretStore = persistStore('typedOverSecret', null);

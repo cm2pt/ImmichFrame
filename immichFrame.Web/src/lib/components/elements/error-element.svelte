@@ -1,18 +1,22 @@
 <script lang="ts">
-	import { authSecretStore } from '$lib/stores/persist.store';
+	import { page } from '$app/state';
+	import { authSecretStore, typedOverSecretStore } from '$lib/stores/persist.store';
 	interface Props {
 		message?: string;
 		authError?: boolean;
+		/** Someone is entering the secret. */
+		ontyping?: () => void;
 	}
 
 	let authSecret: string = $state('');
 	function Authenticate() {
 		if (!authSecret) return;
+		typedOverSecretStore.set(page.url.searchParams.get('authsecret') ?? '');
 		authSecretStore.set(authSecret);
 		location.reload();
 	}
 
-	let { message = '', authError: authError = false }: Props = $props();
+	let { message = '', authError: authError = false, ontyping }: Props = $props();
 	let retryMessage = $derived(
 		!authError
 			? 'The page will automatically refresh every 30 seconds until a connection is re-established.'
@@ -47,6 +51,8 @@
 				class="text-center bg-transparent border-gray-400 border-2"
 				placeholder="add secret..."
 				bind:value={authSecret}
+				onfocus={ontyping}
+				oninput={ontyping}
 			/>
 			<button class="text-xl border-gray-400 border-2 rounded-md p-2 m-2" onclick={Authenticate}
 				>Authenticate</button
