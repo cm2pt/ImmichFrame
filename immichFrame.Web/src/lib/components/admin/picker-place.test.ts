@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placePopover } from './picker-place';
+import { placePopover, pushedBackText } from './picker-place';
 
 const win = { width: 1440, height: 900 };
 const row = (top: number) => ({ top, bottom: top + 40, left: 560 });
@@ -37,5 +37,51 @@ describe('placePopover', () => {
 	it('keeps clear of the left and right edges', () => {
 		expect(placePopover({ top: 300, bottom: 340, left: 1300 }, win).left).toBe(1440 - 352 - 12);
 		expect(placePopover({ top: 300, bottom: 340, left: 0 }, win).left).toBe(12);
+	});
+});
+
+describe('pushedBackText', () => {
+	// REGRESSION: the picker pushed inside the Albums sheet on a phone said a hard-coded “Back”
+	// although “Albums” fitted, unlike every other pushed page.
+	it('says the sheet’s name while it fits', () => {
+		expect(pushedBackText('Albums', { parent: 52, back: 38, room: 110 })).toBe('Albums');
+	});
+
+	it('falls back to Back, then to the chevron alone, as iOS does', () => {
+		expect(pushedBackText('A Very Long Sheet Name', { parent: 180, back: 38, room: 110 })).toBe(
+			'Back'
+		);
+		expect(pushedBackText('Albums', { parent: 52, back: 38, room: 20 })).toBe('');
+		expect(pushedBackText('', { parent: 0, back: 38, room: 110 })).toBe('Back');
+	});
+});
+
+const sources = import.meta.glob(['./item-picker.svelte', './sheet.svelte'], {
+	query: '?raw',
+	import: 'default',
+	eager: true
+}) as Record<string, string>;
+// The class list of the first element after `marker` that has `grid-cols-[1fr_auto_1fr]`.
+const navBar = (text: string, marker: string) =>
+	text
+		.slice(text.indexOf(marker))
+		.match(/class="([^"]*grid-cols-\[1fr_auto_1fr\][^"]*)"/)![1]
+		.split(/\s+/)
+		.filter((c) => c && c !== 'mac:hidden')
+		.sort();
+
+describe('a picker pushed inside a sheet on a phone', () => {
+	// REGRESSION: it dropped the sheet's grabber, hairline and nav-bar height, so the title
+	// jumped when it slid in, and its search field sat inside the card.
+	it('keeps the sheet’s grabber and nav bar', () => {
+		const picker = sources['./item-picker.svelte'];
+		expect(navBar(picker, '{#if pushed}')).toEqual(navBar(sources['./sheet.svelte'], 'grabber'));
+		expect(picker).not.toMatch(/\{#if !pushed\}\s*<span\s+class="mx-auto mt-1\.5 h-\[5px\]/);
+		expect(picker).toMatch(/<span class="mx-auto mt-1\.5 h-\[5px\] w-9/);
+	});
+
+	it('puts the search field on the sheet and the list in a card', () => {
+		const picker = sources['./item-picker.svelte'];
+		expect(picker).toMatch(/\{pushed\s*\? 'bg-group rounded-group mt-3 min-h-0 flex-initial p-2'/);
 	});
 });

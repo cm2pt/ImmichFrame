@@ -4,6 +4,7 @@
 	import { sheetMotion } from './motion';
 	import { holdFocus } from './modal-focus';
 	import { focusLost, nextRequired, pressFromField, returnAction } from './sheet-default';
+	import { initialFocusIn } from './focus-keep';
 
 	interface Props {
 		title: string;
@@ -22,8 +23,14 @@
 			disabled?: boolean;
 			/** Drawn as a plain button, not the default one (Add Anyway): Return doesn't press it. */
 			plain?: boolean;
+			/** Working on it (Verifying…): it can't be pressed, but stays focusable (aria-disabled),
+			 * as a disabled button would drop keyboard and VoiceOver focus to the page. */
+			busy?: boolean;
 			onconfirm: () => void;
 		};
+		/** The id of what to focus when the sheet opens (a field row's id focuses its field);
+		 * by default the sheet itself. */
+		initialFocus?: string;
 		/** Done is off while something in the sheet can't be kept as it is. */
 		doneDisabled?: boolean;
 	}
@@ -36,8 +43,12 @@
 		actions,
 		hideTitle = false,
 		confirm,
-		doneDisabled = false
+		doneDisabled = false,
+		initialFocus
 	}: Props = $props();
+	const confirmNow = () => {
+		if (confirm && !confirm.busy && !confirm.disabled) confirm.onconfirm();
+	};
 
 	let panel: HTMLElement | undefined = $state();
 	let root: HTMLElement | undefined = $state();
@@ -71,7 +82,10 @@
 	}
 
 	$effect(() => {
-		const timer = setTimeout(() => panel?.focus(), 30);
+		const timer = setTimeout(
+			() => ((initialFocus && initialFocusIn(document, initialFocus)) || panel)?.focus(),
+			30
+		);
 		const onKey = (e: KeyboardEvent) => {
 			// A popover inside the sheet (the item picker) answers Escape first and marks it handled:
 			// only that popover closes, as on a Mac.
@@ -157,9 +171,10 @@
 				type="button"
 				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] split:text-[17px] mac:text-[13px] whitespace-nowrap {confirm?.plain
 					? ''
-					: 'font-semibold'} text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
+					: 'font-semibold'} text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 aria-disabled:opacity-35"
 				disabled={confirm ? confirm.disabled : doneDisabled}
-				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
+				aria-disabled={confirm?.busy || undefined}
+				onclick={confirm ? confirmNow : onclose}>{confirm?.label ?? 'Done'}</button
 			>
 		</div>
 		<div class="flex-1 overflow-y-auto px-4 py-5 split:px-5 split:pt-6">
@@ -188,9 +203,10 @@
 					type="button"
 					class="{confirm.plain
 						? 'bg-fill'
-						: 'bg-accent'} h-7 rounded-[6px] px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+						: 'bg-accent'} h-7 rounded-[6px] px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 aria-disabled:opacity-40"
 					disabled={confirm.disabled}
-					onclick={confirm.onconfirm}>{confirm.label}</button
+					aria-disabled={confirm.busy || undefined}
+					onclick={confirmNow}>{confirm.label}</button
 				>
 			{:else}
 				<button

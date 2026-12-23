@@ -3,6 +3,7 @@
 	import { onMount, tick } from 'svelte';
 	import type { RejectedScreenDto, ScreenDto } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
+	import { screensGroupShown } from './screens-view';
 	import AddScreen from './add-screen.svelte';
 	import { describeDevice, relativeTime } from './admin-format';
 	import { cleanName } from './admin-rules';
@@ -227,6 +228,7 @@
 
 <PageCard
 	footer={screens?.length ? 'A screen appears here after it first opens the frame.' : undefined}
+	hidden={!screensGroupShown(screens, rejected.length, !!(error || actionError))}
 >
 	{#if actionError}
 		<p

@@ -8,6 +8,11 @@ describe('a group’s note', () => {
 		expect(body).toMatch(/<p\b[^>]*id="note"[^>]*>\s*Too short\./);
 	});
 
+	it('has an id of its own when none is given, for its only setting to point at', () => {
+		const { body } = render(PageCard, { props: { footer: 'Called each time.' } });
+		expect(body).toMatch(/<p\b[^>]*id="[^"]+-note"[^>]*>\s*Called each time\./);
+	});
+
 	// REGRESSION: Change Password said its errors in grey, where setup says the same ones in red.
 	it('is red when it says what’s wrong', () => {
 		const note = (footerError: boolean) =>

@@ -19,7 +19,7 @@
 
 <AlertDialog
 	title={`Remove ${label}?`}
-	message={removeAccountMessage(savedAccounts, accounts, index)}
+	message={removeAccountMessage(savedAccounts, accounts, index, label)}
 	buttons={[
 		{ label: 'Cancel', role: 'cancel', preferred: true, onclick: oncancel },
 		{ label: 'Remove', role: 'destructive', onclick: onremove }

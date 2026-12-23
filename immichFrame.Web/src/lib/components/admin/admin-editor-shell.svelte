@@ -36,6 +36,8 @@
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
+	import { FocusKeeper, pageTitle, WAITING } from './focus-keep';
+	import { errorSubject, problemSubject, revertedWords, waitingWords } from './save-bar-words';
 
 	interface Props {
 		editor: AdminEditor;
@@ -95,13 +97,50 @@
 			]
 		};
 	}
+	// Replacing the document (an undo, Revert, a restore) re-renders every page's controls, and
+	// focus on one of them would fall to <body>. After an undo or Revert it goes to the control
+	// the change came from; after anything else, back to the same control in its new form; when
+	// that control is gone, to the page title (focus-keep.ts).
+	const keeper = new FocusKeeper(() => document);
+	$effect.pre(() => {
+		void editor.changedKeys;
+		if (untrack(() => editor.dirty)) keeper.edited();
+	});
+	$effect.pre(() => keeper.undoable(engine.undoDepth));
+	$effect.pre(() => {
+		void editor.version;
+		untrack(() => keeper.replacing(engine.undoDepth));
+	});
+	$effect(() => {
+		void editor.version;
+		// Asked again each frame while a sheet or an alert (Reload's) keeps the page inert.
+		let frame = requestAnimationFrame(function settle() {
+			if (keeper.settle() === WAITING) frame = requestAnimationFrame(settle);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+	// Undo (⌘Z, or the toast's): steps back one save, and focus follows the change back.
+	function undo() {
+		const version = editor.version;
+		const undoing = keeper.undoing(editor.dirty);
+		engine.dismiss();
+		void engine.undo().then(() => keeper.undone(undoing, editor.version !== version));
+	}
+	// Undo in the toast: the toast goes, so focus waits on the page title (rather than on a
+	// button that is about to disappear) until the change's control is back.
+	function undoFromToast() {
+		pageTitle(document)?.focus({ preventScroll: true });
+		undo();
+	}
 	// Revert (in the bar while a change can't be saved) puts the settings back as last saved;
-	// the bar goes, so focus lands on the page title rather than on nothing.
+	// the bar goes, so focus waits on the page title, then goes back to the setting, and a short
+	// toast says it happened (VoiceOver reads it).
 	function revert() {
+		const count = editor.changeCount;
+		pageTitle(document)?.focus({ preventScroll: true });
+		keeper.reverting();
 		editor.discard();
-		[...document.querySelectorAll<HTMLElement>('[data-page-title]')]
-			.find((el) => el.getClientRects().length > 0)
-			?.focus({ preventScroll: true });
+		engine.show({ text: revertedWords(count) });
 	}
 
 	// Where you are lives in the URL hash, one level per segment: "#look/captions",
@@ -470,8 +509,7 @@
 				// ⌘Z steps back one save, as in any Mac app (a text field keeps its own undo);
 				// pressed during a save, it waits for it, then undoes it.
 				e.preventDefault();
-				engine.dismiss();
-				engine.undo();
+				undo();
 			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
 				const field = [
 					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
@@ -483,9 +521,14 @@
 				}
 			}
 		};
+		// Where the keyboard is, so an undo can bring focus back to where a change came from.
+		const onFocusIn = (e: FocusEvent) => e.target instanceof Element && keeper.focused(e.target);
+		const onPress = (e: PointerEvent) => e.target instanceof Element && keeper.pressed(e.target);
 		window.addEventListener('popstate', onHash);
 		window.addEventListener('beforeunload', onBeforeUnload);
 		window.addEventListener('keydown', onKey);
+		document.addEventListener('focusin', onFocusIn);
+		document.addEventListener('pointerdown', onPress, true);
 		adminApi
 			.getAdminInfo()
 			.then((res) => {
@@ -500,6 +543,8 @@
 			window.removeEventListener('popstate', onHash);
 			window.removeEventListener('beforeunload', onBeforeUnload);
 			window.removeEventListener('keydown', onKey);
+			document.removeEventListener('focusin', onFocusIn);
+			document.removeEventListener('pointerdown', onPress, true);
 		};
 	});
 
@@ -660,6 +705,8 @@
 	// page included, where the field says it too), with Revert, and Try Again when it may work.
 	let saveFailed = $derived(!paused && barProblems.length === 0 && !!engine.error);
 	let barVisible = $derived(editor.dirty && (barProblems.length > 0 || paused || saveFailed));
+	// Revert puts focus back on the setting the bar came up about.
+	$effect.pre(() => keeper.barShown(barVisible));
 	// The bar and the toast grow with their words (a server's message wraps to three lines on a
 	// small phone), so the page keeps their measured height clear rather than a guess: <main>'s
 	// bottom padding, and scrolling to a control, leave room for whichever is up.
@@ -687,6 +734,23 @@
 				? local(barProblems[0].text)
 				: local(engine.error)
 	);
+	let barHeading = $derived(
+		editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'
+	);
+	// The setting that can't be saved, named briefly with where to fix it, when the setting says
+	// why itself (in red at its row, or a refused key file at its field); otherwise the bar says
+	// the whole sentence (a value from the settings file, the server couldn't be reached).
+	let barSubject = $derived.by(() => {
+		if (paused) return null;
+		if (barProblems.length) {
+			const first = barProblems[0];
+			const name = problemSubject(first);
+			return first.at && name ? { text: local(name), at: first.at } : null;
+		}
+		if (!saveFailed) return null;
+		const about = errorSubject(engine.error, accountNames);
+		return about ? { text: local(about.text), at: about.at } : null;
+	});
 	// What VoiceOver reads: one live region that's always there (a region added along with its
 	// text is often not read), emptied first so the same words twice are read twice.
 	let spoken = $state('');
@@ -1176,35 +1240,48 @@
 				>
 					<!-- On a phone the paused bar's words (and a server's message) take the whole width,
 					     its buttons a row below. -->
-					<div class="min-w-0 flex-1 {paused || saveFailed ? 'max-split:basis-full' : ''}">
+					<div
+						class="min-w-0 flex-1 {(paused || saveFailed) && !barSubject
+							? 'max-split:basis-full'
+							: ''}"
+					>
 						<!-- Edits made since (they wait with it, and Revert takes them too) are counted. -->
-						<p class="text-[0.8125rem] split:text-[13px] font-semibold">
-							{editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'}
-						</p>
-						{#if paused}
-							<p
-								class="text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
-							>
-								{barText}
+						{#if barSubject}
+							<!-- What can't be saved, by name, as a link to it: the setting itself says why, in
+							     red, so the bar doesn't say it a second time. The other edits waiting are
+							     counted after it, apart. -->
+							<p class="text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere]">
+								<span class="font-semibold">Not saved:</span>
+								<button
+									type="button"
+									class="-mx-1 -my-0.5 inline-flex items-center gap-0.5 rounded-[5px] px-1 py-0.5 text-left focus-visible:-outline-offset-3! underline-offset-2 hover:underline"
+									title={barText}
+									onclick={() => {
+										const at = barSubject!.at;
+										jumpTo({ ...at, pageTitle: at.page });
+									}}>{barSubject.text}<Glyph name="chevronRight" size={12} stroke={2.4} /></button
+								>{#if waitingWords(editor.changeCount)}<span class="text-label-2"
+										>{waitingWords(editor.changeCount)}</span
+									>{/if}
 							</p>
-						{:else if barProblems[0]?.at}
-							<button
-								type="button"
-								class="text-left text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] text-[#d70015] underline-offset-2 hover:underline dark:text-[#ff6961]"
-								onclick={() => {
-									const at = barProblems[0].at!;
-									jumpTo({ ...at, pageTitle: at.page });
-								}}
-								>{barProblems.length > 1
-									? `${local(barProblems[0].text).replace(/\.$/, '')} (and ${barProblems.length - 1} more)`
-									: local(barProblems[0].text)}</button
-							>
 						{:else}
-							<p
-								class="text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
-							>
-								{barText}
-							</p>
+							<p class="text-[0.8125rem] split:text-[13px] font-semibold">{barHeading}</p>
+							{#if !paused && barProblems[0]?.at}
+								<!-- Said nowhere else (a value from the settings file): the whole sentence, still
+								     a link to the row it's about. -->
+								<button
+									type="button"
+									class="text-label-2 -mx-1 rounded-[5px] px-1 text-left text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] underline-offset-2 hover:underline"
+									onclick={() => {
+										const at = barProblems[0].at!;
+										jumpTo({ ...at, pageTitle: at.page });
+									}}>{barText}</button
+								>
+							{:else}
+								<p class="text-label-2 text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere]">
+									{barText}
+								</p>
+							{/if}
 						{/if}
 					</div>
 					{#if paused}
@@ -1231,7 +1308,11 @@
 							</Btn>
 						</span>
 					{:else}
-						<span class="flex gap-2 {saveFailed ? 'max-split:w-full max-split:justify-end' : ''}">
+						<span
+							class="flex gap-2 {saveFailed && !barSubject
+								? 'max-split:w-full max-split:justify-end'
+								: ''}"
+						>
 							{#if saveFailed && engine.errorRetry}
 								<Btn
 									variant="outline"
@@ -1305,10 +1386,7 @@
 								type="button"
 								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] split:text-[15px] font-semibold text-primary hover:bg-primary/10"
 								title="Undo (⌘Z)"
-								onclick={() => {
-									engine.dismiss();
-									engine.undo();
-								}}>Undo</button
+								onclick={undoFromToast}>Undo</button
 							>
 						{:else}
 							<span class="w-2"></span>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { describeControls } from './describe-controls';
 
 	interface Props {
 		title: string;
@@ -31,6 +32,8 @@
 		id
 	}: Props = $props();
 	const uid = $props.id();
+	// The subtitle explains the row: its controls point at it, so VoiceOver reads it with them.
+	let describedBy = $derived(description ? `${uid}-description` : null);
 </script>
 
 <!-- A dimmed row is a disabled group, so its dimmed title reads as part of a control that can't
@@ -67,6 +70,7 @@
 				</p>
 				{#if description}
 					<p
+						id="{uid}-description"
 						class="text-label-2 mt-0.5 text-[0.8125rem] mac:text-[11px] leading-snug split:text-[15px]"
 					>
 						{description}
@@ -76,6 +80,7 @@
 		</div>
 		{#if control}
 			<div
+				use:describeControls={describedBy}
 				class="flex max-w-full min-w-0 flex-wrap items-center gap-2.5 sm:justify-end {wide
 					? 'w-full sm:w-auto sm:grow'
 					: ''}"
@@ -87,6 +92,8 @@
 	{#if children}
 		<!-- Hidden when the snippet renders nothing (Keep images on disk off), so the row keeps its
 		     single-line height. -->
-		<div class="mt-2.5 pb-0.5 empty:hidden">{@render children()}</div>
+		<div use:describeControls={describedBy} class="mt-2.5 pb-0.5 empty:hidden">
+			{@render children()}
+		</div>
 	{/if}
 </div>

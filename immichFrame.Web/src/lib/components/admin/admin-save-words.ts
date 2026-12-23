@@ -88,12 +88,14 @@ export function letsGoOfKey(fromDoc: ServerSettings, toDoc: ServerSettings): boo
 export function removeAccountMessage(
 	saved: ServerAccountSettings[],
 	accounts: ServerAccountSettings[],
-	i: number
+	i: number,
+	label: string
 ): string {
 	const after = accounts.filter((_, j) => j !== i);
+	// The account is named, not "it": an account is usually a person ("Grandma’s photos").
 	return letsGoOfKey({ Accounts: saved }, { Accounts: after })
-		? 'Its photos leave the frame. To add it again, you’ll need its API key.'
-		: 'Its photos leave the frame. You can undo this right after.';
+		? `${label}’s photos leave the frame. To add the account again, you’ll need its API key.`
+		: `${label}’s photos leave the frame. You can undo this right after.`;
 }
 
 type Names = (accounts: ServerAccountSettings[]) => string[];

@@ -277,7 +277,7 @@
 {#if picking}
 	<Sheet
 		title={picking === 'never'
-			? 'Never show'
+			? 'Never Show'
 			: (pickRows.find((r) => r.key === picking)?.title ?? '')}
 		returnFocusTo="pick-{picking}-{accountIndex}"
 		onclose={() => (picking = null)}

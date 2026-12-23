@@ -382,19 +382,20 @@ describe('the alert before removing an account', () => {
 	const typed = { name: 'Rosa', immichServerUrl: 'http://r', apiKey: 'typed-today' };
 	const saved = { name: 'Family', immichServerUrl: 'http://a', apiKey: 'saved-key:1' };
 	const file = { name: 'Grandma', immichServerUrl: 'http://b', apiKeyFile: '/j' };
-	const noUndo = 'Its photos leave the frame. To add it again, you’ll need its API key.';
-	const undo = 'Its photos leave the frame. You can undo this right after.';
+	const noUndo =
+		'Rosa’s photos leave the frame. To add the account again, you’ll need its API key.';
+	const undo = 'Rosa’s photos leave the frame. You can undo this right after.';
 
 	// REGRESSION: an account added in this session promised "You can undo this right after.", but
 	// its key goes with it, so the toast then had no Undo.
 	it('promises no Undo for an account whose key goes with it, typed today or saved before', () => {
-		expect(removeAccountMessage([saved, typed], [saved, typed], 1)).toBe(noUndo);
-		expect(removeAccountMessage([saved, typed], [saved, typed], 0)).toBe(noUndo);
+		expect(removeAccountMessage([saved, typed], [saved, typed], 1, 'Rosa')).toBe(noUndo);
+		expect(removeAccountMessage([saved, typed], [saved, typed], 0, 'Rosa')).toBe(noUndo);
 	});
 
 	it('promises Undo for a key file, or a key another account still holds', () => {
-		expect(removeAccountMessage([saved, file], [saved, file], 1)).toBe(undo);
+		expect(removeAccountMessage([saved, file], [saved, file], 1, 'Rosa')).toBe(undo);
 		const twin = { ...saved, name: 'Family 2' };
-		expect(removeAccountMessage([saved, twin], [saved, twin], 1)).toBe(undo);
+		expect(removeAccountMessage([saved, twin], [saved, twin], 1, 'Rosa')).toBe(undo);
 	});
 });

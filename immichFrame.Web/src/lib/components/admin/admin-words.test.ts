@@ -56,8 +56,14 @@ describe('one wording each', () => {
 		expect(filesWith(/\d\.\d+, -\d/)).toEqual([]);
 	});
 
-	it('REGRESSION: "Never show" has one capitalisation', () => {
-		expect(filesWith(/Never Show|Never-show/)).toEqual([]);
+	// The row, the menu and the words say "Never show"; its sheet's title is Title Case, as a
+	// title is ("Never Show", beside "Albums" and "People").
+	it('REGRESSION: "Never show" has one capitalisation, and its sheet a title’s', () => {
+		expect(filesWith(/Never-show/)).toEqual([]);
+		expect(filesWith(/Never Show/)).toEqual(['account-photos.svelte']);
+		const photos = shown.find((c) => c.file === 'account-photos.svelte')!.text;
+		expect(photos.match(/Never Show/g)).toHaveLength(1);
+		expect(photos).toMatch(/<Sheet\s+title=\{picking === 'never'\s+\? 'Never Show'/);
 		expect(describeUnsavedChange('Accounts.0.excludedAlbums', ['Family'], ['x'])).toBe(
 			'Never show albums changed'
 		);
@@ -100,7 +106,7 @@ describe('the words each moment uses', () => {
 	it('REGRESSION: signing in goes by signInAnswer, and counts a lockout down', () => {
 		// The page dropped the 429's Retry-After, and the lockout never counted down.
 		expect(source('admin-page.svelte')).toMatch(
-			/const answer = signInAnswer\(res\);[\s\S]{0,300}countDownLockout\(answer\.lockout,/
+			/const answer = signInAnswer\(res\);[\s\S]{0,300}countDownLockout\(\s*answer\.lockout,/
 		);
 	});
 

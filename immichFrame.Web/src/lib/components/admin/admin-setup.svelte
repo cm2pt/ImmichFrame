@@ -88,11 +88,11 @@
 					use:focusOnMount
 					type="password"
 					autocomplete="new-password"
-					placeholder="At least 8 characters"
+					placeholder="Required"
 					bind:value={password}
 					readonly={working}
 					aria-invalid={wrong === 'password' || undefined}
-					aria-describedby="{uid}-message"
+					aria-describedby="{uid}-message {uid}-note"
 					class="if-field min-w-0 flex-1 bg-transparent py-2 text-[1rem] split:text-[17px] outline-none placeholder:text-[#8e8e93] split:-ml-2 split:px-2"
 				/>
 			</div>
@@ -109,7 +109,7 @@
 					bind:value={confirmation}
 					readonly={working}
 					aria-invalid={wrong === 'repeat' || undefined}
-					aria-describedby="{uid}-message"
+					aria-describedby="{uid}-message {uid}-note"
 					onblur={() => (checked = true)}
 					onkeydown={(e) => {
 						if (e.key === 'Enter') checked = true;
@@ -123,11 +123,18 @@
 			class="mt-2 min-h-5 px-4 text-[0.8125rem] split:text-[13px] {wrong ||
 			(failure && said === failure)
 				? 'text-[#d70015] dark:text-[#ff6961]'
-				: 'text-label-2'}"
+				: 'text-label-2'} {said ? '' : 'sr-only'}"
 			role="alert"
 		>
 			{said}
 		</p>
+		<!-- Until something is wrong, the rule as the group's footer: it says why Continue is off
+		     while the password is too short (a placeholder goes once you type). -->
+		{#if !said}
+			<p id="{uid}-note" class="text-label-2 mt-2 min-h-5 px-4 text-[0.8125rem] split:text-[13px]">
+				At least 8 characters.
+			</p>
+		{/if}
 
 		<!-- Continue stays focusable while it can't be used yet (aria-disabled), so Tab from the
 		     fields reaches it rather than dropping to the page; submit() refuses meanwhile. -->

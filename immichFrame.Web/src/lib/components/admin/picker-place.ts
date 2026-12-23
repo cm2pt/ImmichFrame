@@ -40,3 +40,16 @@ export function placePopover(
 		maxList
 	};
 }
+
+/**
+ * The back button of the picker pushed inside a sheet on a phone, as iOS labels it: the sheet's
+ * name ("Albums") while it fits beside the title, else "Back", else the chevron alone. Widths in
+ * px: the words as drawn, and the room for them.
+ */
+export function pushedBackText(
+	parent: string,
+	widths: { parent: number; back: number; room: number }
+): string {
+	if (parent && widths.parent <= widths.room) return parent;
+	return widths.back <= widths.room ? 'Back' : '';
+}

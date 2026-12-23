@@ -7,6 +7,7 @@
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
 	import { radioGroup } from './radio-group';
+	import { enterAddressStep } from './screens-view';
 
 	interface Props {
 		/** The saved frame secret (screens use the saved one, not an unsaved edit). */
@@ -55,15 +56,6 @@
 	);
 </script>
 
-{#snippet enterAddress()}
-	Open it and enter the server address{secret && !isLocal ? ' and secret' : ''} below{#if secret && isLocal},
-		and the frame secret from <button
-			type="button"
-			class="if-hit text-primary underline-offset-2 hover:underline"
-			onclick={ongotoaccess}>Privacy &amp; Security</button
-		>{/if}.
-{/snippet}
-
 <PageCard title="Add a screen" footer={note}>
 	<!-- Rows like the rest of Settings: which device, its name (for the web ones), then the steps. -->
 	<!-- Which device, as tiles, the way Apple's setup asks it: a picture of each. -->
@@ -107,7 +99,7 @@
 			>
 				{#if device === 'appletv'}
 					<li>On the Apple TV, install <strong>ImmichFrame</strong> from the App Store.</li>
-					<li>{@render enterAddress()}</li>
+					<li>{enterAddressStep(!!secret)}</li>
 				{:else if device === 'ios'}
 					<li>
 						Name it above, then {isLocal
@@ -126,7 +118,7 @@
 							rel="noreferrer">Frameo guide</a
 						>.
 					</li>
-					<li>{@render enterAddress()}</li>
+					<li>{enterAddressStep(!!secret)}</li>
 				{:else}
 					<li>
 						Name it above, then open the link on that screen{isLocal ? '' : ' or scan the code'}.
@@ -155,7 +147,8 @@
 	{/if}
 	{#if usesApp}
 		<ValueRow title="Server address" value={origin} copyable={!isLocal} />
-		{#if secret && !isLocal}<ValueRow title="Secret" value={secret} secret />{/if}
+		<!-- The secret right here, with Show and Copy, as Privacy & Security shows it. -->
+		{#if secret}<ValueRow title="Secret" value={secret} secret />{/if}
 	{:else}
 		<ValueRow title="Link" value={frameUrl} secret={!!secret} copyable={!isLocal} />
 	{/if}

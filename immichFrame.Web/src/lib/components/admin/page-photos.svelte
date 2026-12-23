@@ -132,12 +132,15 @@
 	// A new account lives in this draft until Add: Cancel (or Escape) leaves nothing behind.
 	let draft = $state<ServerAccountSettings | null>(null);
 	let draftStatus: AccountStatus | undefined = $state();
+	let draftDetail: { focusKey: () => Promise<void> } | undefined = $state();
 	let draftReady = $derived(
 		isWebAddress(draft?.immichServerUrl) && !!(draft?.apiKey?.trim() || draft?.apiKeyFile?.trim())
 	);
 	function startNewAccount() {
 		draft = {};
 		draftStatus = undefined;
+		// A check from an earlier sheet doesn't count: the same key is checked again.
+		failedFor = verifiedFor = null;
 	}
 	// Leaving a new account with something typed in asks first, as iOS does for a sheet with edits.
 	let confirmDiscardDraft = $state(false);
@@ -175,6 +178,8 @@
 			if (!answered || !draft) return;
 			if (!draftStatus?.success) {
 				failedFor = key;
+				// Whatever started it (Add, Return in a field), focus goes to the key, said by why.
+				await draftDetail?.focusKey();
 				return;
 			}
 			verifiedFor = key;
@@ -534,13 +539,15 @@
 				: draft && failedFor === connectionOf(draft)
 					? 'Add Anyway'
 					: 'Add',
-			disabled: !draftReady || verifying,
+			disabled: !draftReady,
+			busy: verifying,
 			// After a failed check: going ahead anyway is never the default (only a click adds it).
 			plain: !verifying && !!draft && failedFor === connectionOf(draft),
 			onconfirm: addDraft
 		}}
 	>
 		<AccountDetail
+			bind:this={draftDetail}
 			account={draft}
 			otherNames={accounts.map((a) => a.name ?? '')}
 			onedit={(patch) => draft && Object.assign(draft, patch)}

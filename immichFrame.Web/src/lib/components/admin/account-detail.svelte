@@ -3,6 +3,7 @@
 	import ActivitySpinner from './activity-spinner.svelte';
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import FieldRow from './field-row.svelte';
+	import { describedBy } from './describe-controls';
 	import { isWebAddress, withScheme } from './admin-library.svelte';
 	import { nameKey, savedKeyBack, serverKey } from './admin-rules';
 	import { SAVED_KEY } from './admin-save-words';
@@ -128,6 +129,13 @@
 		newKey = '';
 		editingKey = false;
 	}
+	// Return, Escape or Keep the Saved Key close the field the keyboard was in: focus goes back
+	// to Replace…, which takes its place, not to the top of the page. (Leaving the field by
+	// Tab or a click keeps focus where it went.)
+	async function backToReplace() {
+		await tick();
+		document.getElementById(`${uid}-replace`)?.focus();
+	}
 
 	const uid = $props.id();
 	// The last two words held together, so no single word sits on a line of its own.
@@ -188,20 +196,43 @@
 	let canRetry = $derived(worthRetrying(problem));
 	// Switched to a key file that isn't entered yet: the key's problem no longer applies.
 	let shownProblem = $derived(useFile && !account.apiKeyFile?.trim() ? null : problem);
+	// On the account's page, why it can't connect, under the server and key (not while checking).
+	let problemLine = $derived(
+		inline && !!shownProblem && !keyFileProblem && !(checking && status?.testing)
+	);
 	// In the new account's sheet, a check that failed is said under the server and key group.
 	let sheetProblem = $derived(
 		!inline && status && !status.testing && !status.success ? (status.message ?? null) : null
 	);
+	// The fields for the key are described by what's said under the group: why the check failed,
+	// or else the key's note.
+	let keyHelpId = $derived(
+		inline ? undefined : sheetProblem ? `${uid}-check-why` : `${uid}-key-help`
+	);
+	/** Puts focus on the key (its field, or Replace… for a saved key), which reads why the check
+	 * failed: called once by whoever ran the check, right after it came back failed. Focus can't
+	 * stay where it was (the button, now Add Anyway, where a second Return would add the account
+	 * with the key just refused), and nothing else moves it (an edit that brings the same answer
+	 * back leaves focus where the typing is). */
+	export async function focusKey() {
+		await tick();
+		const field = document.querySelector<HTMLElement>(
+			['keyfile', 'keyagain', 'newkey', 'key'].map((f) => `[id="${uid}-${f}"] input`).join()
+		);
+		(field ?? document.getElementById(`${uid}-replace`))?.focus();
+	}
 </script>
 
 <!-- The header follows what's typed. An account being added has no initials to show until it
      has a name (the Immich user's, once tested), so it shows the person silhouette, as Contacts does. -->
-<PageCard footer={inline || sheetProblem ? undefined : keyHelp}>
+<PageCard footer={inline || sheetProblem ? undefined : keyHelp} footerId="{uid}-key-help">
 	{#snippet after()}
 		{#if sheetProblem}
+			<!-- Read with the key field, where focus goes (not a live region as well, which would
+			     say it twice). -->
 			<p
+				id="{uid}-check-why"
 				class="mt-1.5 px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] leading-snug [overflow-wrap:anywhere] text-[#d70015] dark:text-[#ff6961]"
-				aria-live="polite"
 			>
 				{sheetProblem}
 			</p>
@@ -244,7 +275,7 @@
 			else committed();
 		}}
 		invalid={badAddress}
-		describedby={badAddress ? `${uid}-address` : undefined}
+		describedby={badAddress ? `${uid}-address` : sheetProblem ? `${uid}-check-why` : undefined}
 	/>
 	{#if badAddress}
 		<!-- Right under the field it's about, in red, and read out with it. -->
@@ -271,7 +302,7 @@
 			required={!inline}
 			enterkeyhint={hint([account.immichServerUrl])}
 			invalid={!!keyFileProblem}
-			describedby={keyFileProblem ? `${uid}-keyfile-why` : undefined}
+			describedby={describedBy(keyFileProblem && `${uid}-keyfile-why`, keyHelpId)}
 		/>
 		{#if keyFileProblem}
 			<!-- The field's description, not a live region: a key file the server can't use is also
@@ -297,7 +328,7 @@
 				if (v.trim()) committed();
 			}}
 			invalid={!account.apiKey}
-			describedby={account.apiKey ? undefined : `${uid}-keyagain-why`}
+			describedby={describedBy(!account.apiKey && `${uid}-keyagain-why`, keyHelpId)}
 		/>
 		{#if !account.apiKey}
 			<p
@@ -314,14 +345,20 @@
 			<span class="flex items-center gap-3">
 				{#if refusedKey}
 					<span
+						id="{uid}-key-state"
 						class="text-[0.9375rem] mac:text-[13px] text-[#d70015] split:text-[17px] dark:text-[#ff6961]"
 						>Not Accepted</span
 					>
 				{:else}
 					<span class="text-label-2 text-[0.9375rem] mac:text-[13px] split:text-[17px]">Saved</span>
 				{/if}
+				<!-- While the key is refused, Replace… reads that, and why. -->
 				<button
+					id="{uid}-replace"
 					type="button"
+					aria-describedby={refusedKey
+						? describedBy(`${uid}-key-state`, problemLine && `${uid}-why`)
+						: undefined}
 					class="text-[0.9375rem] mac:text-[13px] text-primary split:text-[17px]"
 					onclick={startReplace}>Replace…</button
 				>
@@ -340,7 +377,14 @@
 				if (e.key === 'Escape') {
 					e.stopPropagation();
 					cancelReplace();
-				} else if (e.key === 'Enter') commitReplace();
+					backToReplace();
+				} else if (e.key === 'Enter') {
+					// Focus moves to Replace… before the key's own action runs: without this, that
+					// action would press Replace… and open the field again.
+					e.preventDefault();
+					commitReplace();
+					backToReplace();
+				}
 			}}
 			onfocusout={(e) => {
 				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitReplace();
@@ -352,6 +396,7 @@
 				type="password"
 				autocomplete="off"
 				placeholder="Paste the new key"
+				describedby={keyHelpId}
 				value={newKey}
 				oninput={(v) => (newKey = v)}
 			/>
@@ -359,14 +404,19 @@
 				type="button"
 				class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.9375rem] mac:text-[13px] text-primary split:text-[17px]"
 				onmousedown={(e) => e.preventDefault()}
-				onclick={cancelReplace}>Keep the Saved Key</button
+				onclick={() => {
+					cancelReplace();
+					backToReplace();
+				}}>Keep the Saved Key</button
 			>
 		</div>
 	{:else}
 		<FieldRow
 			title="API key"
+			id="{uid}-key"
 			type="password"
 			placeholder="Required"
+			describedby={keyHelpId}
 			value={account.apiKey}
 			required={!inline}
 			enterkeyhint={hint([account.immichServerUrl])}
@@ -388,11 +438,12 @@
 			<ActivitySpinner />
 			Checking…
 		</p>
-	{:else if inline && shownProblem && !keyFileProblem}
+	{:else if problemLine}
 		<!-- Why it can't connect, in secondary text with a red dot, and the way to try again. -->
 		<div class="border-sep flex items-start gap-3 border-t py-2.5" role="status">
 			<span class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"></span>
 			<p
+				id="{uid}-why"
 				class="text-label-2 min-w-0 flex-1 text-[0.875rem] mac:text-[11px] leading-snug [overflow-wrap:anywhere] split:text-[15px]"
 			>
 				{shownProblem}
@@ -461,7 +512,7 @@
 <!-- What's required first (where it comes from), then the optional name, in both the Add and the
      Edit sheet. -->
 <!-- The last two words of the note kept together, so no single word sits on a line of its own. -->
-<PageCard footer={nameNote}>
+<PageCard footer={nameNote} footerId="{uid}-name-note">
 	<FieldRow
 		title="Name"
 		maxlength={40}
@@ -470,7 +521,7 @@
 		enterkeyhint={hint([account.immichServerUrl, keyValue])}
 		oninput={(v) => onedit({ name: v.trim() ? v : null })}
 		invalid={nameTaken}
-		describedby={nameTaken ? `${uid}-name` : undefined}
+		describedby={describedBy(nameTaken && `${uid}-name`, `${uid}-name-note`)}
 	/>
 	{#if nameTaken}
 		<p
