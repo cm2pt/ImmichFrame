@@ -107,7 +107,9 @@ describe('recheckLibraries', () => {
 		expect(peekLibrary(account)).toMatchObject({
 			state: 'error',
 			albums: null,
-			message: down.message
+			message: down.message,
+			// Still called what it was: with several accounts, the name says which one is in trouble.
+			userName: 'Alex'
 		});
 
 		check({ success: true });

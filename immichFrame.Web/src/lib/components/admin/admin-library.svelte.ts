@@ -185,7 +185,8 @@ function load(
 				return;
 			}
 			const data = res.data;
-			library.userName = data.userName;
+			// Immich away: the same connection is still the same person.
+			library.userName = data.userName ?? library.userName;
 			library.totalAssets = data.totalAssets;
 			library.favoriteCount = data.favoriteCount;
 			library.albums = data.albums
