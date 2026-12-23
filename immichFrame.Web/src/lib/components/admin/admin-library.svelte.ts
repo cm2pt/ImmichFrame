@@ -1,7 +1,7 @@
 import type { ServerAccountSettings } from '$lib/immichFrameApi';
 import * as adminApi from '$lib/services/admin';
 import { SvelteMap } from 'svelte/reactivity';
-import { cleanName, isWebLink } from './admin-rules';
+import { cleanName, isWebLink, nameKey } from './admin-rules';
 
 export interface LibraryItem {
 	id: string;
@@ -205,6 +205,20 @@ export function accountLabel(
 	library?: AccountLibrary
 ) {
 	return cleanName(account.name) || library?.userName || `Account ${index + 1}`;
+}
+
+/**
+ * Whose Immich account the key opens, for an account that goes by another name here ("Signed in
+ * as Rosa" under Grandpa), as Internet Accounts shows the signed-in identity. Read by the server
+ * from Immich with the account's key (the key never reaches the page); nothing when Immich didn't
+ * say, when the name here is already that user's, or while the library isn't read (a failed
+ * lookup keeps the name it read before, which would sit above the error as if all were well).
+ */
+export function signedInAs(account: ServerAccountSettings, library?: AccountLibrary) {
+	if (library?.state !== 'ready') return null;
+	const user = cleanName(library.userName);
+	if (!user || !cleanName(account.name) || nameKey(account.name) === nameKey(user)) return null;
+	return `Signed in as ${user}`;
 }
 
 /** What the monogram spells: the label, or just the number for an unnamed "Account N". */

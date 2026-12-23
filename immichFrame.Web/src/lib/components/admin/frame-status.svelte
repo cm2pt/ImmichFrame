@@ -2,8 +2,14 @@
 	import type { ServerAccountSettings } from '$lib/immichFrameApi';
 	import type { SlideParams, TransitionConfig } from 'svelte/transition';
 	import { slide } from './motion';
-	import { SPLIT_MEDIA } from './idiom';
-	import { hasConnection, librariesPending, peekLibrary } from './admin-library.svelte';
+	import { NARROW_PHONE_MEDIA, SPLIT_MEDIA } from './idiom';
+	import {
+		accountLabel,
+		hasConnection,
+		librariesPending,
+		peekLibrary
+	} from './admin-library.svelte';
+	import { troubleOf, type AccountTrouble } from './account-messages';
 
 	// On the phone the same card also sits in the pane that isn't showing (the list behind a
 	// page, or the page behind the list): there it has no box, and slide would measure NaN.
@@ -27,6 +33,12 @@
 				!library.tags;
 			return failed ? [i] : [];
 		});
+	}
+
+	/** What keeps a broken account from showing photos, from its library's words. */
+	export function accountTrouble(account: ServerAccountSettings): AccountTrouble {
+		if (!hasConnection(account)) return 'setup';
+		return troubleOf(peekLibrary(account)?.message, account.apiKeyFile);
 	}
 </script>
 
@@ -68,11 +80,18 @@
 	}: Props = $props();
 	// The split view, a Mac's or an iPad's (SPLIT_MEDIA), where the action sits in the status row.
 	const wide = new MediaQuery(SPLIT_MEDIA);
+	// The narrowest phones, where a long status gives way to its short form.
+	const narrow = new MediaQuery(NARROW_PHONE_MEDIA);
 	let photo = $derived(preview.items.find((item) => item.url)?.url ?? null);
+	// What an account is called on its row.
+	const labelOf = (i: number) => accountLabel(accounts[i], i, peekLibrary(accounts[i]));
 	let status = $derived(
 		frameStatus({
 			accounts: accounts.length,
 			broken: broken.length,
+			troubles: broken.map((i) => accountTrouble(accounts[i])),
+			names: broken.map((i) => labelOf(i)),
+			working: accounts.flatMap((_, i) => (broken.includes(i) ? [] : [labelOf(i)])),
 			liveScreens,
 			screensUnknown,
 			pending: librariesPending(accounts),
@@ -132,7 +151,7 @@
 				>
 					{#if status.text}
 						<span class="mt-[0.45em] h-2 w-2 shrink-0 rounded-full {dot[status.tone]}"></span>
-						<span>{status.text}</span>
+						<span>{narrow.current && status.short ? status.short : status.text}</span>
 					{:else}
 						<span aria-hidden="true">&nbsp;</span>
 					{/if}

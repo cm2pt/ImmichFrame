@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { sheetMotion } from './motion';
 	import { holdFocus } from './modal-focus';
+	import { focusLost, nextRequired, pressFromField, returnAction } from './sheet-default';
 
 	interface Props {
 		title: string;
@@ -16,7 +17,13 @@
 		hideTitle?: boolean;
 		/** A sheet that creates something: Cancel and this button (e.g. Add) instead of Done,
 		 * in the phone's nav bar and at the bottom right on desktop. */
-		confirm?: { label: string; disabled?: boolean; onconfirm: () => void };
+		confirm?: {
+			label: string;
+			disabled?: boolean;
+			/** Drawn as a plain button, not the default one (Add Anyway): Return doesn't press it. */
+			plain?: boolean;
+			onconfirm: () => void;
+		};
 		/** Done is off while something in the sheet can't be kept as it is. */
 		doneDisabled?: boolean;
 	}
@@ -42,6 +49,25 @@
 	function portal(node: HTMLElement) {
 		document.body.appendChild(node);
 		return { destroy: () => node.remove() };
+	}
+
+	// Return in a field, as in a macOS sheet: presses the default button (Add, Change) exactly as
+	// a click would, or, while it can't be pressed, goes on to the next required field.
+	function onReturn(e: KeyboardEvent) {
+		const action = returnAction(e, confirm);
+		if (!action) return;
+		e.preventDefault();
+		const field = e.target as HTMLInputElement;
+		if (action === 'next') {
+			const required = panel?.querySelectorAll<HTMLInputElement>('input[aria-required="true"]');
+			nextRequired([...(required ?? [])], field)?.focus();
+		} else
+			pressFromField(
+				field,
+				() => confirm,
+				tick,
+				() => focusLost(document.activeElement, document.body)
+			);
 	}
 
 	$effect(() => {
@@ -92,6 +118,7 @@
 		aria-modal="true"
 		aria-label={title}
 		tabindex="-1"
+		onkeydown={onReturn}
 		class="relative mt-[calc(env(safe-area-inset-top)+24px)] flex h-[calc(100%-env(safe-area-inset-top)-24px)] w-full flex-col overflow-hidden rounded-t-[10px] bg-[#f5f5f7] outline-none split:mt-0 split:h-auto split:max-h-[calc(100dvh-76px)] split:w-[30rem] ipad:min-h-[min(540px,calc(100dvh-76px))] ipad:w-[540px] split:rounded-[12px] mac:rounded-t-none split:shadow-[0_24px_64px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.15)] dark:bg-[#1c1c1e] dark:split:shadow-[0_24px_64px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.12)]"
 		transition:sheetMotion
 	>
@@ -106,13 +133,14 @@
 			tabindex="-1"
 			onclick={onclose}
 		></button>
+		<!-- The buttons keep to one line; a long title is cut short first, as on iOS. -->
 		<div
 			class="border-sep grid grid-cols-[1fr_auto_1fr] items-center border-b px-3 py-2.5 mac:hidden"
 		>
 			{#if confirm}
 				<button
 					type="button"
-					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] text-primary focus-visible:outline-2 focus-visible:outline-primary split:text-[17px]"
+					class="justify-self-start rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] whitespace-nowrap text-primary focus-visible:outline-2 focus-visible:outline-primary split:text-[17px]"
 					onclick={onclose}>Cancel</button
 				>
 			{:else}
@@ -127,7 +155,9 @@
 			</h2>
 			<button
 				type="button"
-				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] mac:text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35 split:text-[17px]"
+				class="justify-self-end rounded-md px-2 py-1 text-[1.0625rem] split:text-[17px] mac:text-[13px] whitespace-nowrap {confirm?.plain
+					? ''
+					: 'font-semibold'} text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
 				disabled={confirm ? confirm.disabled : doneDisabled}
 				onclick={confirm ? confirm.onconfirm : onclose}>{confirm?.label ?? 'Done'}</button
 			>
@@ -156,7 +186,9 @@
 				>
 				<button
 					type="button"
-					class="bg-accent h-7 rounded-[6px] px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
+					class="{confirm.plain
+						? 'bg-fill'
+						: 'bg-accent'} h-7 rounded-[6px] px-4 text-[0.8125rem] split:text-[13px] mac:text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40"
 					disabled={confirm.disabled}
 					onclick={confirm.onconfirm}>{confirm.label}</button
 				>

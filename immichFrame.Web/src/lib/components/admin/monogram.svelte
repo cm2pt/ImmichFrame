@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getAvatarUrl } from '$lib/services/admin';
+	import { getAvatarUrl, onSavedAccounts } from '$lib/services/admin';
 	import Glyph from './glyph.svelte';
 	import { initialsOf } from './admin-rules';
 
@@ -21,11 +21,19 @@
 	let generic = $derived(initials === '' || /^\d+$/.test(initials));
 
 	let avatar: string | null = $state(null);
+	// Bumped on every save: an account added a moment ago has a picture once it's saved.
+	let saves = $state(0);
+	$effect(() => onSavedAccounts(() => saves++));
+	let shownFor: number | null = null;
 	$effect(() => {
-		avatar = null;
-		if (avatarOf === null) return;
+		const index = avatarOf;
+		void saves;
+		// Another account's picture never stays up while this one's loads.
+		if (index !== shownFor) avatar = null;
+		shownFor = index;
+		if (index === null) return;
 		let cancelled = false;
-		getAvatarUrl(avatarOf).then((url) => {
+		getAvatarUrl(index).then((url) => {
 			if (!cancelled) avatar = url;
 		});
 		return () => {

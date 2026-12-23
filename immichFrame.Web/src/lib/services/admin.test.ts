@@ -66,6 +66,37 @@ describe('thumbnails', () => {
 		expect(revoked).toEqual([familyUrl]);
 	});
 
+	// REGRESSION: the server answers 204 when an account has no picture to show (none set, a
+	// refused key, Immich unreachable); taking that empty answer as an image gave a broken <img>
+	// in place of the monogram.
+	it('no picture (204) is no image, and the monogram stays', async () => {
+		const other = { name: 'Other', immichServerUrl: 'http://d', apiKey: 'saved-key:4' };
+		fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+		adminApi.trackEditedAccounts(() => [other]);
+		adminApi.setSavedAccounts([other]);
+		expect(await adminApi.getAvatarUrl(0)).toBeNull();
+		expect(created).toBe(0);
+	});
+
+	// REGRESSION: a just-added account showed its monogram until the page was reloaded: its
+	// picture was asked for before the add was saved, and nothing asked again after.
+	it('a save tells whoever asked that the account now has a picture to fetch', async () => {
+		const added = { name: 'Rosa', immichServerUrl: 'http://e', apiKey: 'demo-key' };
+		adminApi.trackEditedAccounts(() => [family, added]);
+		adminApi.setSavedAccounts([family]);
+		expect(await adminApi.getAvatarUrl(1)).toBeNull();
+
+		const saved = vi.fn();
+		const stop = adminApi.onSavedAccounts(saved);
+		adminApi.setSavedAccounts([family, added]);
+		expect(saved).toHaveBeenCalledTimes(1);
+		expect(await adminApi.getAvatarUrl(1)).toMatch(/^blob:/);
+
+		stop();
+		adminApi.setSavedAccounts([family, added]);
+		expect(saved).toHaveBeenCalledTimes(1);
+	});
+
 	it('an unsaved account gets no image', async () => {
 		adminApi.trackEditedAccounts(() => [{ name: 'New', immichServerUrl: 'http://c', apiKey: 'k' }]);
 		adminApi.setSavedAccounts([family]);

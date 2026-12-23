@@ -19,6 +19,10 @@
 		id?: string;
 		/** Long paths: show the start and the end ("/run/…/immich.key") until the field is edited. */
 		truncate?: 'middle';
+		/** Must be filled in (in a sheet, Return goes on to the next required field until it is). */
+		required?: boolean;
+		/** What the on-screen keyboard's return key says: "next" when another field must follow. */
+		enterkeyhint?: 'next' | 'done';
 	}
 
 	let {
@@ -33,7 +37,9 @@
 		describedby,
 		maxlength,
 		id,
-		truncate
+		truncate,
+		required = false,
+		enterkeyhint
 	}: Props = $props();
 	const uid = $props.id();
 	let focused = $state(false);
@@ -110,6 +116,8 @@
 				}}
 				onchange={(e) => committer.commit(e.currentTarget)}
 				aria-invalid={invalid || undefined}
+				aria-required={required || undefined}
+				{enterkeyhint}
 				aria-describedby={describedby}
 				{maxlength}
 				class="if-field col-start-1 row-start-1 w-full min-w-0 bg-transparent py-2 text-right text-[1rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] not-focus:text-ellipsis mac:-my-0.5 mac:px-2 mac:py-1.5 split:text-[17px] {shown

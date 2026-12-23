@@ -525,10 +525,16 @@ namespace ImmichFrame.WebApi.Controllers
         public Task<IActionResult> GetAssetThumbnail(int index, Guid id) =>
             ProxyThumbnail(index, api => api.ViewAssetAsync(true, id, string.Empty, AssetMediaSize.Thumbnail, null, HttpContext.RequestAborted));
 
-        /// <summary>The Immich user's profile picture for a saved account; 404 when they haven't set one.</summary>
+        /// <summary>
+        /// The Immich user's profile picture for a saved account. 204 No Content when there's no
+        /// picture to show: they haven't set one, or Immich can't be reached or doesn't accept the
+        /// key (the account's page says why). Either way the page shows a monogram, and an account
+        /// that can't connect doesn't add a failed request to every visit of its page.
+        /// </summary>
         [HttpGet("Accounts/{index:int}/Avatar", Name = "GetAccountAvatar")]
         [Produces("image/jpeg", "image/png", "image/webp")]
         [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public Task<IActionResult> GetAccountAvatar(int index) =>
             ProxyThumbnail(index, async api =>
@@ -540,18 +546,31 @@ namespace ImmichFrame.WebApi.Controllers
                 }
 
                 return await api.GetProfileImageAsync(me.Id, HttpContext.RequestAborted);
-            });
+            }, unavailable: NoContent);
 
         /// <summary>
         /// Fetches a thumbnail with a saved account's key, so the key never reaches the browser.
-        /// Unknown accounts and anything Immich won't serve are a 404; the UI falls back to a monogram.
+        /// Unknown accounts are a 404. Anything Immich won't serve is <paramref name="unavailable"/>
+        /// (a 404, or a 502 when Immich can't be reached, unless given); the UI falls back to a
+        /// monogram or an empty tile.
         /// </summary>
-        private async Task<IActionResult> ProxyThumbnail(int index, Func<ImmichApi, Task<FileResponse>> fetch)
+        private async Task<IActionResult> ProxyThumbnail(int index, Func<ImmichApi, Task<FileResponse>> fetch,
+            Func<IActionResult>? unavailable = null)
         {
-            var account = _settingsService.Current.Accounts.ElementAtOrDefault(index);
-            if (account == null || string.IsNullOrWhiteSpace(account.ApiKey))
+            // The page numbers accounts as they are saved. An account whose key file couldn't be
+            // read at startup is left out of the running settings, so the saved account is matched
+            // to its running copy by who it is, never by place (that would be another account).
+            var saved = _settingsService.GetRawSettings().AccountsImpl?.ElementAtOrDefault(index);
+            if (saved == null)
             {
                 return NotFound();
+            }
+
+            var account = RunningAccount(saved);
+            if (account == null || string.IsNullOrWhiteSpace(account.ApiKey))
+            {
+                // No key to ask with (its key file can't be read).
+                return unavailable?.Invoke() ?? NotFound();
             }
 
             var httpClient = _httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
@@ -567,16 +586,24 @@ namespace ImmichFrame.WebApi.Controllers
             catch (ApiException ex)
             {
                 _logger.LogDebug("Thumbnail not served by Immich ({status})", ex.StatusCode);
-                return NotFound();
+                return unavailable?.Invoke() ?? NotFound();
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
                 // Immich didn't answer: the page shows initials or an empty tile, nothing to log
                 // as an error here.
                 _logger.LogDebug("Thumbnail not served: Immich unreachable ({message})", ex.Message);
-                return StatusCode(StatusCodes.Status502BadGateway);
+                return unavailable?.Invoke() ?? StatusCode(StatusCodes.Status502BadGateway);
             }
         }
+
+        /// <summary>The running copy of a saved account: the same server, and the same key or key file.</summary>
+        private IAccountSettings? RunningAccount(ServerAccountSettings saved) =>
+            _settingsService.Current.Accounts.FirstOrDefault(a =>
+                a.ImmichServerUrl == saved.ImmichServerUrl
+                && (string.IsNullOrWhiteSpace(saved.ApiKeyFile)
+                    ? a.ApiKey == saved.ApiKey
+                    : a.ApiKeyFile == saved.ApiKeyFile));
 
         /// <summary>
         /// The image of a preview asset. Fetched with the admin password, so the UI loads it as a

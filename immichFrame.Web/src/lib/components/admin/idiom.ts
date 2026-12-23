@@ -16,3 +16,5 @@ export const SPLIT_MEDIA = `${MAC_MEDIA}, ${IPAD_MEDIA}`;
  * phone: no width falls between the questions. */
 export const PHONE_MEDIA =
 	'(width < 768px) and (pointer: fine), (width < 700px), (height < 600px) and (pointer: coarse), (height < 600px) and (pointer: none)';
+/** The narrowest phones, where a long line gives way to its short form. */
+export const NARROW_PHONE_MEDIA = '(width < 375px)';

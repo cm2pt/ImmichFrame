@@ -1,3 +1,5 @@
+import type { AccountTrouble } from './account-messages';
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -14,7 +16,89 @@ export interface FrameStatusWords {
 	title: string;
 	text: string;
 	action?: string;
+	/** The text for the narrowest phones (under 375 points wide), when `text` would run past
+	 * three lines there. */
+	short?: string;
 }
+
+/**
+ * What's wrong with the accounts that can't show photos, in a sentence: what the trouble is when
+ * they share it (a refused key isn't a connection problem), else how many need attention.
+ * `only`: the frame has just this one account.
+ */
+export function troubleSentence(troubles: AccountTrouble[], only: boolean): string {
+	const n = troubles.length;
+	const kinds = new Set(troubles);
+	if (kinds.size > 1) return `${plural(n, 'account')} need attention.`;
+	const of = (one: string, many: string) =>
+		only ? one : n === 1 ? `${many} for 1 account` : `${many}s for ${n} accounts`;
+	switch (troubles[0]) {
+		case 'key':
+			return `Immich didn’t accept ${of('the account’s API key', 'the API key')}.`;
+		case 'keyFile':
+			return `ImmichFrame can’t read ${of('the account’s key file', 'the key file')}.`;
+		case 'setup': {
+			const who = only ? 'The account needs' : n === 1 ? '1 account needs' : `${n} accounts need`;
+			return `${who} a server address and an API key.`;
+		}
+		default:
+			return `${only ? 'The account' : plural(n, 'account')} can’t connect to Immich.`;
+	}
+}
+
+/**
+ * The same trouble counted in the fewest words ("Immich didn’t accept 2 API keys."), for when the
+ * longer count leaves no room for what still works.
+ */
+export function troubleCount(troubles: AccountTrouble[]): string {
+	const n = troubles.length;
+	if (new Set(troubles).size > 1) return `${plural(n, 'account')} need attention.`;
+	switch (troubles[0]) {
+		case 'key':
+			return `Immich didn’t accept ${plural(n, 'API key')}.`;
+		case 'keyFile':
+			return `ImmichFrame can’t read ${plural(n, 'key file')}.`;
+		case 'setup':
+			return `${plural(n, 'account')} ${n === 1 ? 'isn’t' : 'aren’t'} set up.`;
+		default:
+			return `${plural(n, 'account')} can’t connect to Immich.`;
+	}
+}
+
+/** "Grandma", "Family and Grandma". */
+const both = (names: string[]) => names.join(' and ');
+
+/**
+ * The same trouble said of one or two accounts by name ("Immich didn’t accept Grandma’s API
+ * key."), as the row below names them.
+ */
+export function namedTrouble(trouble: AccountTrouble, names: string[]): string {
+	const one = names.length === 1;
+	const who = both(names);
+	switch (trouble) {
+		case 'key':
+			return one
+				? `Immich didn’t accept ${who}’s API key.`
+				: `Immich didn’t accept the API keys for ${who}.`;
+		case 'keyFile':
+			return one
+				? `ImmichFrame can’t read ${who}’s key file.`
+				: `ImmichFrame can’t read the key files for ${who}.`;
+		case 'setup':
+			return `${who} ${one ? 'needs' : 'need'} a server address and an API key.`;
+		default:
+			return `${who} can’t connect to Immich.`;
+	}
+}
+
+/**
+ * The longest status text, in characters, that keeps the card to three lines: `text` on a phone
+ * 375 points wide (and so anywhere wider), `short` on one 320 points wide. Measured with the
+ * card's own type; past them the card counts the accounts instead of naming them, and past
+ * that counts them in fewer words (which still keeps to three lines on a phone 375 points wide).
+ */
+export const TEXT_MAX = 70;
+export const SHORT_MAX = 42;
 
 /**
  * One line that answers "is the frame working?", and the one thing to do about it. Nothing is
@@ -23,6 +107,9 @@ export interface FrameStatusWords {
 export function frameStatus({
 	accounts,
 	broken,
+	troubles,
+	names,
+	working,
 	liveScreens,
 	screensUnknown = false,
 	pending = false,
@@ -30,8 +117,14 @@ export function frameStatus({
 }: {
 	/** How many accounts there are. */
 	accounts: number;
-	/** How many of them can't connect. */
+	/** How many of them can't show photos. */
 	broken: number;
+	/** What's wrong with each of those (by default, none can connect). */
+	troubles?: AccountTrouble[];
+	/** What each of those is called, as its row says it: one or two are named, not counted. */
+	names?: string[];
+	/** What the accounts that still work are called. */
+	working?: string[];
 	/** Screens that asked for photos in the last few minutes; null while unknown. */
 	liveScreens: number | null;
 	/** The screens couldn't be asked. */
@@ -51,23 +144,43 @@ export function frameStatus({
 		};
 	if ((liveScreens === null && !screensUnknown) || pending)
 		return { tone: 'idle', title: 'Checking…', text: '' };
-	if (broken === accounts)
-		return {
-			tone: 'bad',
-			title: 'Not Showing Photos',
-			text:
-				accounts === 1
-					? 'The account can’t connect to Immich.'
-					: `${plural(broken, 'account')} can’t connect to Immich.`,
-			action: check
-		};
-	if (broken)
-		return {
-			tone: 'warn',
-			title: 'Showing Some Photos',
-			text: `${plural(broken, 'account')} can’t connect. The others still show photos.`,
-			action: check
-		};
+	const what =
+		troubles?.length === broken ? troubles : Array<AccountTrouble>(broken).fill('connect');
+	// One or two accounts with the same trouble are named, and so are one or two that still
+	// work, when it fits; otherwise they're counted.
+	const named =
+		broken <= 2 && names?.length === broken && new Set(what).size === 1
+			? namedTrouble(what[0], names)
+			: null;
+	const within = (max: number) => (text: string | null | undefined) => !!text && text.length <= max;
+	const attention =
+		accounts === 1
+			? 'The account needs attention.'
+			: `${plural(broken, 'account')} ${broken === 1 ? 'needs' : 'need'} attention.`;
+	const short = (text: string) =>
+		within(SHORT_MAX)(text) ? undefined : ([named].find(within(SHORT_MAX)) ?? attention);
+	if (broken === accounts) {
+		const text = [named].find(within(TEXT_MAX)) ?? troubleSentence(what, accounts === 1);
+		return { tone: 'bad', title: 'Not Showing Photos', text, short: short(text), action: check };
+	}
+	if (broken) {
+		const left = accounts - broken;
+		const others =
+			left === 1 ? 'The other account still shows photos.' : 'The others still show photos.';
+		const namedOthers =
+			working?.length === left && left <= 2
+				? `${both(working)} still ${left === 1 ? 'shows' : 'show'} photos.`
+				: null;
+		const count = troubleCount(what);
+		const text =
+			[
+				named && namedOthers && `${named} ${namedOthers}`,
+				named && `${named} ${others}`,
+				`${troubleSentence(what, false)} ${others}`,
+				namedOthers && `${count} ${namedOthers}`
+			].find(within(TEXT_MAX)) ?? `${count} ${others}`;
+		return { tone: 'warn', title: 'Showing Some Photos', text, short: short(text), action: check };
+	}
 	if (liveScreens === null)
 		return { tone: 'idle', title: 'Ready', text: 'Couldn’t check the screens just now.' };
 	if (liveScreens === 0)

@@ -5,7 +5,9 @@ import {
 	loadLibraries,
 	peekLibrary,
 	refreshLibrary,
-	refusal
+	refusal,
+	signedInAs,
+	type AccountLibrary
 } from './admin-library.svelte';
 
 const answer = (data: object) => ({ status: 200, data, headers: new Headers() }) as never;
@@ -64,5 +66,31 @@ describe('account libraries', () => {
 		await vi.waitFor(() => expect(peekLibrary(account)?.state).toBe('error'));
 		expect(peekLibrary(account)?.message).toBe('ImmichFrame can’t read the key file.');
 		expect(refusal({ status: 500 })).toBe('Couldn’t reach the ImmichFrame server.');
+	});
+});
+
+describe('signedInAs', () => {
+	const library = (userName?: string | null) =>
+		({ state: 'ready', userName, albums: [], people: [], tags: [] }) as AccountLibrary;
+	const account = (name?: string) => ({ name, immichServerUrl: 'http://a', apiKey: 'saved-key:1' });
+
+	// REGRESSION: an account named here (Grandpa) never said whose Immich account its key opens,
+	// so a key copied from the wrong person went unnoticed.
+	it('names the Immich user when the account goes by another name', () => {
+		expect(signedInAs(account('Grandpa'), library('Rosa'))).toBe('Signed in as Rosa');
+	});
+
+	it('says nothing when the name is already the user’s, or there’s no name or no user', () => {
+		expect(signedInAs(account('rosa '), library('Rosa'))).toBeNull();
+		expect(signedInAs(account(), library('Rosa'))).toBeNull();
+		expect(signedInAs(account('Grandpa'), library(null))).toBeNull();
+		expect(signedInAs(account('Grandpa'), undefined)).toBeNull();
+	});
+
+	// REGRESSION: a lookup that failed after one that worked kept the user's name, so "Signed in
+	// as Rosa" stayed above "Immich didn’t accept the API key".
+	it('says nothing unless the library was just read', () => {
+		expect(signedInAs(account('Grandpa'), { ...library('Rosa'), state: 'error' })).toBeNull();
+		expect(signedInAs(account('Grandpa'), { ...library('Rosa'), state: 'loading' })).toBeNull();
 	});
 });

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { aboutKeyFile, keyRefused, worthRetrying } from './account-messages';
+import {
+	aboutKeyFile,
+	keyRefused,
+	troubleOf,
+	troubleWords,
+	worthRetrying
+} from './account-messages';
 
 // The server's sentences, as it writes them (curly apostrophes included).
 const refused =
@@ -40,5 +46,28 @@ describe('account messages (pinned to the server’s sentences)', () => {
 		for (const m of keyFile) expect(aboutKeyFile(m), m).toBe(true);
 		expect(aboutKeyFile('Something about /odd/path', '/odd/path')).toBe(true);
 		for (const m of [refused, ...retry, ...fixTheAddress]) expect(aboutKeyFile(m), m).toBe(false);
+	});
+});
+
+describe('troubleOf', () => {
+	// REGRESSION: Photos called every account that couldn't be read "Not connected", and the
+	// status card said it "can’t connect", even when Immich had refused its key or the key file
+	// couldn't be read, which its own page says plainly.
+	it('names what’s wrong in the words the account page uses', () => {
+		expect(troubleOf(refused)).toBe('key');
+		expect(troubleWords[troubleOf(refused)]).toBe('API key not accepted');
+		for (const m of keyFile) expect(troubleOf(m), m).toBe('keyFile');
+		expect(troubleWords.keyFile).toBe('Key file can’t be read');
+		for (const m of [...retry, ...fixTheAddress]) expect(troubleOf(m), m).toBe('connect');
+		expect(troubleWords.connect).toBe('Can’t connect');
+		expect(troubleOf(undefined)).toBe('connect');
+	});
+
+	it('a sentence naming the account’s key file is about the file', () => {
+		expect(troubleOf('Grandma: /secrets/grandma is empty.', '/secrets/grandma')).toBe('keyFile');
+	});
+
+	it('the library’s summary names the part that failed first', () => {
+		expect(troubleOf(`albums: ${refused}`)).toBe('key');
 	});
 });

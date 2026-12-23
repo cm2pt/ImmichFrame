@@ -17,3 +17,24 @@ export const worthRetrying = (message: string | null | undefined) =>
 export const aboutKeyFile = (message: string | null | undefined, path?: string | null) =>
 	!!message &&
 	(/key file|can.t read|allowed to read/i.test(message) || (!!path && message.includes(path)));
+
+/** What keeps an account from showing photos: no server or key yet, a key Immich refused, a key
+ * file the server can't read, or no connection (anything else). */
+export type AccountTrouble = 'setup' | 'key' | 'keyFile' | 'connect';
+
+/** Sorts the server's words about an account that can't be read into what's wrong with it. */
+export function troubleOf(
+	message: string | null | undefined,
+	path?: string | null
+): Exclude<AccountTrouble, 'setup'> {
+	if (keyRefused(message)) return 'key';
+	if (aboutKeyFile(message, path)) return 'keyFile';
+	return 'connect';
+}
+
+/** An account's state in its row on Photos, in the words its own page uses. */
+export const troubleWords: Record<Exclude<AccountTrouble, 'setup'>, string> = {
+	key: 'API key not accepted',
+	keyFile: 'Key file can’t be read',
+	connect: 'Can’t connect'
+};

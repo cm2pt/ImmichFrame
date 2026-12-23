@@ -225,7 +225,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         private static HttpResponseMessage Json(string json) =>
             new(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
 
-        [TestCase("", HttpStatusCode.NotFound)]
+        [TestCase("", HttpStatusCode.NoContent)]
         [TestCase("upload/profile/me.jpg", HttpStatusCode.OK)]
         public async Task Avatar_IsTheUsersProfilePicture_WhenTheyHaveOne(string profileImagePath, HttpStatusCode expected)
         {
@@ -249,6 +249,111 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             var response = await admin.GetAsync("/api/Admin/Accounts/0/Avatar");
 
             Assert.That(response.StatusCode, Is.EqualTo(expected));
+        }
+
+        // REGRESSION: an account whose key Immich refuses, or whose server can't be reached, got a
+        // 404 or a 502 for its picture, an error in the browser's console on every visit to its
+        // page. There's simply no picture to show: the page uses the monogram.
+        [Test]
+        public async Task Avatar_IsNoContent_WhenImmichRefusesTheKey()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            ImmichAnswers("/users/me", () => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent("""{"message":"Invalid API key","statusCode":401}""", System.Text.Encoding.UTF8, "application/json")
+            });
+
+            var response = await admin.GetAsync("/api/Admin/Accounts/0/Avatar");
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
+        [Test]
+        public async Task Avatar_IsNoContent_WhenImmichCantBeReached()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+            _immich.Protected()
+                .Setup<Task<HttpResponseMessage>>("SendAsync",
+                    ItExpr.Is<HttpRequestMessage>(r => r.RequestUri!.AbsolutePath.EndsWith("/users/me")),
+                    ItExpr.IsAny<CancellationToken>())
+                .ThrowsAsync(new HttpRequestException("Connection refused"));
+
+            var response = await admin.GetAsync("/api/Admin/Accounts/0/Avatar");
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
+        // REGRESSION: an account whose key file couldn't be read at startup is left out of the
+        // running settings, and its picture was looked up by place among those: the page then got
+        // the next account's picture for it, and a 404 for the last account.
+        [Test]
+        public async Task Avatar_KeyFileUnreadableAtStartup_IsNoContent_AndTheOthersKeepTheirOwn()
+        {
+            var keyFile = Path.Combine(_configDir, "grandma.key");
+            await File.WriteAllTextAsync(keyFile, "filekey456\n");
+            var admin = CreateAdminClient();
+            var body = JsonNode.Parse($$"""
+                {
+                    "General": { "Layout": "single" },
+                    "Accounts": [
+                        { "Name": "Grandma", "ImmichServerUrl": "http://mock-immich-server.com", "ApiKeyFile": {{System.Text.Json.JsonSerializer.Serialize(keyFile)}} },
+                        { "Name": "Family", "ImmichServerUrl": "http://mock-immich-server.com", "ApiKey": "key123" }
+                    ]
+                }
+                """)!;
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", body)).EnsureSuccessStatusCode();
+
+            // The file goes away, and ImmichFrame starts again without it.
+            File.Delete(keyFile);
+            _factory.Dispose();
+            _factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.UseMockHandler(_immich)));
+            admin = CreateAdminClient();
+
+            var keys = new List<string>();
+            var userId = Guid.NewGuid();
+            _immich.Protected()
+                .Setup<Task<HttpResponseMessage>>("SendAsync",
+                    ItExpr.Is<HttpRequestMessage>(r => r.RequestUri!.AbsolutePath.EndsWith("/users/me")),
+                    ItExpr.IsAny<CancellationToken>())
+                .ReturnsAsync((HttpRequestMessage r, CancellationToken _) =>
+                {
+                    keys.Add(r.Headers.GetValues("x-api-key").Single());
+                    return Json($$"""
+                        {"id":"{{userId}}","name":"Alex","email":"a@example.com","profileImagePath":"upload/profile/me.jpg",
+                         "avatarColor":"primary","clusterGroupId":"{{Guid.NewGuid()}}","createdAt":"2026-01-01T00:00:00Z",
+                         "updatedAt":"2026-01-01T00:00:00Z","profileChangedAt":"2026-01-01T00:00:00Z","deletedAt":null,
+                         "isAdmin":true,"license":null,"oauthId":"","quotaSizeInBytes":null,"quotaUsageInBytes":null,
+                         "shouldChangePassword":false,"status":"active","storageLabel":null}
+                        """);
+                });
+            ImmichAnswers($"/users/{userId}/profile-image", () =>
+            {
+                var content = new ByteArrayContent(new byte[] { 1, 2, 3, 4 });
+                content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            });
+
+            var grandma = await admin.GetAsync("/api/Admin/Accounts/0/Avatar");
+            var family = await admin.GetAsync("/api/Admin/Accounts/1/Avatar");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(grandma.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+                Assert.That(family.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(keys, Is.EqualTo(new[] { "key123" }));
+            });
+        }
+
+        [Test]
+        public async Task Avatar_UnknownAccount_IsNotFound()
+        {
+            var admin = CreateAdminClient();
+            (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
+
+            Assert.That((await admin.GetAsync("/api/Admin/Accounts/3/Avatar")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
 
         [Test]

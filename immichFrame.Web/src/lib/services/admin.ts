@@ -162,6 +162,7 @@ const identity = (account: ServerAccountSettings | undefined) =>
 		: null;
 let savedAccounts: string[] = [];
 let editedAccounts: () => ServerAccountSettings[] = () => [];
+const savedListeners = new Set<() => void>();
 
 /** After loading or saving: the accounts the server now holds. Images of accounts that are no
  * longer saved are dropped and their object URLs revoked; the others stay cached. */
@@ -172,6 +173,14 @@ export function setSavedAccounts(accounts: ServerAccountSettings[]) {
 		thumbnails.delete(key);
 		entry.url.then((url) => url && URL.revokeObjectURL(url));
 	}
+	for (const listener of savedListeners) listener();
+}
+
+/** Calls `listener` whenever the saved accounts change, so a picture asked for while its account
+ * was still unsaved can be asked for again. Returns the function that stops it. */
+export function onSavedAccounts(listener: () => void): () => void {
+	savedListeners.add(listener);
+	return () => savedListeners.delete(listener);
 }
 
 /** The accounts as the page is editing them, so an edited index can be mapped. */
@@ -193,7 +202,8 @@ function cachedImage(index: number, what: string): Promise<string | null> {
 	if (!entry) {
 		const url = inTurn(async () => {
 			const res = await fetch(`/api/Admin/Accounts/${index}/${what}`, authOpts());
-			return res.ok ? URL.createObjectURL(await res.blob()) : null;
+			// 204: there's no picture to show (the monogram stays).
+			return res.status === 200 ? URL.createObjectURL(await res.blob()) : null;
 		}).catch(() => null);
 		entry = { account, url };
 		thumbnails.set(key, entry);

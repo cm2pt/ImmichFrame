@@ -16,10 +16,12 @@
 		monogramOf,
 		refreshLibrary,
 		refusal,
+		signedInAs,
 		UNREACHABLE,
 		withScheme
 	} from './admin-library.svelte';
 	import { pairAccounts } from './admin-save-words';
+	import { troubleOf, troubleWords } from './account-messages';
 	import RemoveAccountAlert from './remove-account-alert.svelte';
 	import AccountDetail, { type AccountStatus } from './account-detail.svelte';
 	import AlertDialog from './alert-dialog.svelte';
@@ -236,6 +238,12 @@
 			!library.tags
 		);
 	};
+	// Why an account can't be read, as its page says it: the latest check's answer when it
+	// failed, else what its library lookup said.
+	const failure = (i: number) => {
+		const status = stillCurrent(statuses[i], accounts[i]);
+		return status && !status.testing && !status.success ? status.message : libraries[i]?.message;
+	};
 	// Several accounts: a list that drills into one, like a list in System Settings. A single
 	// account has nothing to choose from, so its settings are the page itself, with no extra level.
 	let single = $derived(accounts.length === 1);
@@ -309,7 +317,7 @@
 		const library = libraries[i];
 		if (!account.immichServerUrl) return 'No server yet';
 		if (!hasConnection(account)) return 'No API key yet';
-		if (unreachable(i)) return 'Not connected';
+		if (unreachable(i)) return troubleWords[troubleOf(failure(i), account.apiKeyFile)];
 		if (library?.state === 'error' && !library.albums)
 			return library.message ?? 'Can’t reach Immich';
 		const get = <K extends keyof ServerAccountSettings>(k: K) =>
@@ -392,6 +400,7 @@
 	</PageCard>
 {:else}
 	{@const i = single ? 0 : selected!}
+	{@const signedIn = signedInAs(accounts[i], libraries[i])}
 	<!-- Drilled in, the shell titles the page with the account's name and puts "‹ Photos" above
 	     it; a single account sits under the Photos title. -->
 	<!-- One identity, centred, as Internet Accounts shows an account: the picture, then where it
@@ -407,25 +416,34 @@
 				{accountLabel(accounts[i], i, libraries[i])}
 			</p>
 		{/if}
-		<p
-			class="text-label-2 text-[0.875rem] mac:text-[11px] transition-opacity split:text-[15px] {recounting &&
-			matching[i] != null
-				? 'opacity-40'
-				: ''}"
-			aria-live="polite"
-			aria-busy={recounting}
-		>
-			{[
-				hostOf(accounts[i].immichServerUrl),
+		<!-- The caption lines sit together, as under an account in Internet Accounts. -->
+		<div class="flex flex-col">
+			{#if signedIn}
+				<!-- Whose Immich account the key opens, when the account goes by another name here. -->
+				<p class="text-label-2 text-[0.875rem] mac:text-[11px] leading-snug split:text-[15px]">
+					{signedIn}
+				</p>
+			{/if}
+			<p
+				class="text-label-2 text-[0.875rem] mac:text-[11px] leading-snug transition-opacity split:text-[15px] {recounting &&
 				matching[i] != null
-					? inRotation(matching[i]!, memoriesOn(accounts[i])).replace(/\.$/, '')
-					: unreachable(i)
-						? ''
-						: summary(accounts[i], i)
-			]
-				.filter(Boolean)
-				.join(' · ')}
-		</p>
+					? 'opacity-40'
+					: ''}"
+				aria-live="polite"
+				aria-busy={recounting}
+			>
+				{[
+					hostOf(accounts[i].immichServerUrl),
+					matching[i] != null
+						? inRotation(matching[i]!, memoriesOn(accounts[i])).replace(/\.$/, '')
+						: unreachable(i)
+							? ''
+							: summary(accounts[i], i)
+				]
+					.filter(Boolean)
+					.join(' · ')}
+			</p>
+		</div>
 	</div>
 	{@const status = stillCurrent(statuses[i], accounts[i])}
 	<!-- The account's server, key and name, edited in place: they save as you leave each field,
@@ -517,6 +535,8 @@
 					? 'Add Anyway'
 					: 'Add',
 			disabled: !draftReady || verifying,
+			// After a failed check: going ahead anyway is never the default (only a click adds it).
+			plain: !verifying && !!draft && failedFor === connectionOf(draft),
 			onconfirm: addDraft
 		}}
 	>
