@@ -284,15 +284,14 @@ permissions, and a key limited to this list cannot be used to take over your Imm
 For full ImmichFrame functionality, the API key being used needs the following permissions:
 
 - `album.read`
-- `album.statistics`
-- `asset.view`
 - `asset.read`
 - `asset.statistics`
+- `asset.view`
 - `face.read`
 - `memory.read`
 - `person.read`
-- `person.statistics`
 - `tag.read`
+- `user.read`
 
 ### Custom CSS
 

@@ -17,10 +17,16 @@ public class PooledImmichFrameLogicTests
         public readonly List<Uri> Requests = new();
         /// <summary>Answer full-size requests with Immich's redirect to the preview.</summary>
         public bool RedirectFullSize;
+        /// <summary>Refuse every request with this status.</summary>
+        public HttpStatusCode? Refusal;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Requests.Add(request.RequestUri!);
+            if (Refusal is { } refusal)
+            {
+                return Task.FromResult(new HttpResponseMessage(refusal) { Content = new StringContent("{}") });
+            }
             if (RedirectFullSize && request.RequestUri!.Query.Contains("size=fullsize"))
             {
                 var redirect = new HttpResponseMessage(HttpStatusCode.Found) { Content = new StringContent("") };
@@ -72,6 +78,22 @@ public class PooledImmichFrameLogicTests
 
         Assert.That(handler.Requests.Select(r => r.Query.Contains("size=preview")), Is.EqualTo(new[] { false, true }));
         Assert.That(asset.FileStream, Is.Not.Null);
+    }
+
+    // REGRESSION: a key that may not read faces or albums counted as an account that doesn't work
+    // (AccountHealth), and the frame said Immich was offline although every photo could be shown.
+    [Test]
+    public async Task FacesAndAlbums_TheKeyMayNotReadThem_AreLeftOut()
+    {
+        var (logic, handler) = Create(fullResolution: false);
+        handler.Refusal = HttpStatusCode.Forbidden;
+
+        Assert.That(await logic.GetAssetFacesById(Guid.NewGuid()), Is.Empty);
+        Assert.That(await logic.GetAlbumInfoById(Guid.NewGuid()), Is.Empty);
+
+        // A key Immich doesn't know at all is still the account's trouble.
+        handler.Refusal = HttpStatusCode.Unauthorized;
+        Assert.ThrowsAsync<Api.ApiException>(() => logic.GetAssetFacesById(Guid.NewGuid()));
     }
 
     private static readonly string CacheFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ImageCache");

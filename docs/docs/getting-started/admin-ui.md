@@ -125,5 +125,5 @@ the below applies: edit the config file and restart.
   never changes the admin password.
 
 The album, people and tag pickers use the account's API key. A key with only the
-[permissions ImmichFrame needs](./configuration.md#api-key-permissions) is enough; with
-`user.read` as well, each account is labelled with its Immich user name.
+[permissions ImmichFrame needs](./configuration.md#api-key-permissions) is enough;
+`user.read` is the one that labels each account with its Immich user name.

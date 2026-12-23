@@ -88,9 +88,27 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
     public async Task<AssetResponseDto> GetAssetInfoById(Guid assetId) => await _immichApi.GetAssetInfoAsync(assetId, null, null);
 
-    public async Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId) => await _immichApi.GetFacesAsync(assetId);
+    public Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId) =>
+        NoneIfNotAllowed(() => _immichApi.GetFacesAsync(assetId));
 
-    public async Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId) => await _immichApi.GetAllAlbumsAsync(assetId, null, null, null, null);
+    public Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId) =>
+        NoneIfNotAllowed(() => _immichApi.GetAllAlbumsAsync(assetId, null, null, null, null));
+
+    /// <summary>
+    /// Faces and album names are extras. A key that may not read them (403) leaves them out: as a
+    /// failure it would count as the account's (AccountHealth), and stop its photos too.
+    /// </summary>
+    private static async Task<IEnumerable<T>> NoneIfNotAllowed<T>(Func<Task<ICollection<T>>> ask)
+    {
+        try
+        {
+            return await ask();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 403)
+        {
+            return [];
+        }
+    }
 
     public async Task<long> GetTotalAssets() => await _pool.GetAssetCount();
 

@@ -394,7 +394,9 @@
 			const facesRequest = await api.getAssetFaces(assetResponse.id, {
 				clientIdentifier: $clientIdentifierStore
 			});
-			faces = facesRequest.data;
+			// Like the albums: a failed lookup leaves the faces out, not the photo.
+			faces =
+				facesRequest.status === 200 && Array.isArray(facesRequest.data) ? facesRequest.data : [];
 		}
 
 		return [assetUrl, assetResponse, faces, album] as [
