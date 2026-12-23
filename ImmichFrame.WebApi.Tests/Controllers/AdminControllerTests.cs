@@ -263,6 +263,26 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             });
         }
 
+        // REGRESSION: the page kept a key it typed while the server's copy came back as a
+        // placeholder after a conflict, so a merge took them for two accounts. The save answers
+        // with what GET would return now, placeholders included.
+        [Test]
+        public async Task PutSettings_AnswersWithTheSettingsAsGetReturnsThem()
+        {
+            var client = CreateAdminClient();
+
+            var response = await client.PutAsJsonAsync("/api/Admin/Settings", ValidSettingsBody());
+            response.EnsureSuccessStatusCode();
+            var saved = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["settings"]!;
+            var get = JsonNode.Parse(await (await client.GetAsync("/api/Admin/Settings")).Content.ReadAsStringAsync())!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That((string?)saved["Accounts"]![0]!["apiKey"], Does.StartWith("saved-key:"));
+                Assert.That(saved.ToJsonString(), Is.EqualTo(get.ToJsonString()));
+            });
+        }
+
         // REGRESSION: the same through a settings save: a new password with a space at
         // either end locked the admin out.
         [Test]

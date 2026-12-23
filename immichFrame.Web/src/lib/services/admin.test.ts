@@ -104,3 +104,38 @@ describe('thumbnails', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 });
+
+describe('saving the settings', () => {
+	const ok = () => json({ warnings: [] });
+
+	// REGRESSION: a change saved as the page was reloaded or closed never arrived: the request
+	// died with the page.
+	it('outlives the page, and still says which version it was made from', async () => {
+		fetchMock.mockResolvedValue(
+			new Response('{}', {
+				status: 200,
+				headers: { ETag: '"7"', 'Content-Type': 'application/json' }
+			})
+		);
+		await adminApi.getSettings();
+		fetchMock.mockResolvedValue(ok());
+		await adminApi.updateSettings({ General: { showClock: false }, Accounts: [] });
+		const [, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+		expect(init.keepalive).toBe(true);
+		expect(new Headers(init.headers).get('If-Match')).toBe('"7"');
+	});
+
+	it('a document too big to outlive the page is sent as usual', async () => {
+		fetchMock.mockResolvedValue(ok());
+		const albums = Array.from(
+			{ length: 2000 },
+			(_, i) => `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`
+		);
+		await adminApi.updateSettings({
+			General: {},
+			Accounts: [{ name: 'Family', immichServerUrl: 'http://a', apiKey: 'k', albums }]
+		});
+		const [, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+		expect(init.keepalive).toBe(false);
+	});
+});

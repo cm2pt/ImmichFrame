@@ -283,3 +283,18 @@ export function undoWords(fromDoc: ServerSettings, toDoc: ServerSettings, names:
 	}
 	return `${prefix}${label} changed back`;
 }
+
+/**
+ * What a redo says, from the settings it leaves (`from` → `to`): the undo's words without the
+ * "back" ("Progress bar turned off", "Time format set to 14:30", "Grandma removed"), and
+ * "Settings changed again" when more than one setting changed.
+ */
+export function redoWords(fromDoc: ServerSettings, toDoc: ServerSettings, names: Names): string {
+	return undoWords(fromDoc, toDoc, names)
+		.replace(/^Settings back to how they were$/, 'Settings changed again')
+		.replace(/ is back$/, ' added again')
+		.replace(/ turned back (on|off)$/, ' turned $1')
+		.replace(/^Renamed back to /, 'Renamed to ')
+		.replace(/ back to /, ' set to ')
+		.replace(/ changed back$/, ' changed again');
+}

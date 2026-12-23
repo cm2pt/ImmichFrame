@@ -18,17 +18,6 @@ export type AdminStatusDto = {
 export type AdminSetupDto = {
     adminPassword?: string | null;
 };
-export type SettingsUpdateResultDto = {
-    warnings?: string[] | null;
-};
-export type ProblemDetails = {
-    "type"?: string | null;
-    title?: string | null;
-    status?: number | null;
-    detail?: string | null;
-    instance?: string | null;
-    [key: string]: any;
-};
 export type GeneralSettings = {
     downloadImages?: boolean;
     language?: string | null;
@@ -97,6 +86,18 @@ export type ServerAccountSettings = {
 export type ServerSettings = {
     General?: GeneralSettings;
     Accounts?: ServerAccountSettings[] | null;
+};
+export type SettingsUpdateResultDto = {
+    warnings?: string[] | null;
+    settings?: ServerSettings;
+};
+export type ProblemDetails = {
+    "type"?: string | null;
+    title?: string | null;
+    status?: number | null;
+    detail?: string | null;
+    instance?: string | null;
+    [key: string]: any;
 };
 export type AccountTestResultDto = {
     success?: boolean;

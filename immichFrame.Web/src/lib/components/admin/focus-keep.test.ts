@@ -535,7 +535,7 @@ describe('the shell keeps focus', () => {
 			/function revert\(\) \{[^}]*pageTitle\(document\)\?\.focus\([^)]*\);\s*keeper\.reverting\(\);\s*editor\.discard\(\)/
 		);
 		// ⌘Z and the toast's Undo both go through undo().
-		expect(shell).toMatch(/e\.preventDefault\(\);\s*undo\(\);/);
+		expect(shell).toMatch(/e\.preventDefault\(\);\s*if \(edit === 'undo'\) undo\(\);/);
 		expect(shell).toMatch(/onclick=\{undoFromToast\}/);
 	});
 

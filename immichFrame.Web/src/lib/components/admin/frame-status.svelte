@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { ServerAccountSettings } from '$lib/immichFrameApi';
+	import type { ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import type { SlideParams, TransitionConfig } from 'svelte/transition';
 	import { slide } from './motion';
 	import { NARROW_PHONE_MEDIA, SPLIT_MEDIA } from './idiom';
@@ -10,12 +10,37 @@
 		peekLibrary
 	} from './admin-library.svelte';
 	import { troubleOf, type AccountTrouble } from './account-messages';
+	import { pairAccounts } from './admin-rules';
 
 	// On the phone the same card also sits in the pane that isn't showing (the list behind a
 	// page, or the page behind the list): there it has no box, and slide would measure NaN.
 	// It appears or goes at once there; nobody sees it.
 	export function slideIfShown(node: HTMLElement, params: SlideParams): TransitionConfig {
 		return node.getClientRects().length ? slide(node, params) : { duration: 0 };
+	}
+
+	/** The accounts the frame is using: the saved ones. The status card says how they're doing,
+	 * so a change that isn't saved (one the server refused, say) doesn't change it: the save bar
+	 * speaks for that. */
+	export function frameAccounts(saved: string): ServerAccountSettings[] {
+		return (JSON.parse(saved) as ServerSettings).Accounts ?? [];
+	}
+
+	/** Where a saved account is on the page now, for the card's Check Account (-1 once it's been
+	 * removed there). Matched by who it is, as a save matches them. */
+	export function pageIndexOf(
+		saved: ServerAccountSettings[],
+		edited: ServerAccountSettings[],
+		savedIndex: number
+	): number {
+		return pairAccounts(saved, edited).indexOf(savedIndex);
+	}
+
+	/** Whether a sample of the frame's photos is worth asking for: every account has answered,
+	 * and at least one of them can be read (otherwise there's nothing to show, and the status
+	 * card says why). */
+	export function previewable(accounts: ServerAccountSettings[]): boolean {
+		return !librariesPending(accounts) && brokenAccounts(accounts).length < accounts.length;
 	}
 
 	/** The accounts the frame can't read photos from right now: no server or key, or Immich
@@ -58,6 +83,8 @@
 		liveScreens: number | null;
 		/** The screens couldn't be asked: what's known is said without them. */
 		screensUnknown?: boolean;
+		/** The ImmichFrame server didn't answer the last check. */
+		unreachable?: boolean;
 		preview: AdminPreview;
 		/** Opens the first account that needs fixing. */
 		onfix: (index: number) => void;
@@ -72,6 +99,7 @@
 		broken,
 		liveScreens,
 		screensUnknown = false,
+		unreachable = false,
 		preview,
 		onfix,
 		onaddaccount,
@@ -94,6 +122,7 @@
 			working: accounts.flatMap((_, i) => (broken.includes(i) ? [] : [labelOf(i)])),
 			liveScreens,
 			screensUnknown,
+			unreachable,
 			pending: librariesPending(accounts),
 			accountsBelow
 		})

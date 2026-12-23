@@ -42,6 +42,9 @@
 		/** Why the last save of the open account was refused, without its name: shown at the
 		 * field it's about. */
 		saveError?: string | null;
+		/** The last save was refused: an account whose connection changed since it was saved says
+		 * that, not how its unsaved change connects (the frame still uses the saved one). */
+		changeRefused?: boolean;
 		/** The accounts as last saved (switching back from a key file restores the key). */
 		savedAccounts?: ServerAccountSettings[];
 		/** The account drilled into, or null for the list. The shell titles the page with it. */
@@ -61,6 +64,7 @@
 		onremoveaccount,
 		oneditaccount,
 		saveError = null,
+		changeRefused = false,
 		savedAccounts = [],
 		selected = $bindable(null),
 		startNew = false,
@@ -318,10 +322,16 @@
 	const inRotation = (n: number, memories: boolean) =>
 		`${formatCount(n)} ${n === 1 ? 'photo' : 'photos'} in rotation${memories ? ', plus memories' : ''}.`;
 
+	const connectionUnsaved = (i: number) => {
+		const saved = savedAccounts[savedPair[i]];
+		return !saved || connectionOf(saved) !== connectionOf(accounts[i]);
+	};
+
 	function summary(account: ServerAccountSettings, i: number) {
 		const library = libraries[i];
 		if (!account.immichServerUrl) return 'No server yet';
 		if (!hasConnection(account)) return 'No API key yet';
+		if (changeRefused && connectionUnsaved(i)) return 'Change not saved';
 		if (unreachable(i)) return troubleWords[troubleOf(failure(i), account.apiKeyFile)];
 		if (library?.state === 'error' && !library.albums)
 			return library.message ?? 'Can’t reach Immich';
@@ -378,7 +388,8 @@
 					>
 					<span
 						class="text-label-2 flex items-center gap-1.5 text-[0.8125rem] mac:text-[11px] split:text-[15px]"
-						>{#if unreachable(i)}<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"
+						>{#if unreachable(i) || (changeRefused && connectionUnsaved(i))}<span
+								class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff3b30]"
 							></span>{/if}<span class="min-w-0 truncate">{summary(account, i)}</span></span
 					>
 				</span>

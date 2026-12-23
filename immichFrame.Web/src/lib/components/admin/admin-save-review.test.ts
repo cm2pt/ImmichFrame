@@ -5,10 +5,14 @@ import { SaveEngine, type PutResult } from './admin-save.svelte';
 
 // Reviewer's tests for P2 (same fake server as admin-save.test.ts).
 function fakeServer() {
-	const calls: { sent: ServerSettings; overwrite: boolean; answer: (r: PutResult) => void }[] = [];
+	const calls: {
+		sent: ServerSettings;
+		overwrite: boolean | string;
+		answer: (r: PutResult) => void;
+	}[] = [];
 	return {
 		calls,
-		put(sent: ServerSettings, overwrite: boolean) {
+		put(sent: ServerSettings, overwrite: boolean | string) {
 			return new Promise<PutResult>((resolve) => calls.push({ sent, overwrite, answer: resolve }));
 		}
 	};

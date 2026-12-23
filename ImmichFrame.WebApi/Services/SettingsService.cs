@@ -21,7 +21,9 @@ public class SettingsHistoryEntryDto
 }
 
 /// <summary>A save that went through: the settings now in use, and the version it was saved as.</summary>
-public record SettingsSaveResult(IServerSettings Settings, long Version);
+/// <param name="ForAdmin">What the admin page would now read (<see cref="SettingsService.GetSettingsForAdmin"/>):
+/// keys as placeholders, so the page knows which placeholder stands for a key it typed.</param>
+public record SettingsSaveResult(IServerSettings Settings, long Version, ServerSettings ForAdmin);
 
 public record SettingsServiceOptions(string ConfigPath, SettingsSource Source = SettingsSource.Database);
 
@@ -279,6 +281,11 @@ public class SettingsService : ISettingsProvider
     public async Task<SettingsSaveResult> UpdateAsync(ServerSettings raw, long? expectedVersion = null)
     {
         EnsureMutable();
+        // An older version is a conflict before anything else: its saved-key placeholders may
+        // stand for keys changed or removed since, which would otherwise be refused as invalid.
+        // (Checked again under the lock, for a save that lands in between.)
+        if (expectedVersion is { } stale && stale != _version)
+            throw new SettingsConflictException(_version);
         ResolveSavedKeys(raw);
         CheckAdminInput(raw, _logger);
         var validated = NormalizeAndValidate(raw);
@@ -704,7 +711,7 @@ public class SettingsService : ISettingsProvider
             _logger.LogError(ex, "Settings were saved, but applying them failed");
         }
 
-        return new SettingsSaveResult(validated, row.Version);
+        return new SettingsSaveResult(validated, row.Version, MaskedForAdmin(raw));
     }
 
     /// <summary>
@@ -857,9 +864,11 @@ public class SettingsService : ISettingsProvider
 
     /// <summary>The settings for the admin page: as <see cref="GetRawSettings"/>, with each Immich
     /// API key and the weather key replaced by its placeholder.</summary>
-    public ServerSettings GetSettingsForAdmin()
+    public ServerSettings GetSettingsForAdmin() => MaskedForAdmin(_raw);
+
+    private static ServerSettings MaskedForAdmin(ServerSettings raw)
     {
-        var settings = Clone(_raw);
+        var settings = Clone(raw);
         foreach (var account in settings.AccountsImpl)
         {
             if (!string.IsNullOrEmpty(account.ApiKey)) account.ApiKey = MaskKey(account.ApiKey);

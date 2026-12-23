@@ -10,13 +10,19 @@
 	import type { ScreenDto, ServerAccountSettings, ServerSettings } from '$lib/immichFrameApi';
 	import * as adminApi from '$lib/services/admin';
 	import Btn from './btn.svelte';
-	import { poll, type Poller, type PollResult } from './admin-poll';
+	import { poll, whenBack, type Poller, type PollResult } from './admin-poll';
 	import Glyph from './glyph.svelte';
 	import { hashOf, pages, parsePlace, type PageId, type Place } from './admin-place';
 	import { invalidFormats } from './format-presets';
 	import type { AdminEditor } from './admin-editor.svelte';
 	import { accountLabel, libraryFor, loadLibraries, peekLibrary } from './admin-library.svelte';
-	import { modalInPage, typingInPage, type SaveEngine } from './admin-save.svelte';
+	import {
+		editShortcut,
+		fieldHasOwnRedo,
+		modalInPage,
+		typingInPage,
+		type SaveEngine
+	} from './admin-save.svelte';
 	import { sidebarLabel, sidebarRing, sidebarSelected } from './sidebar-row';
 	import { AdminPreview } from './admin-preview.svelte';
 	import LargeTitle from './large-title.svelte';
@@ -24,8 +30,13 @@
 	import LivePreview from './live-preview.svelte';
 	import PageSecurity from './page-security.svelte';
 	import PageAdvanced from './page-advanced.svelte';
-	import FrameStatus, { brokenAccounts } from './frame-status.svelte';
-	import { screensOnline } from './frame-status';
+	import FrameStatus, {
+		brokenAccounts,
+		frameAccounts,
+		pageIndexOf,
+		previewable
+	} from './frame-status.svelte';
+	import { noAnswer, sidebarStatus } from './frame-status';
 	import PageLook from './page-look.svelte';
 	import PagePhotos from './page-photos.svelte';
 	import PageScreens from './page-screens.svelte';
@@ -37,7 +48,17 @@
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
 	import { FocusKeeper, pageTitle, WAITING } from './focus-keep';
-	import { errorSubject, problemSubject, revertedWords, waitingWords } from './save-bar-words';
+	import {
+		errorSubject,
+		lockWords,
+		offersUndo,
+		othersWaiting,
+		problemSubject,
+		revertedWords,
+		toastMs,
+		toastSpoken,
+		waitingWords
+	} from './save-bar-words';
 
 	interface Props {
 		editor: AdminEditor;
@@ -78,10 +99,8 @@
 		else if (editor.dirty && barVisible && engine.conflict !== 'asking') askLockAnyway();
 	}
 	function askLockAnyway() {
-		const several = editor.changeCount > 1;
 		alert = {
-			title: several ? 'These changes can’t be saved' : 'Your last change can’t be saved',
-			message: `${barText} If you lock now, ${several ? 'they' : 'it'} will be lost.`,
+			...lockWords(editor.changeCount, waiting, barText),
 			buttons: [
 				{
 					label: 'Lock Anyway',
@@ -453,25 +472,51 @@
 
 	const preview = new AdminPreview();
 	let liveScreens: number | null = $state(null);
-	// The screens couldn't be asked (the request failed): the status card says what it knows
-	// without them instead of "Checking…" for ever, and they're asked again every 30 seconds,
-	// while this page is open and signed in (stopped on Lock, on leaving, and on a 401).
+	// The screens are asked every 30 seconds while this page is open and signed in (stopped on
+	// Lock, on leaving, and on a 401). When they couldn't be asked, the status card says what it
+	// knows without them instead of "Checking…" for ever; when the server itself didn't answer,
+	// the card and the sidebar say so (even with nothing waiting to be saved), and it's asked
+	// every 10 seconds until it's back.
 	let screensUnknown = $state(false);
+	let unreachable = $state(false);
 	let screensPoll: Poller | null = null;
 	async function askScreens(): Promise<PollResult> {
+		let res;
 		try {
-			const res = await adminApi.getScreens();
-			if (res.status === 401) return 'stop';
-			// Typed 200 or 401, but a proxy or a restart can answer anything.
-			if ((res.status as number) !== 200) throw new Error(String(res.status));
-			screensUnknown = false;
-			countLive(res.data);
-			return 'done';
+			res = await adminApi.getScreens();
 		} catch {
-			screensUnknown = true;
-			return 'retry';
+			res = null;
 		}
+		// Typed 200 or 401, but a proxy or a restart can answer anything.
+		const status = (res?.status ?? 0) as number;
+		if (status === 401) return 'stop';
+		unreachable = !res || noAnswer(status);
+		screensUnknown = status !== 200;
+		if (res?.status === 200) {
+			countLive(res.data);
+			// The server answers again: a save that couldn't reach it goes now.
+			engine.retry();
+		}
+		return 'retry';
 	}
+	// A save that couldn't reach the server is sent again as soon as it answers: asked every
+	// 5 seconds while the bar says so (cheaply: the status needs no password), and at once when
+	// the browser comes back online or the page gets the focus.
+	$effect(() => {
+		if (!(saveFailed && engine.waitingForServer)) return;
+		const waiting = whenBack(
+			async () => {
+				const res = await adminApi.getStatus().catch(() => null);
+				return res?.status === 200;
+			},
+			() => {
+				unreachable = false;
+				engine.retry();
+			},
+			5_000
+		);
+		return () => waiting.stop();
+	});
 	/** Signing out (Lock): nothing of this page keeps asking the server afterwards. */
 	function signOut() {
 		screensPoll?.stop();
@@ -488,28 +533,48 @@
 
 	onMount(() => {
 		const onHash = () => applyPlace();
+		// Leaving (a reload, the tab closed, the app switched away on a phone): what's waiting is
+		// saved at once, in a request that outlives the page. The browser asks first only when a
+		// change would be lost (it can't be saved, or the server isn't answering). iOS Safari has
+		// no beforeunload: pagehide and visibilitychange cover it.
 		const onBeforeUnload = (e: BeforeUnloadEvent) => {
-			if (editor.dirty || engine.saving) e.preventDefault();
+			if (!engine.leaving()) e.preventDefault();
+		};
+		const onHide = () => void engine.leaving();
+		const onVisibility = () => {
+			if (document.visibilityState === 'hidden') engine.leaving(false);
+			else engine.retry();
+		};
+		const onBack = () => void engine.retry();
+		// Back from the back-forward cache: a page that sent its changes as it was hidden saves
+		// again as usual.
+		const onShow = (e: PageTransitionEvent) => {
+			if (e.persisted) engine.shown();
 		};
 		// ⌘S / Ctrl+S saves, as in any editor; ⌘F / Ctrl+F goes to the search field, as in
 		// System Settings (on a phone there's no keyboard shortcut to honour).
 		const onKey = (e: KeyboardEvent) => {
 			if (!(e.metaKey || e.ctrlKey)) return;
 			const key = e.key.toLowerCase();
+			const edit = editShortcut(e, {
+				typing: !!typingInPage(),
+				ownRedo: fieldHasOwnRedo(document.activeElement),
+				modal: modalInPage(),
+				canUndo: engine.canUndo,
+				canRedo: engine.canRedo
+			});
 			if (key === 's') {
 				e.preventDefault();
 				engine.flush();
-			} else if (
-				key === 'z' &&
-				!e.shiftKey &&
-				!typingInPage() &&
-				!modalInPage() &&
-				engine.canUndo
-			) {
-				// ⌘Z steps back one save, as in any Mac app (a text field keeps its own undo);
-				// pressed during a save, it waits for it, then undoes it.
+			} else if (edit) {
+				// ⌘Z steps back one save and ⇧⌘Z does it again, as in any Mac app (a text field
+				// keeps its own); pressed during a save, each waits for it.
 				e.preventDefault();
-				undo();
+				if (edit === 'undo') undo();
+				else {
+					engine.dismiss();
+					void engine.redo();
+				}
 			} else if (key === 'f' && !document.querySelector('[data-if-modal]')) {
 				const field = [
 					...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search settings"]')
@@ -526,6 +591,11 @@
 		const onPress = (e: PointerEvent) => e.target instanceof Element && keeper.pressed(e.target);
 		window.addEventListener('popstate', onHash);
 		window.addEventListener('beforeunload', onBeforeUnload);
+		window.addEventListener('pagehide', onHide);
+		window.addEventListener('pageshow', onShow);
+		document.addEventListener('visibilitychange', onVisibility);
+		window.addEventListener('online', onBack);
+		window.addEventListener('focus', onBack);
 		window.addEventListener('keydown', onKey);
 		document.addEventListener('focusin', onFocusIn);
 		document.addEventListener('pointerdown', onPress, true);
@@ -537,20 +607,34 @@
 				passwordFromEnvironment = !!res.data.passwordFromEnvironment;
 			})
 			.catch(() => {});
-		screensPoll = poll(askScreens, 30_000);
+		screensPoll = poll(askScreens, () => (unreachable ? 10_000 : 30_000));
 		return () => {
 			screensPoll?.stop();
 			window.removeEventListener('popstate', onHash);
 			window.removeEventListener('beforeunload', onBeforeUnload);
+			window.removeEventListener('pagehide', onHide);
+			window.removeEventListener('pageshow', onShow);
+			document.removeEventListener('visibilitychange', onVisibility);
+			window.removeEventListener('online', onBack);
+			window.removeEventListener('focus', onBack);
 			window.removeEventListener('keydown', onKey);
 			document.removeEventListener('focusin', onFocusIn);
 			document.removeEventListener('pointerdown', onPress, true);
 		};
 	});
 
-	// After a save, the sample reflects the new choice.
+	// A save went through: the server is evidently there.
 	$effect(() => {
-		if (engine.savedAt) untrack(() => preview.load(4));
+		if (engine.savedAt) untrack(() => (unreachable = false));
+	});
+	// The sample of photos (the status card, Up next, the live preview): asked once the saved
+	// accounts are known and one of them works, and again after each save, so it reflects the
+	// new choice. Never while no account can show photos: the server would only answer that it
+	// has none (a 502), and the status card already says why.
+	let canPreview = $derived(!unreachable && previewable(frameAccounts(editor.saved)));
+	$effect(() => {
+		void engine.savedAt;
+		if (canPreview) untrack(() => preview.load(4));
 	});
 
 	let savedSettings: ServerSettings = $derived(JSON.parse(editor.saved));
@@ -571,12 +655,21 @@
 	// Accounts the frame can't read from: the status card says so, and Photos wears a badge.
 	// Each account's library is loaded here, from an effect (never from a derived), whenever an
 	// account's address or key is committed; the lookups below are reactive and read it.
+	// The saved ones too: the status card speaks for those (see frameAccounts).
 	$effect(() => {
-		const accounts = editor.settings.Accounts ?? [];
+		const accounts = [...(editor.settings.Accounts ?? []), ...frameAccounts(editor.saved)];
 		for (const a of accounts) void [a.immichServerUrl, a.apiKey, a.apiKeyFile];
 		untrack(() => loadLibraries(accounts, { prune: true }));
 	});
 	let broken = $derived(brokenAccounts(editor.settings.Accounts ?? []));
+	// The status card: the frame as it is, from the saved settings.
+	let liveAccounts = $derived(frameAccounts(editor.saved));
+	let liveBroken = $derived(brokenAccounts(liveAccounts));
+	function fixLive(savedIndex: number) {
+		const i = pageIndexOf(liveAccounts, editor.settings.Accounts ?? [], savedIndex);
+		if (i >= 0) editAccount(i);
+		else go('photos');
+	}
 
 	function removeAccount(index: number) {
 		// Back at the top of Photos, where the status card and the list are.
@@ -643,7 +736,7 @@
 	$effect(() => {
 		const t = engine.toast;
 		if (!t || toastHeld) return;
-		const timer = setTimeout(() => engine.dismiss(), t.tone === 'warn' ? 9_000 : 5_000);
+		const timer = setTimeout(() => engine.dismiss(), toastMs(t, engine.undoDepth));
 		return () => clearTimeout(timer);
 	});
 	// A new edit replaces the last confirmation (its Undo would undo the wrong thing mid-edit).
@@ -727,15 +820,23 @@
 		root.style.scrollPaddingBottom = inset ? `${inset}px` : '';
 		return () => (root.style.scrollPaddingBottom = '');
 	});
+	// ImmichFrame didn't answer: the change waits and goes once it's back (nothing to fix).
+	let waiting = $derived(saveFailed && engine.waitingForServer);
+	let barTitle = $derived(
+		waiting
+			? waitingWords(editor.changeCount).title
+			: editor.changeCount > 1
+				? `${editor.changeCount} changes not saved`
+				: 'Not saved'
+	);
 	let barText = $derived(
 		paused
 			? 'These settings were changed somewhere else.'
 			: barProblems.length
 				? local(barProblems[0].text)
-				: local(engine.error)
-	);
-	let barHeading = $derived(
-		editor.changeCount > 1 ? `${editor.changeCount} changes not saved` : 'Not saved'
+				: waiting
+					? waitingWords(editor.changeCount).text
+					: local(engine.error)
 	);
 	// The setting that can't be saved, named briefly with where to fix it, when the setting says
 	// why itself (in red at its row, or a refused key file at its field); otherwise the bar says
@@ -757,7 +858,9 @@
 	// Keyed on what is said, not on the toast object: the derived toast is a new object whenever
 	// anything it reads changes (another account's name, the page opened), which would read the
 	// same words again. Only a toast on screen is read: while the bar shows, the bar speaks.
-	let toastSaid = $derived(toast && !barVisible ? `${toast.id}\n${toast.text}` : '');
+	let toastSaid = $derived(
+		toast && !barVisible ? `${toast.id}\n${toastSpoken(toast, engine.undoDepth)}` : ''
+	);
 	$effect(() => {
 		const said = toastSaid;
 		if (!said) return;
@@ -770,7 +873,8 @@
 	// the bar can come up with the first refusal): read once each time the message itself changes,
 	// not when the same save is refused again, not when only the count of changes moves, and not
 	// when moving to another page words it differently. A failed save is an alert; a problem to
-	// fix (or the paused conflict) is polite. Emptied when the bar goes: nothing stale is left.
+	// fix (or the paused conflict, or a change waiting for ImmichFrame to answer) is polite.
+	// Emptied when the bar goes: nothing stale is left.
 	let barSpoken = $state('');
 	let barSpokenAlert = $state('');
 	let barSaid = $derived(
@@ -780,7 +884,9 @@
 				? 'paused'
 				: barProblems.length
 					? `problem\n${barProblems[0].text}`
-					: `failed\n${engine.error}`
+					: waiting
+						? 'waiting'
+						: `failed\n${engine.error}`
 	);
 	$effect(() => {
 		const said = barSaid;
@@ -789,7 +895,7 @@
 			barSpokenAlert = '';
 		});
 		if (!said) return;
-		const text = `Not saved. ${untrack(() => barText)}`;
+		const text = untrack(() => `${barTitle}. ${barText}`);
 		const frame = requestAnimationFrame(() => {
 			if (said.startsWith('failed')) barSpokenAlert = text;
 			else barSpoken = text;
@@ -797,7 +903,7 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	let statusText = $derived(liveScreens === null ? '' : screensOnline(liveScreens));
+	let statusText = $derived(sidebarStatus(liveScreens, unreachable));
 	// Photos' list on a computer opens with the status card, which says how many screens are
 	// online: the sidebar's small print then doesn't say it a second time.
 	let statusCard = $derived(
@@ -936,8 +1042,8 @@
 								>
 									{@render tile(p, 24)}
 									<span class="flex-1">{p.title}</span>
-									{#if p.id === 'photos' && broken.length}
-										{@render badge(broken.length)}
+									{#if p.id === 'photos' && liveBroken.length}
+										{@render badge(liveBroken.length)}
 									{/if}
 								</a>
 							{/each}
@@ -971,7 +1077,11 @@
 						<p class="flex min-h-[1lh] items-center gap-1.5">
 							{#if statusText && !statusCard}
 								<span
-									class="h-1.5 w-1.5 rounded-full {liveScreens ? 'bg-[#30d158]' : 'bg-[#8e8e93]'}"
+									class="h-1.5 w-1.5 rounded-full {unreachable
+										? 'bg-[#ff3b30]'
+										: liveScreens
+											? 'bg-[#30d158]'
+											: 'bg-[#8e8e93]'}"
 								></span>
 								{statusText}
 							{/if}
@@ -1012,12 +1122,13 @@
 					{#if !phoneSearching}
 						<div class="mt-5">
 							<FrameStatus
-								{broken}
-								accounts={editor.settings.Accounts ?? []}
+								broken={liveBroken}
+								accounts={liveAccounts}
 								{liveScreens}
 								{screensUnknown}
+								{unreachable}
 								{preview}
-								onfix={editAccount}
+								onfix={fixLive}
 								onaddaccount={addAccount}
 								onaddscreen={() => go('screens')}
 							/>
@@ -1041,8 +1152,8 @@
 										<span class="flex-1 text-[1.0625rem] split:text-[17px] mac:text-[13px]"
 											>{p.title}</span
 										>
-										{#if p.id === 'photos' && broken.length}
-											{@render badge(broken.length)}
+										{#if p.id === 'photos' && liveBroken.length}
+											{@render badge(liveBroken.length)}
 										{/if}
 										<Glyph name="chevronRight" size={16} class="text-label-3" />
 									</span>
@@ -1128,12 +1239,13 @@
 									{#if statusCard}
 										<FrameStatus
 											accountsBelow
-											{broken}
-											accounts={editor.settings.Accounts ?? []}
+											broken={liveBroken}
+											accounts={liveAccounts}
 											{liveScreens}
 											{screensUnknown}
+											{unreachable}
 											{preview}
-											onfix={editAccount}
+											onfix={fixLive}
 											onaddaccount={addAccount}
 											onaddscreen={() => go('screens')}
 										/>
@@ -1146,6 +1258,7 @@
 												(editor.settings.Accounts = [...(editor.settings.Accounts ?? []), account])}
 											onremoveaccount={removeAccount}
 											saveError={accountSaveError}
+											changeRefused={!!engine.error && !engine.errorRetry}
 											{savedAccounts}
 											oneditaccount={(i, patch) => {
 												const account = editor.settings.Accounts?.[i];
@@ -1160,6 +1273,11 @@
 									{/key}
 									{#if photosAccount === null && broken.length < (editor.settings.Accounts ?? []).length}<UpNext
 											{preview}
+											unavailable={canPreview
+												? null
+												: unreachable
+													? 'No sample while ImmichFrame isn’t responding.'
+													: 'No sample until an account connects.'}
 										/>{/if}
 								{:else if page === 'look'}
 									<div class="flex flex-col gap-7">
@@ -1260,12 +1378,12 @@
 										const at = barSubject!.at;
 										jumpTo({ ...at, pageTitle: at.page });
 									}}>{barSubject.text}<Glyph name="chevronRight" size={12} stroke={2.4} /></button
-								>{#if waitingWords(editor.changeCount)}<span class="text-label-2"
-										>{waitingWords(editor.changeCount)}</span
+								>{#if othersWaiting(editor.changeCount)}<span class="text-label-2"
+										>{othersWaiting(editor.changeCount)}</span
 									>{/if}
 							</p>
 						{:else}
-							<p class="text-[0.8125rem] split:text-[13px] font-semibold">{barHeading}</p>
+							<p class="text-[0.8125rem] split:text-[13px] font-semibold">{barTitle}</p>
 							{#if !paused && barProblems[0]?.at}
 								<!-- Said nowhere else (a value from the settings file): the whole sentence, still
 								     a link to the row it's about. -->
@@ -1278,7 +1396,14 @@
 									}}>{barText}</button
 								>
 							{:else}
-								<p class="text-label-2 text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere]">
+								<!-- Red only for a refusal said nowhere else: waiting for ImmichFrame, or settings
+								     changed somewhere else, isn’t an error to fix. -->
+								<p
+									class="text-[0.8125rem] split:text-[13px] [overflow-wrap:anywhere] {saveFailed &&
+									!waiting
+										? 'text-[#d70015] dark:text-[#ff6961]'
+										: 'text-label-2'}"
+								>
 									{barText}
 								</p>
 							{/if}
@@ -1313,7 +1438,16 @@
 								? 'max-split:w-full max-split:justify-end'
 								: ''}"
 						>
-							{#if saveFailed && engine.errorRetry}
+							{#if waiting}
+								<!-- It goes by itself once ImmichFrame answers: trying now is secondary. -->
+								<button
+									type="button"
+									class="if-hit px-2 text-[13px] text-primary disabled:opacity-40"
+									disabled={engine.saving}
+									title="Try Again (⌘S)"
+									onclick={() => engine.flush()}>Try Again</button
+								>
+							{:else if saveFailed && engine.errorRetry}
 								<Btn
 									variant="outline"
 									color="secondary"
@@ -1381,7 +1515,7 @@
 							? 'max-split:ml-auto max-split:w-full max-split:justify-end'
 							: ''}"
 					>
-						{#if toast.undo && engine.undoDepth}
+						{#if offersUndo(toast, engine.undoDepth)}
 							<button
 								type="button"
 								class="if-hit shrink-0 rounded-full px-3 py-1 text-[0.875rem] split:text-[15px] font-semibold text-primary hover:bg-primary/10"
