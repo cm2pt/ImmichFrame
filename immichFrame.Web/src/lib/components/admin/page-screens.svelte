@@ -7,6 +7,7 @@
 	import AddScreen from './add-screen.svelte';
 	import { describeDevice, relativeTime } from './admin-format';
 	import { cleanName } from './admin-rules';
+	import { renameRefusal } from './screen-expect';
 	import Btn from './btn.svelte';
 	import Glyph from './glyph.svelte';
 	import type { GlyphName } from './glyphs';
@@ -33,6 +34,8 @@
 	let now = $state(Date.now());
 	// The screen that just connected, shown with a green confirmation for a few seconds.
 	let connected: string | null = $state(null);
+	// The screen Add a Screen named and is waiting for.
+	let expecting: string | null = $state(null);
 
 	async function load() {
 		error = '';
@@ -62,9 +65,14 @@
 	onMount(() => {
 		load();
 		const timer = setInterval(load, 30_000);
-		// Every few seconds while there's no screen yet, so a new one appears while you watch.
+		// Every few seconds while there's no screen yet, or while Add a Screen waits for the one it
+		// named, so a new one appears while you watch.
 		const fast = setInterval(() => {
-			if (screens?.length === 0) load();
+			if (
+				screens?.length === 0 ||
+				(expecting && screens && !screens.some((s) => s.clientIdentifier === expecting))
+			)
+				load();
 		}, 4_000);
 		return () => {
 			clearInterval(timer);
@@ -91,7 +99,7 @@
 		try {
 			const res = await adminApi.renameScreen(id, cleanName(renameValue) || null);
 			if (res.status === 409) {
-				renameError = res.data.detail ?? 'Another screen has that name.';
+				renameError = renameRefusal(res.data.detail);
 				await tick();
 				document.querySelector<HTMLInputElement>(`#rename-${CSS.escape(id)}`)?.select();
 				return;
@@ -404,4 +412,4 @@
 	{/if}
 </PageCard>
 
-<AddScreen {secret} {ongotoaccess} waiting={screens !== null && screens.length === 0} />
+<AddScreen {secret} {ongotoaccess} {screens} onexpecting={(name) => (expecting = name)} />

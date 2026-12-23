@@ -113,6 +113,8 @@ builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, AccountHealt
     });
 builder.Services.AddHttpClient(); // Ensures IHttpClientFactory is available
 builder.Services.AddHttpClient(WeatherPlace.HttpClientName, client => client.Timeout = WeatherPlace.Timeout);
+builder.Services.AddHttpClient(CalendarCheck.HttpClientName, client => client.Timeout = CalendarCheck.Timeout)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { MaxAutomaticRedirections = CalendarCheck.MaxRedirects });
 builder.Services.AddImmichApiHttpClient(); // Client carrying the Immich API key; must not follow redirects
 
 builder.Services.AddTransient<Func<IAccountSettings, IAccountImmichFrameLogic>>(srv =>

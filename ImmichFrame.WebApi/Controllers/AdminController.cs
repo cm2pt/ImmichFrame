@@ -331,6 +331,17 @@ namespace ImmichFrame.WebApi.Controllers
                 : null;
         }
 
+        /// <summary>
+        /// Loads a calendar link as the frame would: whether it's a calendar, its name, and its events
+        /// for the days asked (unsaved links work, so a calendar is checked before it's added).
+        /// </summary>
+        [HttpPost("Calendars/Check", Name = "CheckCalendar")]
+        [ProducesResponseType(typeof(CalendarCheckDto), StatusCodes.Status200OK)]
+        public async Task<ActionResult<CalendarCheckDto>> CheckCalendar([FromBody] CalendarCheckRequestDto request)
+        {
+            return await CalendarCheck.Check(_httpClientFactory.CreateClient(CalendarCheck.HttpClientName), request, HttpContext.RequestAborted);
+        }
+
         [HttpGet("Screens", Name = "GetScreens")]
         public async Task<IReadOnlyList<ScreenDto>> GetScreens()
         {
@@ -352,15 +363,27 @@ namespace ImmichFrame.WebApi.Controllers
             var key = SettingsService.NameKey(name);
             if (key == "unnamed" || key.StartsWith("unnamed "))
             {
-                return Problem(detail: "“Unnamed …” is how screens without a name are listed. Choose another name.", statusCode: StatusCodes.Status409Conflict);
+                return Problem(detail: "Names starting with “Unnamed” are reserved. Choose a different name.", statusCode: StatusCodes.Status409Conflict);
             }
             var taken = key.Length == 0 ? null : (await _screenRegistry.GetScreensAsync()).FirstOrDefault(s =>
                 s.ClientIdentifier != clientIdentifier && SettingsService.NameKey(s.Name) == key);
             if (taken != null)
             {
-                return Problem(detail: $"Another screen is already called {SettingsService.CleanName(taken.Name)}.", statusCode: StatusCodes.Status409Conflict);
+                return Problem(detail: $"“{SettingsService.CleanName(taken.Name)}” is already used by another screen. Choose a different name.", statusCode: StatusCodes.Status409Conflict);
             }
             return await _screenRegistry.RenameAsync(clientIdentifier, name) ? NoContent() : NotFound();
+        }
+
+        /// <summary>
+        /// Add a Screen gave out a link that calls a screen by this identifier (?client=Kitchen): the
+        /// screen is named that when it first shows up (or now, if it's already listed without a name).
+        /// </summary>
+        [HttpPut("Screens/Expected", Name = "ExpectScreen")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<IActionResult> ExpectScreen([FromQuery] string clientIdentifier)
+        {
+            await _screenRegistry.ExpectNamedAsync(clientIdentifier);
+            return NoContent();
         }
 
         [HttpDelete("Screens", Name = "ForgetScreen")]

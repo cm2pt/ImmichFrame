@@ -7,7 +7,6 @@
 	import * as adminApi from '$lib/services/admin';
 	import { savedAt } from './admin-format';
 	import {
-		describeHistoryChange,
 		describeHistoryEntry,
 		restoreOutcome,
 		datedRestores,
@@ -16,6 +15,13 @@
 		type HistoryChange
 	} from './history-words';
 	import { groupByDay } from './history-days';
+	import {
+		historyRows,
+		NO_CHANGE,
+		setBackLine,
+		type HistoryEntry,
+		type HistoryRow
+	} from './history-rows';
 	import { accountLabel, peekLibrary } from './admin-library.svelte';
 	import AlertDialog from './alert-dialog.svelte';
 
@@ -55,86 +61,9 @@
 		load();
 	});
 
-	/**
-	 * Rows are versions, newest first, as in Time Machine: each says what changed and when, and
-	 * Restore… brings back the settings as they were right after it. A run of saves that only
-	 * flipped the same setting back and forth is one row.
-	 */
-	interface Row {
-		version: number;
-		savedAtUtc: string;
-		changes: HistoryChange[];
-		saves: number;
-		/** The newest save this row stands for, when it's newer than the row's own (saves that
-		 * changed nothing in the end count with it). */
-		latestUtc?: string;
-	}
-	const arrow = /^(.*): (.*) → (.*)$/;
-	let rows: Row[] = $derived.by(() => {
-		const out: (Row & {
-			key?: string;
-			from?: string;
-			to?: string;
-			changed?: string;
-			setBack?: boolean;
-		})[] = [];
-		for (const entry of entries ?? []) {
-			const changes = entry.changes ?? [];
-			const m = changes.length === 1 ? arrow.exec(changes[0]) : null;
-			const last = out.at(-1);
-			if (m && last?.key === m[1]) {
-				// Older save of the same setting: the run now starts from its "from" value.
-				last.from = m[2];
-				last.saves += 1;
-				const run = describeHistoryChange(`${m[1]}: ${last.from} → ${last.to}`, names);
-				// Changed and changed back: nothing to show (the row goes, below).
-				last.setBack = !run;
-				if (run) last.changes = [run];
-				continue;
-			}
-			// Saves that each changed the same list ("Calendars changed", "Family: Albums changed") are
-			// one row, as repeated changes of one setting are.
-			const listChange =
-				changes.length === 1 && / changed$/.test(changes[0]) ? changes[0] : undefined;
-			if (listChange && last?.changed === listChange) {
-				last.saves += 1;
-				continue;
-			}
-			// A save with nothing you'd see isn't a row of its own, nor counted in "saved N times".
-			const said = summary(entry);
-			if (last && said[0].title === noChange) continue;
-			out.push({
-				version: entry.version!,
-				savedAtUtc: entry.savedAtUtc!,
-				changes: said,
-				saves: 1,
-				...(m ? { key: m[1], from: m[2], to: m[3] } : {}),
-				...(listChange ? { changed: listChange } : {})
-			});
-		}
-		// A run that changed one setting and changed it back says nothing: it goes, and its saves
-		// count with the version before it, which is what the settings equal now. So does a
-		// newest save with nothing you'd see.
-		const shown: typeof out = [];
-		let carried = 0;
-		let latestUtc: string | undefined;
-		for (const row of out) {
-			const empty = shown.length === 0 && row.changes[0].title === noChange;
-			// A newest save that changed nothing isn't counted, nor named as the last save.
-			if (empty && out.length > 1) continue;
-			if (row.setBack) {
-				carried += row.saves;
-				latestUtc ??= row.savedAtUtc;
-				continue;
-			}
-			shown.push({ ...row, saves: row.saves + carried, latestUtc });
-			carried = 0;
-			latestUtc = undefined;
-		}
-		return shown;
-	});
+	let rows: HistoryRow[] = $derived(historyRows(entries ?? [], summary, names));
 
-	async function restore(row: Row) {
+	async function restore(row: HistoryRow) {
 		busy = row.version;
 		confirming = null;
 		try {
@@ -161,8 +90,8 @@
 			.filter((c) => c.title !== noChange);
 
 	// A setting going from "not set" to its own default ("off → off") changes nothing you'd see.
-	const noChange = 'No changes';
-	function summary(entry: SettingsHistoryEntryDto): HistoryChange[] {
+	const noChange = NO_CHANGE;
+	function summary(entry: HistoryEntry): HistoryChange[] {
 		// A restore says when the version it brought back was saved, as its alert and toast did.
 		const said = datedRestores(
 			describeHistoryEntry(entry.changes ?? [], names),
@@ -224,7 +153,7 @@
 				{#each day.items as { row, index } (row.version)}
 					{@const lines = row.changes.map((c) => c.title)}
 					{@const setBack = row.latestUtc
-						? whenInSentence(savedAt(new Date(row.latestUtc).getTime()))
+						? setBackLine(row, whenInSentence(savedAt(new Date(row.latestUtc).getTime())))
 						: null}
 					{@const open = confirming === row.version}
 					<div
@@ -252,11 +181,11 @@
 									>{lines[0]}</span
 								>
 								{#if setBack}
-									<!-- Later saves changed something and set it back: said once, quietly,
-									     so the row keeps the date of its own change. -->
+									<!-- Later saves changed something and set it back: said once, quietly and
+									     by name, so the row keeps the date of its own change. -->
 									<span
 										class="text-label-2 block text-[0.8125rem] split:text-[13px] mac:mt-0.5 mac:text-[11px] mac:leading-snug"
-										>Changed and set back {setBack}</span
+										>{setBack}</span
 									>
 								{/if}
 								{#if lines.length > 1}

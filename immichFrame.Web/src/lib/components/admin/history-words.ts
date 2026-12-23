@@ -22,6 +22,12 @@ export interface HistoryChange {
 	/** The value before and after, in the words of its control ("45 seconds"). */
 	from?: string;
 	to?: string;
+	/** For a secret or a list, which value it had before and after, as the server numbers them
+	 * (0 for none): equal numbers are equal values, which are never sent. */
+	fromId?: number;
+	toId?: number;
+	/** The new value is one the setting had before (an undo, or a restore). */
+	back?: boolean;
 	/** A server address, API key or key file: who can see the photos. */
 	access?: 'address' | 'key';
 	/** The account a setting belongs to, as it was named then. */
@@ -154,37 +160,50 @@ function describeLine(line: string, accountNames: string[]): HistoryChange | nul
 		return { title: `Changed ${about.setting}`, ...about, kind: 'value', from, to };
 	}
 
-	const verb = /^(\w+) (changed|set|removed)$/.exec(rest);
+	// "AuthenticationSecret set back [0 → 1]": a secret or list, with its values' numbers and
+	// "back" when the new value is one it had before.
+	const verb = /^(\w+) (changed|set|removed)( back)?(?: \[(\d+) → (\d+)\])?$/.exec(rest);
 	if (verb) {
-		const [, key, did] = verb;
-		const about = aboutOf(key, who, owner);
+		const [, key, did, again, fromId, toId] = verb;
+		const about = {
+			...aboutOf(key, who, owner),
+			...(fromId !== undefined ? { fromId: Number(fromId), toId: Number(toId) } : {}),
+			...(again ? { back: true } : {})
+		};
 		const kind = did === 'set' ? 'set' : did === 'removed' ? 'removed' : 'changed';
+		const back = again ? ' back' : '';
 		if (key === 'WeatherApiKey')
 			return {
 				title:
 					kind === 'set'
-						? 'Set up weather'
+						? again
+							? 'Turned weather back on'
+							: 'Set up weather'
 						: kind === 'removed'
 							? 'Turned off weather'
-							: 'Changed weather key',
+							: `Changed weather key${back}`,
 				...about,
 				kind
 			};
 		// The frame secret, in the words of the buttons that do it (Create Secret…, Create New
-		// Secret…, Turn Off Secret…).
+		// Secret…, Turn Off Secret…), and of an undo: a secret that comes back wasn't created.
 		if (key === 'AuthenticationSecret')
 			return {
 				title:
 					kind === 'set'
-						? 'Created frame secret'
+						? again
+							? 'Turned frame secret back on'
+							: 'Created frame secret'
 						: kind === 'removed'
 							? 'Turned off frame secret'
-							: 'Replaced frame secret',
+							: again
+								? 'Changed frame secret back'
+								: 'Replaced frame secret',
 				...about,
 				kind
 			};
 		const verbText = kind === 'set' ? 'Added' : kind === 'removed' ? 'Removed' : 'Changed';
-		return { title: `${verbText} ${about.setting}`, ...about, kind };
+		return { title: `${verbText} ${about.setting}${back}`, ...about, kind };
 	}
 	return { title: line };
 }
@@ -219,6 +238,7 @@ export function describeHistoryEntry(lines: string[], accountNames: string[]): H
 		if (same) {
 			// Two stored values behind one control: no single "from" to give back.
 			same.from = same.to = undefined;
+			same.fromId = same.toId = undefined;
 			if (same.kind === 'value' || same.kind === 'switch') same.kind = 'changed';
 			continue;
 		}
@@ -228,7 +248,7 @@ export function describeHistoryEntry(lines: string[], accountNames: string[]): H
 }
 
 // "Family", "Family and Grandma", "Family, Grandma and Ann".
-function andList(items: string[]): string {
+export function andList(items: string[]): string {
 	return items.length < 2
 		? (items[0] ?? '')
 		: `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
@@ -364,12 +384,15 @@ function netEffect(undone: HistoryChange[]) {
 			continue;
 		}
 		if (list.every((c) => c.kind === 'set' || c.kind === 'removed' || c.kind === 'changed')) {
-			// Something that's there or not (a key, the weather): compare then with now.
-			const thenHad = first.kind !== 'set';
-			const nowHas = last.kind !== 'removed';
+			// Something that's there or not (a key, the weather): compare then with now. With the
+			// values' numbers, a secret replaced and put back (an undo) is no change at all.
+			const known = first.fromId !== undefined && last.toId !== undefined;
+			if (known && first.fromId === last.toId) continue;
+			const thenHad = known ? first.fromId !== 0 : first.kind !== 'set';
+			const nowHas = known ? last.toId !== 0 : last.kind !== 'removed';
 			if (!thenHad && !nowHas) continue;
 			const kind = thenHad && nowHas ? 'changed' : nowHas ? 'set' : 'removed';
-			changes.push({ ...last, kind });
+			changes.push({ ...last, kind, fromId: first.fromId });
 			continue;
 		}
 		if (list.every((c) => c.from !== undefined && c.kind === first.kind)) {
@@ -511,7 +534,14 @@ export function restoreOutcome(
 		secretOff,
 		backClause(backItems)
 	];
-	if (clauses.some(Boolean)) return done(sentence(clauses));
+	// The rest are counted, so the alert doesn't read as if only what it names changes.
+	const others = changes.filter((c) => !c.secret && !c.access).length;
+	const rest = !others
+		? ''
+		: others === 1
+			? ' It also undoes another change.'
+			: ` It also undoes ${others} other changes.`;
+	if (clauses.some(Boolean)) return done(`${sentence(clauses)}${rest}`);
 	return done(`${total} changes will be undone.`);
 }
 
@@ -568,7 +598,8 @@ export function restoredRowTitle(when: string | undefined, rowWhen: string): str
 /**
  * A History row's restores, dated: "Restored settings from 6:32 PM" (from the version it brought
  * back, found in `entries`), as the restore's alert and toast said it. `when` turns a saved time
- * into the page's words ("Today, 6:32 PM").
+ * into the page's words ("Today, 6:32 PM"). What a restore brought back is listed in its alert's
+ * order: accounts, the frame secret, server addresses and keys, then the rest.
  */
 export function datedRestores(
 	changes: HistoryChange[],
@@ -576,11 +607,15 @@ export function datedRestores(
 	rowSavedAtUtc: string,
 	when: (iso: string) => string
 ): HistoryChange[] {
-	return changes.map((c) => {
+	const dated = changes.map((c) => {
 		if (c.restored === undefined) return c;
 		const then = entries.find((e) => e.version === c.restored)?.savedAtUtc;
 		return { ...c, title: restoredRowTitle(then ? when(then) : undefined, when(rowSavedAtUtc)) };
 	});
+	if (!dated.some((c) => c.restored !== undefined)) return dated;
+	const rank = (c: HistoryChange) =>
+		c.marker ? 0 : c.account ? 1 : c.secret ? 2 : c.access ? 3 : 4;
+	return dated.sort((a, b) => rank(a) - rank(b));
 }
 
 /** A time keeps its AM or PM on the same line: "6:32\u00a0PM". */

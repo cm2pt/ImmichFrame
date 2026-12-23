@@ -165,6 +165,21 @@ export type WeatherSearchDto = {
     message?: string | null;
     failed?: boolean;
 };
+export type CalendarCheckRequestDto = {
+    url?: string | null;
+    daysAhead?: number;
+};
+export type CalendarEventDto = {
+    startTime?: string;
+    endTime?: string;
+    summary?: string | null;
+};
+export type CalendarCheckDto = {
+    ok?: boolean;
+    name?: string | null;
+    message?: string | null;
+    events?: CalendarEventDto[] | null;
+};
 export type ScreenDto = {
     clientIdentifier?: string | null;
     name?: string | null;
@@ -585,6 +600,19 @@ export function searchWeatherPlaces(weatherSearchRequestDto?: WeatherSearchReque
         body: weatherSearchRequestDto
     }));
 }
+export function checkCalendar(calendarCheckRequestDto?: CalendarCheckRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchJson<{
+        status: 200;
+        data: CalendarCheckDto;
+    } | {
+        status: 401;
+        data: string;
+    }>("/api/Admin/Calendars/Check", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: calendarCheckRequestDto
+    }));
+}
 export function getScreens(opts?: Oazapfts.RequestOpts) {
     return oazapfts.fetchJson<{
         status: 200;
@@ -635,6 +663,16 @@ export function renameScreen(screenRenameDto?: ScreenRenameDto, { clientIdentifi
         method: "PUT",
         body: screenRenameDto
     }));
+}
+export function expectScreen({ clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchText(`/api/Admin/Screens/Expected${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, {
+        ...opts,
+        method: "PUT"
+    });
 }
 export function getRejectedScreens(opts?: Oazapfts.RequestOpts) {
     return oazapfts.fetchJson<{

@@ -580,7 +580,9 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Living room" })).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
             var twice = await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=b", new { Name = " living ROOM " });
             Assert.That(twice.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-            Assert.That(await twice.Content.ReadAsStringAsync(), Does.Contain("Another screen is already called"));
+            // Said as Add a Screen says it, with the other screen's name as it's listed.
+            var detail = (string?)JsonNode.Parse(await twice.Content.ReadAsStringAsync())!["detail"];
+            Assert.That(detail, Is.EqualTo("“Living room” is already used by another screen. Choose a different name."));
             // Renaming a screen to its own name is fine.
             Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Living room" })).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
         }
@@ -593,7 +595,10 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             var admin = CreateAdminClient();
             (await admin.PutAsJsonAsync("/api/Admin/Settings", SettingsBody("single"))).EnsureSuccessStatusCode();
             await _factory.CreateClient().GetAsync("/api/Config?clientIdentifier=a");
-            Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Unnamed iPad" })).StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            var unnamed = await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = "Unnamed iPad" });
+            Assert.That(unnamed.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That((string?)JsonNode.Parse(await unnamed.Content.ReadAsStringAsync())!["detail"],
+                Is.EqualTo("Names starting with “Unnamed” are reserved. Choose a different name."));
             Assert.That((await admin.PutAsJsonAsync("/api/Admin/Screens/Name?clientIdentifier=a", new { Name = new string('x', 60) })).StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
             var stored = (string)JsonNode.Parse(await admin.GetStringAsync("/api/Admin/Screens"))!.AsArray()[0]!["name"]!;
             Assert.That(stored, Has.Length.EqualTo(40));

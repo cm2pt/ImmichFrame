@@ -4,7 +4,7 @@ import AddScreen from './add-screen.svelte';
 
 /** Each device tile's drawing, by its label. */
 function tiles(): Map<string, string> {
-	const { body } = render(AddScreen, { props: { secret: 'made-up', ongotoaccess: () => {} } });
+	const { body } = render(AddScreen, { props: { secret: 'made-up', ongotoaccess: () => {}, screens: null } });
 	const found = new Map<string, string>();
 	for (const m of body.matchAll(
 		/<svg\b[^>]*>([\s\S]*?)<\/svg>\s*(?:<!---->)*\s*<span[^>]*>([^<]+)<\/span>/g

@@ -7,6 +7,12 @@ namespace ImmichFrame.WebApi.Services;
 /// Describes what changed between two raw settings documents in short, human lines for the
 /// admin's history ("Layout: single → splitview", "Account 2 added"). Secret values never
 /// appear: a changed secret is reported as "ApiKey changed".
+/// <para>
+/// Given a <see cref="ValueIds"/>, a secret or list line also says which value it went from and
+/// to, as numbers ("AuthenticationSecret changed [2 → 1]", 0 for none), and "back" when the new
+/// value is one the setting had before ("AuthenticationSecret set back [0 → 1]"). That is how
+/// the history can tell an undone secret change from a new secret without showing either.
+/// </para>
 /// </summary>
 public static class SettingsDiff
 {
@@ -17,20 +23,27 @@ public static class SettingsDiff
 
     private const int MaxValueLength = 40;
 
-    public static List<string> Describe(string? previousJson, string currentJson)
+    public static List<string> Describe(string? previousJson, string currentJson) =>
+        Describe(previousJson, currentJson, ids: null);
+
+    /// <summary>
+    /// As <see cref="Describe(string?, string)"/>, numbering secret and list values with
+    /// <paramref name="ids"/>, which remembers the versions described before this one.
+    /// </summary>
+    public static List<string> Describe(string? previousJson, string currentJson, ValueIds? ids)
     {
         var changes = new List<string>();
         var current = Parse(currentJson);
         var previous = Parse(previousJson);
 
-        DescribeObject(previous?["General"] as JsonObject, current?["General"] as JsonObject, prefix: "", changes);
+        DescribeObject(previous?["General"] as JsonObject, current?["General"] as JsonObject, prefix: "", changes, ids);
 
         var oldAccounts = (previous?["Accounts"] as JsonArray ?? new JsonArray()).Select(n => n as JsonObject).ToList();
         var newAccounts = (current?["Accounts"] as JsonArray ?? new JsonArray()).Select(n => n as JsonObject).ToList();
         var (pairs, added, removed) = MatchAccounts(oldAccounts, newAccounts);
         foreach (var (o, n) in pairs)
         {
-            DescribeObject(oldAccounts[o], newAccounts[n], $"{Label(newAccounts[n] ?? oldAccounts[o], n)}: ", changes);
+            DescribeObject(oldAccounts[o], newAccounts[n], $"{Label(newAccounts[n] ?? oldAccounts[o], n)}: ", changes, ids);
         }
 
         foreach (var n in added)
@@ -116,7 +129,7 @@ public static class SettingsDiff
         return null;
     }
 
-    private static void DescribeObject(JsonObject? before, JsonObject? after, string prefix, List<string> changes)
+    private static void DescribeObject(JsonObject? before, JsonObject? after, string prefix, List<string> changes, ValueIds? ids)
     {
         var keys = new List<string>();
         foreach (var (key, _) in after ?? new JsonObject()) keys.Add(key);
@@ -136,15 +149,86 @@ public static class SettingsDiff
 
             if (SecretKeys.Contains(key))
             {
-                changes.Add($"{prefix}{key} {(IsEmpty(newValue) ? "removed" : IsEmpty(oldValue) ? "set" : "changed")}");
+                changes.Add($"{prefix}{key} {(IsEmpty(newValue) ? "removed" : IsEmpty(oldValue) ? "set" : "changed")}{Tokens(ids, prefix, key, oldValue, newValue)}");
             }
             else if (oldValue is JsonArray || newValue is JsonArray || oldValue is JsonObject || newValue is JsonObject)
             {
-                changes.Add($"{prefix}{key} changed");
+                changes.Add($"{prefix}{key} changed{Tokens(ids, prefix, key, oldValue, newValue)}");
             }
             else
             {
                 changes.Add($"{prefix}{key}: {Format(oldValue)} → {Format(newValue)}");
+            }
+        }
+    }
+
+    /// <summary>" back [2 → 1]": the values' numbers, and whether the new one was seen before.</summary>
+    private static string Tokens(ValueIds? ids, string prefix, string key, JsonNode? oldValue, JsonNode? newValue)
+    {
+        if (ids == null) return "";
+        var back = !IsEmpty(newValue) && ids.Seen(prefix, key, newValue);
+        return $"{(back ? " back" : "")} [{ids.IdOf(key, oldValue)} → {ids.IdOf(key, newValue)}]";
+    }
+
+    /// <summary>
+    /// Numbers for the values of secrets and lists across a run of versions, oldest first: equal
+    /// values get the same number (per setting name, so they stay comparable across a rename or
+    /// a move in the list) and no value gets 0. Values are never kept in any other form than the
+    /// documents already hold.
+    /// </summary>
+    public sealed class ValueIds
+    {
+        private readonly Dictionary<string, Dictionary<string, int>> _ids = new(StringComparer.OrdinalIgnoreCase);
+
+        // Values each setting had in the versions remembered so far, by where it sits ("" for
+        // General, "Account 2 \"Grandma\": " for an account), so another account's equal list
+        // isn't taken for this one's coming back.
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+
+        internal int IdOf(string key, JsonNode? value)
+        {
+            if (IsEmpty(value)) return 0;
+            if (!_ids.TryGetValue(key, out var values))
+            {
+                values = new Dictionary<string, int>(StringComparer.Ordinal);
+                _ids[key] = values;
+            }
+
+            var json = value!.ToJsonString();
+            if (!values.TryGetValue(json, out var id))
+            {
+                id = values.Count + 1;
+                values[json] = id;
+            }
+
+            return id;
+        }
+
+        internal bool Seen(string prefix, string key, JsonNode? value) =>
+            _seen.Contains(SeenKey(prefix, key, value));
+
+        private static string SeenKey(string prefix, string key, JsonNode? value) =>
+            $"{prefix}{key.ToLowerInvariant()}\n{value?.ToJsonString()}";
+
+        /// <summary>Takes in one version's values, after it has been described.</summary>
+        public void Remember(string json)
+        {
+            var document = Parse(json);
+            Take(document?["General"] as JsonObject, "");
+            var accounts = (document?["Accounts"] as JsonArray ?? new JsonArray()).Select(n => n as JsonObject).ToList();
+            for (var i = 0; i < accounts.Count; i++)
+            {
+                Take(accounts[i], $"{Label(accounts[i], i)}: ");
+            }
+        }
+
+        private void Take(JsonObject? settings, string prefix)
+        {
+            foreach (var (key, value) in settings ?? new JsonObject())
+            {
+                if (IsEmpty(value) || !(SecretKeys.Contains(key) || value is JsonArray || value is JsonObject)) continue;
+                IdOf(key, value);
+                _seen.Add(SeenKey(prefix, key, value));
             }
         }
     }

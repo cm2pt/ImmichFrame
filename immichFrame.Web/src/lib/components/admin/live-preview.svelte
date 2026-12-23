@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { weatherPlace } from './weather-place.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { calendarStates, refreshCalendars } from './calendar-checks.svelte';
+	import { eventCard, previewEvents } from './calendar-words';
+	import { fitAboveInfo } from './preview-fit';
+	import { calendarKey } from './admin-editor.svelte';
 	import PageCard from './page-card.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
 	import { effective, generalDefaults } from './admin-defaults';
@@ -134,7 +138,33 @@
 
 	// The sample weather: the frame's own place once it's known, and none when the key was refused.
 	const weather = $derived(!!general.weatherApiKey && !weatherPlace.failed);
-	const calendars = $derived((general.webcalendars ?? []).length > 0);
+	// The calendars' real events (loaded as the frame loads them), not invented ones.
+	const calendarLinks = $derived(general.webcalendars ?? []);
+	const calendarDays = $derived(Math.min(31, Math.max(1, get('calendarDaysAhead') ?? 1)));
+	$effect(() => {
+		const urls = calendarLinks;
+		const days = calendarDays;
+		untrack(() => refreshCalendars(urls, days));
+	});
+	const agenda = $derived(
+		previewEvents(
+			calendarLinks.map((url) => calendarStates[calendarKey(url)]),
+			calendarDays
+		)
+	);
+	// Drawn as the frame's appointments are: a grey card each, times over the title, as many as
+	// fit above the photo's date and caption (see fitAboveInfo). When there are none, the frame
+	// shows nothing, and so does the preview (the Calendars card says so).
+	const agendaCards = $derived(
+		agenda.events.map((e) =>
+			eventCard(
+				e,
+				now,
+				(d) => formatExample(get('clockFormat') ?? 'HH:mm', lang, false, d) ?? '',
+				(d) => formatExample(get('clockDateFormat') ?? 'eee, MMM d', lang, true, d) ?? ''
+			)
+		)
+	);
 
 	const text = $derived(general.primaryColor || '#f5deb3');
 	const box = $derived(general.secondaryColor || '#000000');
@@ -339,14 +369,17 @@
 			<div class="absolute top-0 left-0 h-[6px] w-1/3" style="background:{text}"></div>
 		{/if}
 
-		{#if calendars}
-			<div
-				class="absolute top-0 right-0 m-5 text-center"
-				style="text-shadow:2px 2px 4px rgb(0 0 0/.8)"
-			>
-				<div class="font-semibold" style="font-size:max(1.25em, var(--legible))">Today</div>
-				<div style="font-size:max(1em, var(--legible))">14:00&nbsp;·&ensp;Swimming</div>
-				<div style="font-size:max(1em, var(--legible))">18:30&nbsp;·&ensp;Dinner at Grandma’s</div>
+		{#if agendaCards.length}
+			<div class="absolute top-0 right-0 m-[1.25em] max-w-[20%] min-w-[10%]" use:fitAboveInfo>
+				{#each agendaCards as card, i (i)}
+					<div
+						class="mb-[0.5em] rounded-[0.375em] p-[0.75em] text-left"
+						style="background:rgb(75 85 99/.9)"
+					>
+						<p style="font-size:max(0.75em, var(--legible))">{card.when}</p>
+						<p style="font-size:max(1em, var(--legible))">{card.summary}</p>
+					</div>
+				{/each}
 			</div>
 		{/if}
 
@@ -384,6 +417,7 @@
 
 		{#if captions.length}
 			<div
+				data-preview-info
 				class="absolute right-0 bottom-0 max-w-[45%] p-1 text-right"
 				style="{boxStyle('right')};text-shadow:2px 2px 4px rgb(0 0 0/.8)"
 			>

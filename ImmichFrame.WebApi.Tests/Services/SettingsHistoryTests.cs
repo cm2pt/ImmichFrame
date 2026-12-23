@@ -49,6 +49,36 @@ namespace ImmichFrame.WebApi.Tests.Services
         }
 
         [Test]
+        public void Describe_WithValueIds_NumbersSecretsAndListsAndSaysWhenOneComesBack()
+        {
+            var ids = new SettingsDiff.ValueIds();
+            const string v1 = """{"General":{"AuthenticationSecret":"s-1","Webcalendars":["https://a.example/x.ics"]},"Accounts":[]}""";
+            const string v2 = """{"General":{"AuthenticationSecret":"s-2","Webcalendars":[]},"Accounts":[]}""";
+            ids.Remember(v1);
+            var replaced = SettingsDiff.Describe(v1, v2, ids);
+            ids.Remember(v2);
+            var undone = SettingsDiff.Describe(v2, v1, ids);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(replaced, Is.EqualTo(new[] { "AuthenticationSecret changed [1 → 2]", "Webcalendars changed [1 → 0]" }));
+                Assert.That(undone, Is.EqualTo(new[] { "AuthenticationSecret changed back [2 → 1]", "Webcalendars changed back [0 → 1]" }));
+                Assert.That(string.Join(" ", replaced.Concat(undone)), Does.Not.Contain("s-1").And.Not.Contain("s-2"));
+            });
+        }
+
+        [Test]
+        public void Describe_WithValueIds_AnotherAccountsEqualListIsNotBack()
+        {
+            var ids = new SettingsDiff.ValueIds();
+            const string v1 = """{"General":{},"Accounts":[{"Name":"Family","Albums":["a1"]},{"Name":"Grandma","Albums":[]}]}""";
+            const string v2 = """{"General":{},"Accounts":[{"Name":"Family","Albums":["a1"]},{"Name":"Grandma","Albums":["a1"]}]}""";
+            ids.Remember(v1);
+
+            Assert.That(SettingsDiff.Describe(v1, v2, ids), Is.EqualTo(new[] { "Account 2 \"Grandma\": Albums changed [0 → 1]" }));
+        }
+
+        [Test]
         public void Describe_EmptyStringAndNull_CountAsTheSame()
         {
             var changes = SettingsDiff.Describe(
@@ -105,7 +135,7 @@ namespace ImmichFrame.WebApi.Tests.Services
                 Assert.That(history.Select(h => h.Version), Is.EqualTo(new long[] { 2, 1 }));
                 Assert.That(history[0].Changes, Is.EquivalentTo(new[]
                 {
-                    "Layout: single → splitview", "AuthenticationSecret set"
+                    "Layout: single → splitview", "AuthenticationSecret set [0 → 1]"
                 }));
                 Assert.That(history[1].Changes, Is.EqualTo(new[] { "First settings" }));
             });
@@ -152,6 +182,33 @@ namespace ImmichFrame.WebApi.Tests.Services
                 Assert.That(history[1].Version, Is.EqualTo(3));
                 Assert.That(history[1].Changes.First(), Is.EqualTo("Restored version 1"));
             });
+        }
+
+        // An undo saves the settings as they were: History must be able to tell an undone
+        // "Turn Off Secret…" or "Create New Secret…" from a secret that is new.
+        [Test]
+        public async Task History_SaysWhenASecretComesBack()
+        {
+            var service = CreateService();
+            await service.InitializeAsync();
+            await service.UpdateAsync(Settings("single", secret: "first-secret"));
+            await service.UpdateAsync(Settings("single", secret: "second-secret"));
+            await service.UpdateAsync(Settings("single", secret: "first-secret"));
+            await service.UpdateAsync(Settings("single"));
+            await service.UpdateAsync(Settings("single", secret: "first-secret"));
+            await service.UpdateAsync(Settings("single", secret: "third-secret"));
+
+            var history = await service.GetHistoryAsync();
+
+            Assert.That(history.Select(h => string.Join(" | ", h.Changes)), Is.EqualTo(new[]
+            {
+                "AuthenticationSecret changed [1 → 3]",
+                "AuthenticationSecret set back [0 → 1]",
+                "AuthenticationSecret removed [1 → 0]",
+                "AuthenticationSecret changed back [2 → 1]",
+                "AuthenticationSecret changed [1 → 2]",
+                "First settings"
+            }));
         }
 
         [Test]

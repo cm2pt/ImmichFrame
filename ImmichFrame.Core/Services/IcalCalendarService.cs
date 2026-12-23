@@ -32,21 +32,12 @@ public class IcalCalendarService : ICalendarService
 
             List<(string? auth, string url)> cals = _serverSettings.Webcalendars.Select<string, (string? auth, string url)?>(x =>
             {
-                try
-                {
-                    var uri = new Uri(x.Replace("webcal://", "https://"));
-                    if (!string.IsNullOrEmpty(uri.UserInfo))
-                    {
-                        var url = uri.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped);
-                        return (Uri.UnescapeDataString(uri.UserInfo), url);
-                    }
-                    return (null, x);
-                }
-                catch (UriFormatException)
+                var link = SplitCredentials(x);
+                if (link == null)
                 {
                     _logger.LogError($"Invalid calendar URL: '{x}'");
-                    return null;
                 }
+                return link;
             }).Where(x => x != null).Select(x => x!.Value).ToList();
 
             var icals = await GetCalendars(cals);
@@ -55,12 +46,48 @@ public class IcalCalendarService : ICalendarService
             {
                 var calendar = Calendar.Load(ical);
 
-                appointments.AddRange(calendar.GetOccurrences(DateTime.Today, DateTime.Today.AddDays(days)).Select(x => x.ToAppointment()));
+                appointments.AddRange(Upcoming(calendar, days));
             }
 
             return appointments;
         });
     }
+
+    /// <summary>
+    /// A calendar link as it's fetched: webcal:// (and webcals://) is https://, and a user name
+    /// and password in the link become Basic authentication. Null when it isn't a link.
+    /// </summary>
+    public static (string? auth, string url)? SplitCredentials(string link)
+    {
+        try
+        {
+            var uri = new Uri(ToHttp(link));
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+            {
+                var url = uri.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped);
+                return (Uri.UnescapeDataString(uri.UserInfo), url);
+            }
+            return (null, link);
+        }
+        catch (UriFormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>webcal:// and webcals:// are https:// for anything but a calendar app.</summary>
+    public static string ToHttp(string link) =>
+        System.Text.RegularExpressions.Regex.Replace(link, "^webcals?://", "https://", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// A calendar's events from the start of today, for <paramref name="days"/> days, as the frame
+    /// shows them: each occurrence of a repeating event at its own time. To-dos and journal entries
+    /// aren't appointments.
+    /// </summary>
+    public static IEnumerable<IAppointment> Upcoming(Calendar calendar, int days) =>
+        calendar.GetOccurrences(DateTime.Today, DateTime.Today.AddDays(Math.Clamp(days, 1, MaxDaysAhead)))
+            .Where(x => x.Source is Ical.Net.CalendarComponents.CalendarEvent)
+            .Select(x => x.ToAppointment());
 
     public async Task<List<string>> GetCalendars(IEnumerable<(string? auth, string url)> calendars)
     {
@@ -71,7 +98,7 @@ public class IcalCalendarService : ICalendarService
         {
             _logger.LogDebug($"Loading calendar: {(calendar.auth != null ? "[authenticated]" : "no auth")} - {calendar.url}");
 
-            string httpUrl = calendar.url.Replace("webcal://", "https://");
+            string httpUrl = ToHttp(calendar.url);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, httpUrl);
 

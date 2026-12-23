@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import PopupSelect from './popup-select.svelte';
 	import Glyph from './glyph.svelte';
 	import type { GeneralSettings } from '$lib/immichFrameApi';
@@ -7,6 +7,16 @@
 	import { calendarKey, isCalendarLink } from './admin-editor.svelte';
 	import PageCard from './page-card.svelte';
 	import SettingRow from './setting-row.svelte';
+	import {
+		calendarStates,
+		justFailed,
+		refreshCalendars,
+		rememberCalendar,
+		type CalendarState
+	} from './calendar-checks.svelte';
+	import { calendarNames, calendarSource, previewEvents } from './calendar-words';
+	import { CalendarAdd } from './calendar-add.svelte';
+	import CalendarLinkField from './calendar-link-field.svelte';
 
 	interface Props {
 		general: GeneralSettings;
@@ -38,25 +48,36 @@
 		{ value: '31', label: 'Next 31 Days' }
 	];
 
-	// A calendar row shows where it comes from, never the link itself (it can carry a password).
-	function calendarLabel(url: string) {
-		try {
-			const u = new URL(url.replace(/^webcal:/i, 'https:'));
-			const file = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() ?? '');
-			return file && !/^basic\.ics$/i.test(file) ? `${u.hostname} · ${file}` : u.hostname;
-		} catch {
-			return url;
-		}
-	}
-
 	// The frame reads 0 days ahead as 1 (today): show what it does.
 	const daysAhead = $derived(Math.max(1, get('calendarDaysAhead') ?? 1));
 
+	// Each calendar is loaded as the frame would load it, so its row can say when it can't be,
+	// and show its own name (shared with the preview, which shows its real events).
+	const calendars = $derived(general.webcalendars ?? []);
+	$effect(() => {
+		const urls = calendars;
+		const days = Math.min(31, daysAhead);
+		untrack(() => refreshCalendars(urls, days));
+	});
+	const stateOf = (url: string): CalendarState | undefined => calendarStates[calendarKey(url)];
+	// A calendar row shows its name, or where it comes from, never the link itself (it can carry
+	// a password).
+	const names = $derived(calendarNames(calendars, calendars.map(stateOf)));
+	// When every calendar loaded and none has events in the days shown, the frame shows nothing:
+	// said here, under "Show events for", rather than on the preview's photo.
+	const noEvents = $derived(previewEvents(calendars.map(stateOf), Math.min(31, daysAhead)).empty);
+
+	// A row that turns into "can't be loaded" is announced once, politely, with its name.
+	let announcement = $state('');
+	const wasChecking: Record<string, boolean> = {};
+	$effect(() => {
+		const failed = justFailed(calendars, wasChecking);
+		const words = failed.map((i) => `${names[i]}: ${stateOf(calendars[i])?.message ?? ''}`);
+		if (words.length) untrack(() => (announcement = words.join(' ')));
+	});
+
 	let newCalendar = $state('');
 	let addingCalendar = $state(false);
-	function focusOnMount(node: HTMLInputElement) {
-		node.focus();
-	}
 	// A calendar is a web link (http, https or webcal); anything else can't be fetched.
 	const calendarLink = (raw: string) => isCalendarLink(raw.trim());
 	const asHttp = calendarKey;
@@ -72,9 +93,25 @@
 			return 'That calendar is already in the list.';
 		return '';
 	});
-	function addCalendar() {
+	// Add loads the calendar first (see CalendarAdd): when it can't be loaded, the reason shows
+	// under the field and Add becomes Add Anyway.
+	const adder = new CalendarAdd();
+	const failedNow = $derived(adder.failedFor(newCalendar.trim()));
+	async function addCalendar() {
 		const url = newCalendar.trim();
 		if (!url || calendarProblem) return false;
+		const result = await adder.add(
+			url,
+			Math.min(31, daysAhead),
+			() => addingCalendar && newCalendar.trim() === url
+		);
+		if (!result.add) {
+			// Focus goes to the link, which reads why: it can't stay on the button, now Add
+			// Anyway, where a second press would add the calendar just refused.
+			if (result.failed) document.getElementById('calendar-link')?.focus();
+			return false;
+		}
+		if (result.state) rememberCalendar(url, result.state);
 		general.webcalendars = [...(general.webcalendars ?? []), url];
 		newCalendar = '';
 		return true;
@@ -90,6 +127,7 @@
 	// Escape and Cancel throw the half-typed address away, so Add Calendar… starts empty again.
 	function cancelCalendar() {
 		newCalendar = '';
+		adder.cancel();
 		closeCalendarField();
 	}
 	async function removeCalendar(i: number) {
@@ -107,20 +145,43 @@
 	footer="Upcoming events appear in the corner on larger screens. Paste a calendar’s .ics link."
 >
 	<div data-setting="Calendars">
-		{#each general.webcalendars ?? [] as url, i (i)}
+		{#each calendars as url, i (i)}
+			{@const state = stateOf(url)}
+			{@const subtitle = state?.checking
+				? 'Checking…'
+				: state && !state.ok
+					? state.message || 'This calendar can’t be loaded.'
+					: state?.name
+						? calendarSource(url)
+						: ''}
 			<div class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0">
 				<span
 					class="bg-fill text-label-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px]"
 					><Glyph name="calendarHeart" size={15} stroke={2} /></span
 				>
-				<span class="min-w-0 flex-1 truncate text-[0.9375rem] mac:text-[13px] split:text-[17px]"
-					>{calendarLabel(url)}</span
-				>
+				<span class="min-w-0 flex-1">
+					<span class="block truncate text-[0.9375rem] mac:text-[13px] split:text-[17px]"
+						>{names[i]}</span
+					>
+					{#if subtitle}
+						<!-- What loading it gave: why the frame can't show it, or where a named one comes
+						     from. -->
+						<span
+							id="calendar-state-{i}"
+							class="block text-[0.8125rem] mac:text-[11px] split:text-[15px] leading-snug {state &&
+							!state.ok &&
+							!state.checking
+								? 'text-[#d70015] dark:text-[#ff6961]'
+								: 'text-label-2 truncate'}">{subtitle}</span
+						>
+					{/if}
+				</span>
 				<button
 					type="button"
 					class="text-label-3 -my-2 -mr-3 rounded-full p-3 hover:text-[#d70015] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary dark:hover:text-[#ff6961]"
 					id="remove-calendar-{i}"
-					aria-label="Remove {calendarLabel(url)}"
+					aria-label="Remove {names[i]}"
+					aria-describedby={subtitle ? `calendar-state-${i}` : undefined}
 					onclick={() => removeCalendar(i)}
 				>
 					<Glyph name="circleMinus" size={18} />
@@ -128,43 +189,16 @@
 			</div>
 		{/each}
 		{#if addingCalendar}
-			<form
-				class="border-sep flex min-h-11 items-center gap-3 border-t py-1.5 first:border-t-0"
-				onsubmit={(e) => {
-					e.preventDefault();
-					if (addCalendar()) closeCalendarField();
+			<CalendarLinkField
+				bind:value={newCalendar}
+				problem={calendarProblem}
+				failed={failedNow?.message ?? null}
+				checking={adder.checking}
+				onsubmit={async () => {
+					if (await addCalendar()) closeCalendarField();
 				}}
-			>
-				<input
-					use:focusOnMount
-					bind:value={newCalendar}
-					placeholder="https://… .ics"
-					aria-label="Calendar link"
-					aria-invalid={!!calendarProblem}
-					aria-describedby={calendarProblem ? 'calendar-problem' : undefined}
-					class="min-w-0 flex-1 bg-transparent py-2 text-[0.9375rem] mac:text-[13px] outline-none placeholder:text-[#8e8e93] split:text-[17px]"
-					onkeydown={(e) => e.key === 'Escape' && cancelCalendar()}
-				/>
-				<button
-					type="button"
-					class="if-hit text-label-2 text-[0.875rem] split:text-[15px] mac:text-[13px]"
-					onclick={cancelCalendar}>Cancel</button
-				>
-				<button
-					type="submit"
-					class="if-hit text-[0.875rem] split:text-[15px] mac:text-[13px] font-semibold text-primary disabled:opacity-40"
-					disabled={!newCalendar.trim() || !!calendarProblem}>Add</button
-				>
-			</form>
-			{#if calendarProblem}
-				<p
-					id="calendar-problem"
-					class="pb-2 text-[0.8125rem] split:text-[13px] mac:text-[13px] text-[#d70015] dark:text-[#ff6961]"
-					aria-live="polite"
-				>
-					{calendarProblem}
-				</p>
-			{/if}
+				oncancel={cancelCalendar}
+			/>
 		{:else}
 			<button
 				id="add-calendar"
@@ -175,7 +209,7 @@
 		{/if}
 	</div>
 	{#if (general.webcalendars ?? []).length}
-		<SettingRow title="Show events for">
+		<SettingRow title="Show events for" description={noEvents ?? undefined}>
 			{#snippet control()}
 				<PopupSelect
 					label="Show events for"
@@ -188,4 +222,5 @@
 			{/snippet}
 		</SettingRow>
 	{/if}
+	<p class="sr-only" aria-live="polite">{announcement}</p>
 </PageCard>
