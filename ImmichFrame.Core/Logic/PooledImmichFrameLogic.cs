@@ -4,19 +4,23 @@ using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.Pool;
 using ImmichFrame.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace ImmichFrame.Core.Logic;
 
 public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 {
+    private readonly ILogger<PooledImmichFrameLogic> _logger;
     private readonly IGeneralSettings _generalSettings;
     private readonly IApiCache _apiCache;
     private readonly IAssetPool _pool;
     private readonly ImmichApi _immichApi;
     private readonly string _downloadLocation = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ImageCache");
+    private bool _warnedAboutDisk;
 
-    public PooledImmichFrameLogic(IAccountSettings accountSettings, IGeneralSettings generalSettings, IHttpClientFactory httpClientFactory)
+    public PooledImmichFrameLogic(IAccountSettings accountSettings, IGeneralSettings generalSettings, IHttpClientFactory httpClientFactory, ILogger<PooledImmichFrameLogic> logger)
     {
+        _logger = logger;
         _generalSettings = generalSettings;
 
         var httpClient = httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
@@ -129,29 +133,9 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     {
         var fullResolution = _generalSettings.UseFullResolution;
         var cacheName = CacheName(id, fullResolution);
-        if (_generalSettings.DownloadImages)
+        if (_generalSettings.DownloadImages && ReadFromDisk(cacheName) is { } kept)
         {
-            if (!Directory.Exists(_downloadLocation))
-            {
-                Directory.CreateDirectory(_downloadLocation);
-            }
-
-            var file = Directory.GetFiles(_downloadLocation)
-                .FirstOrDefault(x => Path.GetFileNameWithoutExtension(x) == cacheName);
-
-            if (!string.IsNullOrWhiteSpace(file))
-            {
-                if (_generalSettings.RenewImagesDuration > (DateTime.UtcNow - File.GetCreationTimeUtc(file)).Days)
-                {
-                    var fs = File.OpenRead(file);
-
-                    var ex = Path.GetExtension(file).TrimStart('.');
-
-                    return (Path.GetFileName(file), $"image/{ex}", fs);
-                }
-
-                File.Delete(file);
-            }
+            return kept;
         }
 
         // edited: true returns the version with Immich's crop or rotation applied (#680). Immich
@@ -189,18 +173,72 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
         if (_generalSettings.DownloadImages)
         {
-            var stream = data.Stream;
-
-            var filePath = Path.Combine(_downloadLocation, fileName);
-
-            // save to folder
-            var fs = File.Create(filePath);
-            await stream.CopyToAsync(fs);
-            fs.Position = 0;
-            return (Path.GetFileName(filePath), contentType, fs);
+            var photo = new MemoryStream();
+            await data.Stream.CopyToAsync(photo);
+            SaveToDisk(fileName, photo);
+            photo.Position = 0;
+            return (fileName, contentType, photo);
         }
 
         return (fileName, contentType, data.Stream);
+    }
+
+    private (string fileName, string ContentType, Stream fileStream)? ReadFromDisk(string cacheName)
+    {
+        try
+        {
+            if (!Directory.Exists(_downloadLocation)) return null;
+
+            var file = Directory.GetFiles(_downloadLocation)
+                .FirstOrDefault(x => Path.GetFileNameWithoutExtension(x) == cacheName);
+            if (string.IsNullOrWhiteSpace(file)) return null;
+
+            if (_generalSettings.RenewImagesDuration > (DateTime.UtcNow - File.GetCreationTimeUtc(file)).Days)
+            {
+                return (Path.GetFileName(file), $"image/{Path.GetExtension(file).TrimStart('.')}", File.OpenRead(file));
+            }
+
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WarnAboutDisk(ex);
+        }
+
+        return null;
+    }
+
+    private void SaveToDisk(string fileName, MemoryStream photo)
+    {
+        // Written under another name first, so half a photo (a full disk) is never served later.
+        var unfinished = Path.Combine(_downloadLocation, Path.GetRandomFileName());
+        try
+        {
+            Directory.CreateDirectory(_downloadLocation);
+            try
+            {
+                using (var file = File.Create(unfinished)) photo.WriteTo(file);
+                File.Move(unfinished, Path.Combine(_downloadLocation, fileName), overwrite: true);
+            }
+            catch
+            {
+                File.Delete(unfinished);
+                throw;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WarnAboutDisk(ex);
+        }
+    }
+
+    /// <summary>The copies on disk are an extra: without them each photo comes from Immich, so the
+    /// log says it once instead of failing the photo.</summary>
+    private void WarnAboutDisk(Exception ex)
+    {
+        if (_warnedAboutDisk) return;
+        _warnedAboutDisk = true;
+        _logger.LogWarning("Images can't be kept on disk in {folder}, so they come from Immich each time: {message}", _downloadLocation, ex.Message);
     }
 
     private async Task<AssetResponse> GetVideoAsset(Guid id, string? rangeHeader = null)

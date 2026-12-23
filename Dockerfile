@@ -51,8 +51,11 @@ COPY --from=build-node /app/build ./wwwroot
 # The settings database lives here, so it has to be writable by the runtime user.
 # A fresh named volume inherits this ownership; a bind mount keeps the host's, which
 # is why the host directory has to be chown'ed to the same uid.
+# ImageCache holds the copies "Keep images on disk" makes.
 ARG APP_UID=1000
-RUN mkdir -p /app/Config && chown -R $APP_UID:0 /app/Config && chmod -R g+w /app/Config
+RUN mkdir -p /app/Config /app/ImageCache \
+    && chown -R $APP_UID:0 /app/Config /app/ImageCache \
+    && chmod -R g+w /app/Config /app/ImageCache
 
 # Set non-privileged user
 USER $APP_UID
