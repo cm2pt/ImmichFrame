@@ -90,6 +90,25 @@ describe('what the card says is wrong with the accounts', () => {
 		);
 	});
 
+	it('a key without the permissions photos need is said as that', () => {
+		expect(troubleSentence(['permission'], true)).toBe(
+			'The account’s API key is missing permissions.'
+		);
+		expect(troubleSentence(['permission'], false)).toBe(
+			'The API key for 1 account is missing permissions.'
+		);
+		expect(troubleSentence(['permission', 'permission'], false)).toBe(
+			'The API keys for 2 accounts are missing permissions.'
+		);
+		expect(troubleCount(['permission'])).toBe('1 API key is missing permissions.');
+		expect(namedTrouble('permission', ['Grandma'])).toBe(
+			'Grandma’s API key is missing permissions.'
+		);
+		expect(namedTrouble('permission', ['Mum', 'Dad'])).toBe(
+			'The API keys for Mum and Dad are missing permissions.'
+		);
+	});
+
 	it('one account left working is “the other account”', () => {
 		expect(
 			frameStatus({ accounts: 2, broken: 1, troubles: ['connect'], liveScreens: 0 }).text
@@ -135,7 +154,7 @@ describe('counting in fewer words', () => {
 	// Measured on an iPhone 375 and 390 points wide: every one of these keeps to three lines, and
 	// the longest is 74 characters.
 	it('the shortest count keeps to three lines on an iPhone', () => {
-		for (const trouble of ['key', 'keyFile', 'setup', 'connect'] as const) {
+		for (const trouble of ['key', 'permission', 'keyFile', 'setup', 'connect'] as const) {
 			for (const broken of [1, 2, 12]) {
 				const text = frameStatus({
 					accounts: broken + 1,

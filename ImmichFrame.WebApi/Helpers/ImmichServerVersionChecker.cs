@@ -25,7 +25,8 @@ namespace ImmichFrame.WebApi.Helpers
             MinimumSupportedPatchVersion);
 
         /// <summary>
-        /// Checks a single account: is the Immich server reachable and running a supported version?
+        /// Checks a single account: is the Immich server reachable and running a supported version,
+        /// and can photos be shown with the API key?
         /// </summary>
         public static async Task<AccountCheckResult> CheckAccount(IAccountSettings account, IHttpClientFactory httpClientFactory)
         {
@@ -46,6 +47,12 @@ namespace ImmichFrame.WebApi.Helpers
                         versionString);
                 }
 
+                // The version is public, so it says nothing about the key.
+                if (await KeyProblem(immichApi, account.ImmichServerUrl, cts.Token) is { } problem)
+                {
+                    return new AccountCheckResult(false, problem, versionString, $"{account.ImmichServerUrl}: {problem}");
+                }
+
                 return new AccountCheckResult(true,
                     $"Immich server {account.ImmichServerUrl} is running v{versionString}", versionString);
             }
@@ -53,6 +60,39 @@ namespace ImmichFrame.WebApi.Helpers
             {
                 return new AccountCheckResult(false, ImmichErrors.Describe(ex, account.ImmichServerUrl), null,
                     $"Could not determine Immich server version for {account.ImmichServerUrl}: {ex.Message}");
+            }
+        }
+
+        /// <summary>No photo can show without these; the rest only fill lists, captions and memories.</summary>
+        private static readonly (Permission Permission, string Name)[] NeededForPhotos =
+        [
+            (Permission.Asset_read, "asset.read"),
+            (Permission.Asset_statistics, "asset.statistics"),
+            (Permission.Asset_view, "asset.view")
+        ];
+
+        /// <summary>
+        /// Why no photo can show with this key: Immich doesn't know it, or it isn't allowed enough.
+        /// Null when it's fine, and when Immich gives no clear answer (a proxy in between, or a
+        /// permission this version doesn't know).
+        /// </summary>
+        public static async Task<string?> KeyProblem(ImmichApi immichApi, string serverUrl, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var allowed = (await immichApi.GetMyApiKeyAsync(cancellationToken)).Permissions;
+                if (allowed.Contains(Permission.All)) return null;
+
+                var missing = NeededForPhotos.Where(p => !allowed.Contains(p.Permission)).Select(p => p.Name).ToList();
+                return missing.Count == 0 ? null : ImmichErrors.MissingPermissions(missing);
+            }
+            catch (ApiException ex) when (ex.StatusCode == 401)
+            {
+                return ImmichErrors.Describe(ex, serverUrl);
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

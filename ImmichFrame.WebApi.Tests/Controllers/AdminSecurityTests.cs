@@ -45,8 +45,8 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Environment.SetEnvironmentVariable(SettingsSourceParser.EnvVar, "database");
 
             // A listener for every Immich server: records each request and its key, answers the
-            // version check, and the Family server's photo searches (with the Family key); refuses
-            // everything else.
+            // version check, and what the key may do and the Family server's photo searches (with
+            // the Family key); refuses everything else.
             _sent = new ConcurrentQueue<(Uri, string?)>();
             _immich = new Mock<HttpMessageHandler>();
             _immich.Protected()
@@ -82,6 +82,11 @@ namespace ImmichFrame.WebApi.Tests.Controllers
 
             var family = request.RequestUri.Host == "immich-family.local"
                 && request.Headers.TryGetValues("x-api-key", out var key) && key.Single() == FamilyKey;
+            if (family && path.EndsWith("api-keys/me"))
+            {
+                return Json("""{"id":"11111111-1111-4111-8111-111111111111","name":"Frame","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z","permissions":["all"]}""");
+            }
+
             if (family && path.EndsWith("search/statistics"))
             {
                 return Json("""{"total":1}""");
@@ -167,7 +172,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             Assert.Multiple(() =>
             {
                 Assert.That((bool)result["success"]!, Is.True);
-                Assert.That(_sent.Single().Key, Is.EqualTo(FamilyKey));
+                Assert.That(_sent.Select(s => s.Key), Is.Not.Empty.And.All.EqualTo(FamilyKey));
             });
         }
 

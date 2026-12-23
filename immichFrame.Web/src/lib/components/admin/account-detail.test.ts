@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import AccountDetail from './account-detail.svelte';
+import { keyPermissions } from './account-messages';
 
 const refused = { testing: false, success: false, message: 'Immich didn’t accept the API key.' };
 const draft = (status?: typeof refused) =>
@@ -38,7 +39,8 @@ describe('a new account whose check failed', () => {
 
 	it('describes the key field by its note before any check', () => {
 		const key = describedByOf(draft(), 'API key');
-		expect(textOf(draft(), key)).toMatch(/^Read access to assets/);
+		const note = textOf(draft(), key);
+		for (const permission of keyPermissions) expect(note).toContain(permission);
 	});
 });
 

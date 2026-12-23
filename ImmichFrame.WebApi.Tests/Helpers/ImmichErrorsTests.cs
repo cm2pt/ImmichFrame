@@ -25,6 +25,18 @@ namespace ImmichFrame.WebApi.Tests.Helpers
         public void WrongKey_SaysTheKeyWasRefused() => Assert.That(
             ImmichErrors.Describe(Api(401), "http://immich:2283"), Does.StartWith("Immich didn’t accept the API key."));
 
+        // REGRESSION: a key Immich knows but doesn't allow enough was called "not accepted".
+        [Test]
+        public void MissingPermission_IsNamed() => Assert.That(
+            ImmichErrors.Describe(new ApiException("failed", 403,
+                """{"message":"Missing required permission: asset.statistics","error":"Forbidden","statusCode":403}""",
+                new Dictionary<string, IEnumerable<string>>(), null), "http://immich:2283"),
+            Is.EqualTo("The API key is missing the permission asset.statistics. Add it in Immich, under Account Settings → API Keys."));
+
+        [Test]
+        public void ForbiddenByAProxy_SaysTheKeyWasRefused() => Assert.That(
+            ImmichErrors.Describe(Api(403), "http://immich:2283"), Does.StartWith("Immich didn’t accept the API key."));
+
         [Test]
         public void NotImmich_SaysSo() => Assert.That(
             ImmichErrors.Describe(Api(404), "http://router"), Does.StartWith("router answered, but it isn’t an Immich server."));

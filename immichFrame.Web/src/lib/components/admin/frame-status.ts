@@ -44,6 +44,8 @@ export function troubleSentence(troubles: AccountTrouble[], only: boolean): stri
 	switch (troubles[0]) {
 		case 'key':
 			return `Immich didn’t accept ${of('the account’s API key', 'the API key')}.`;
+		case 'permission':
+			return `${of('The account’s API key', 'The API key')} ${n === 1 ? 'is' : 'are'} missing permissions.`;
 		case 'keyFile':
 			return `ImmichFrame can’t read ${of('the account’s key file', 'the key file')}.`;
 		case 'setup': {
@@ -65,6 +67,8 @@ export function troubleCount(troubles: AccountTrouble[]): string {
 	switch (troubles[0]) {
 		case 'key':
 			return `Immich didn’t accept ${plural(n, 'API key')}.`;
+		case 'permission':
+			return `${plural(n, 'API key')} ${n === 1 ? 'is' : 'are'} missing permissions.`;
 		case 'keyFile':
 			return `ImmichFrame can’t read ${plural(n, 'key file')}.`;
 		case 'setup':
@@ -89,6 +93,10 @@ export function namedTrouble(trouble: AccountTrouble, names: string[]): string {
 			return one
 				? `Immich didn’t accept ${who}’s API key.`
 				: `Immich didn’t accept the API keys for ${who}.`;
+		case 'permission':
+			return one
+				? `${who}’s API key is missing permissions.`
+				: `The API keys for ${who} are missing permissions.`;
 		case 'keyFile':
 			return one
 				? `ImmichFrame can’t read ${who}’s key file.`

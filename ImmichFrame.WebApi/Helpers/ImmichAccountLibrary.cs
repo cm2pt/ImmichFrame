@@ -84,6 +84,7 @@ namespace ImmichFrame.WebApi.Helpers
             var token = cts.Token;
             var result = new AccountLibraryDto();
             var errors = new List<string>();
+            var keyProblem = ImmichServerVersionChecker.KeyProblem(immichApi, account.ImmichServerUrl, token);
 
             async Task Try(string part, Func<Task> action)
             {
@@ -169,6 +170,12 @@ namespace ImmichFrame.WebApi.Helpers
                     var stats = await immichApi.SearchAssetStatisticsAsync(new StatisticsSearchDto { Filter = filter }, token);
                     result.FavoriteCount = ToInt(stats.Total);
                 }));
+
+            // A key that lists albums but can't show a photo is no use to the frame.
+            if (await keyProblem is { } problem)
+            {
+                return new AccountLibraryDto { Success = false, Message = problem };
+            }
 
             // After the tags: the Tags setting holds tag values, the search needs their ids.
             var tagsMissing = (account.Tags is { Count: > 0 } || account.ExcludedTags is { Count: > 0 })

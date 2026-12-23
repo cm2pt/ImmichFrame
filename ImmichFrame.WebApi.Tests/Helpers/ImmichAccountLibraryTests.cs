@@ -25,6 +25,8 @@ namespace ImmichFrame.WebApi.Tests.Helpers
             public bool FailTags { get; init; }
             public bool Unreachable { get; init; }
             public bool DenyUserRead { get; init; }
+            /// <summary>What <c>GET /api-keys/me</c> lists; null answers 404.</summary>
+            public string[]? Permissions { get; init; }
             public List<string> StatisticsBodies { get; } = new();
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -55,6 +57,10 @@ namespace ImmichFrame.WebApi.Tests.Helpers
                         ProfileImagePath = "",
                         Status = UserStatus.Active
                     });
+                }
+                else if (path.EndsWith("/api-keys/me") && Permissions != null)
+                {
+                    body = $$"""{"id":"11111111-1111-4111-8111-111111111111","name":"Frame","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z","permissions":{{System.Text.Json.JsonSerializer.Serialize(Permissions)}}}""";
                 }
                 else if (path.EndsWith("/albums"))
                 {
@@ -178,6 +184,22 @@ namespace ImmichFrame.WebApi.Tests.Helpers
                 Assert.That(library.Success, Is.True, library.Message);
                 Assert.That(library.UserName, Is.Null);
                 Assert.That(library.Albums, Has.Count.EqualTo(2));
+            });
+        }
+
+        // REGRESSION: a key that lists albums but can't show a photo left the account looking fine.
+        [Test]
+        public async Task Load_KeyThatCantShowPhotos_SaysWhyInsteadOfListing()
+        {
+            var immich = new FakeImmich { Permissions = ["asset.read", "asset.statistics", "album.read", "person.read", "tag.read"] };
+
+            var library = await ImmichAccountLibrary.Load(Account(), new Factory(immich));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(library.Success, Is.False);
+                Assert.That(library.Message, Is.EqualTo("The API key is missing the permission asset.view. Add it in Immich, under Account Settings → API Keys."));
+                Assert.That(library.Albums, Is.Null);
             });
         }
 

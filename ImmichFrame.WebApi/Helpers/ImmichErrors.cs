@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using ImmichFrame.Core.Api;
 
 namespace ImmichFrame.WebApi.Helpers
@@ -8,7 +9,7 @@ namespace ImmichFrame.WebApi.Helpers
     /// page ("Can't connect to immich:2283. Check the address and that Immich is running."),
     /// instead of the exception's own text.
     /// </summary>
-    public static class ImmichErrors
+    public static partial class ImmichErrors
     {
         public static string Describe(Exception ex, string? serverUrl)
         {
@@ -17,6 +18,8 @@ namespace ImmichFrame.WebApi.Helpers
             {
                 switch (e)
                 {
+                    case ApiException { StatusCode: 403 } api when MissingPermission().Match(api.Response ?? "") is { Success: true } match:
+                        return MissingPermissions([match.Groups[1].Value]);
                     case ApiException { StatusCode: 401 or 403 }:
                         return "Immich didn’t accept the API key. Check that it’s copied in full and still exists in Immich.";
                     case ApiException { StatusCode: 404 }:
@@ -43,6 +46,14 @@ namespace ImmichFrame.WebApi.Helpers
                 ? $"Can’t connect to {where}. Check the address and that Immich is running."
                 : $"Couldn’t talk to Immich at {where}: {ex.Message}";
         }
+
+        /// <summary>A key Immich knows, but that isn't allowed to do what's needed.</summary>
+        public static string MissingPermissions(IReadOnlyList<string> names) => names.Count == 1
+            ? $"The API key is missing the permission {names[0]}. Add it in Immich, under Account Settings → API Keys."
+            : $"The API key is missing the permissions {string.Join(", ", names.SkipLast(1))} and {names[^1]}. Add them in Immich, under Account Settings → API Keys.";
+
+        [GeneratedRegex(@"Missing required permission: ([\w.]+)")]
+        private static partial Regex MissingPermission();
 
         /// <summary>
         /// An account's settings that can't be used as they are (no key, an unreadable key file),

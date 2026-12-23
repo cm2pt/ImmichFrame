@@ -7,7 +7,7 @@
 	import { isWebAddress, withScheme } from './admin-library.svelte';
 	import { nameKey, savedKeyBack, serverKey } from './admin-rules';
 	import { SAVED_KEY } from './admin-save-words';
-	import { aboutKeyFile, keyRefused, worthRetrying } from './account-messages';
+	import { aboutKeyFile, keyPermissions, keyRefused, worthRetrying } from './account-messages';
 	import PageCard from './page-card.svelte';
 	import { returnKeyHint } from './sheet-default';
 
@@ -141,10 +141,11 @@
 	// The last two words held together, so no single word sits on a line of its own.
 	const nameNote = 'Only for this page, like Family or Grandma. The frame never shows\u00a0it.';
 	// Under the server and key, as their note: what the key needs, or where the file lives.
+	const permissions = `${keyPermissions.slice(0, -1).join(', ')} and ${keyPermissions.at(-1)}`;
 	let keyHelp = $derived(
 		useFile
-			? 'The file holds an Immich API key with read access to assets, albums, people, memories and tags. The path is on the ImmichFrame server, like a Docker secret.'
-			: 'Read access to assets, albums, people, memories and tags is enough. Create a key in Immich under Account Settings → API Keys.'
+			? `The file holds an Immich API key with these permissions: ${permissions}. The path is on the ImmichFrame server, like a Docker secret.`
+			: `Create a key in Immich under Account Settings → API Keys, with these permissions: ${permissions}.`
 	);
 	let shownAddress = $derived(typedAddress ?? account.immichServerUrl);
 	let badAddress = $derived(!!shownAddress?.trim() && !isWebAddress(shownAddress));

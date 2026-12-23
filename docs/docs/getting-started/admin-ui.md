@@ -124,6 +124,6 @@ the below applies: edit the config file and restart.
 - The last 50 saves are kept, so any change can be undone from *Recent changes*. Undoing
   never changes the admin password.
 
-The album, people and tag pickers use the account's API key. A key with only read
-permissions (`asset.read`, `album.read`, `person.read`, `tag.read`, `memory.read`) is
-enough; with `user.read` as well, each account is labelled with its Immich user name.
+The album, people and tag pickers use the account's API key. A key with only the
+[permissions ImmichFrame needs](./configuration.md#api-key-permissions) is enough; with
+`user.read` as well, each account is labelled with its Immich user name.
