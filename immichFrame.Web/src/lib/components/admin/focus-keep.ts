@@ -121,6 +121,14 @@ export function initialFocusIn(doc: FocusDocument, id: string): HTMLElement | nu
 	return el.querySelector<HTMLElement>('input, select, textarea') ?? el.querySelector(CONTROLS);
 }
 
+/** Where a search result looks for its control: a group in its first row, as an arrow key would
+ * change a choice further down; a row in itself, also when it holds another one. */
+export function rowToLandOn(target: HTMLElement): HTMLElement {
+	return (
+		(target.matches('section') && target.querySelector<HTMLElement>('[data-setting]')) || target
+	);
+}
+
 /** An undo or Revert under way: where focus goes after it, and what had focus as it began. */
 export interface Undoing {
 	to: FocusMark | null;

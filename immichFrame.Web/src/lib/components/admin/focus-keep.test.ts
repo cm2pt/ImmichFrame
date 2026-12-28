@@ -10,6 +10,7 @@ import {
 	markFocus,
 	openerOrTitle,
 	restoreFocus,
+	rowToLandOn,
 	type FocusDocument,
 	WAITING
 } from './focus-keep';
@@ -515,6 +516,28 @@ describe('FocusKeeper: focus after an undo or Revert', () => {
 	});
 });
 
+describe('where a search lands', () => {
+	const row = (title: string, children: FakeElement[] = []) =>
+		el('div', { 'data-setting': title }, [el('button', { 'aria-label': title }), ...children]);
+
+	// REGRESSION: a search for Weather put the focus on °C, where an arrow key saved °F.
+	it('in a group, on its first row', () => {
+		const key = row('API key');
+		const weather = el('section', { 'aria-label': 'Weather' }, [key, row('Units')]);
+		expect(rowToLandOn(asElement(weather))).toBe(key);
+	});
+
+	it('on a row itself, also with another row inside', () => {
+		const cache = row('Keep images on disk', [row('Download again after')]);
+		expect(rowToLandOn(asElement(cache))).toBe(cache);
+	});
+
+	it('on a group without rows itself', () => {
+		const layout = el('section', { 'aria-label': 'Layout' }, [el('button', {})]);
+		expect(rowToLandOn(asElement(layout))).toBe(layout);
+	});
+});
+
 // The shell does the wiring: read from its source, since rendering it needs the whole app.
 const shell = (
 	import.meta.glob('./admin-editor-shell.svelte', {
@@ -525,6 +548,16 @@ const shell = (
 )['./admin-editor-shell.svelte'];
 
 describe('the shell keeps focus', () => {
+	it('looks for a search’s control where rowToLandOn says', () => {
+		expect(shell).toContain('const within = rowToLandOn(target);');
+		expect(shell.match(/\.\.\.within\.querySelectorAll/g)).toHaveLength(2);
+	});
+
+	// REGRESSION: a search for Location took its button out of the Tab order.
+	it('leaves a button it lands on in the Tab order', () => {
+		expect(shell).toContain(`if (!target.matches('button, a[href]')) target.tabIndex = -1;`);
+	});
+
 	it('settles focus a frame after every document replacement', () => {
 		expect(shell).toMatch(
 			/void editor\.version;[^}]*let frame = requestAnimationFrame\(function settle\(\) \{\s*if \(keeper\.settle\(\) === WAITING\) frame = requestAnimationFrame\(settle\);/

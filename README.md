@@ -55,7 +55,7 @@ The frame itself is at `http://YOUR-SERVER:8080`.
 
 Your settings come along if the file has a line that ends in `:/app/Config`: that's the folder they are kept in. Without one, add the two `volumes` parts from *Install* and set things up again at `/admin`. The same goes for settings given as environment variables (`ImmichServerUrl`, `ApiKey`…), and for an old `Settings.json` without `General` and `Accounts` in it: since 1.0.38.0 the official version doesn't read them either.
 
-Two settings mean something else here: with `Rating` at 0 or below you see every photo, not only rated ones, and `ImagesUntilDate` includes that day.
+Three settings mean something else here: with `Rating` at 0 or below you see every photo, not only rated ones, `ImagesUntilDate` includes that day, and `ImageFill` doesn't crop a portrait photo alone on a wide screen: it's shown whole, without zoom or pan.
 
 If `/admin` says it's turned off, there is no admin password yet: add a line like `IMMICHFRAME_ADMIN_PASSWORD: "choose-a-password"` under `environment`, and run `docker compose up -d` again.
 

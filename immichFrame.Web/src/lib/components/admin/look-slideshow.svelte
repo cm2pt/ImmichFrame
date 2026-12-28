@@ -239,7 +239,12 @@
 </PageCard>
 
 <PageCard title="Photos">
-	<SettingRow title="Photo size">
+	<SettingRow
+		title="Photo size"
+		description={get('imageFill')
+			? 'Crops photos to fill the screen; a portrait alone stays whole on a wide one'
+			: undefined}
+	>
 		{#snippet control()}
 			<Segmented
 				label="Photo size"

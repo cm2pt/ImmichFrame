@@ -53,7 +53,7 @@
 	import AlertDialog, { type AlertButton } from './alert-dialog.svelte';
 	import { restoredToast } from './history-words';
 	import { bottomInset, easeDownMs } from './save-bar-inset';
-	import { FocusKeeper, pageTitle, WAITING } from './focus-keep';
+	import { FocusKeeper, pageTitle, rowToLandOn, WAITING } from './focus-keep';
 	import {
 		errorSubject,
 		lockWords,
@@ -397,15 +397,16 @@
 		const group = target.closest('section') ?? target;
 		const invalid = [...group.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find(visible);
 		const usable = ':not([disabled]):not([aria-disabled="true"])';
+		const within = rowToLandOn(target);
 		const control =
 			invalid ??
 			[
-				...target.querySelectorAll<HTMLElement>(
+				...within.querySelectorAll<HTMLElement>(
 					`[role=radio][aria-checked="true"]${usable}, [role=radio][tabindex="0"]${usable}`
 				)
 			].find(visible) ??
 			[
-				...target.querySelectorAll<HTMLElement>(
+				...within.querySelectorAll<HTMLElement>(
 					['button', 'input', 'select', '[role=switch]', 'a[href]'].map((c) => c + usable).join()
 				)
 			].find(visible);
@@ -424,7 +425,7 @@
 		// appears around a control nobody pointed at.
 		if (control && !matchMedia('(pointer: coarse)').matches) control.focus({ preventScroll: true });
 		else {
-			target.tabIndex = -1;
+			if (!target.matches('button, a[href]')) target.tabIndex = -1;
 			target.focus({ preventScroll: true });
 		}
 		target.classList.add('if-flash');

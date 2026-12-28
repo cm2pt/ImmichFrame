@@ -160,6 +160,7 @@ General:
   # Pans an image in a random direction and gives it a touch of life.
   ImagePan: false # boolean
   # Whether image should fill available space. Aspect ratio maintained but may be cropped.
+  # With this on, a portrait photo alone on a wide screen is still shown whole, without zoom or pan.
   ImageFill: false # boolean
   # Asks Immich for its full-size image instead of the preview: sharper on large (4K) screens,
   # larger downloads. Needs Immich's full-size image generation (Administration → Settings →

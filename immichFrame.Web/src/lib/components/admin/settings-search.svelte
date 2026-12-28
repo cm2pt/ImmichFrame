@@ -64,7 +64,7 @@
 	})();
 
 	// Every setting by the title its row shows, with a few words people might type instead.
-	const index: Entry[] = [
+	export const index: Entry[] = [
 		{
 			title: 'Favorites',
 			page: 'photos',
@@ -97,11 +97,13 @@
 		{
 			title: 'Show events for',
 			page: 'look',
+			sub: 'weather',
 			words: 'calendar days ahead week upcoming',
 			gate: {
 				ok: (g) => (g.webcalendars ?? []).length > 0,
 				reason: 'Add a calendar first',
-				unlock: 'Calendars'
+				unlock: 'Calendars',
+				sub: 'weather'
 			}
 		},
 		{ title: 'Taken', page: 'photos', words: 'date range year days custom when' },
@@ -186,8 +188,9 @@
 		{
 			title: 'Weather',
 			page: 'look',
-			sub: 'captions',
-			words: 'openweathermap temperature forecast api key token'
+			sub: 'weather',
+			words: 'openweathermap temperature forecast api key token',
+			gate: needsWeatherKey
 		},
 		{ title: 'Calendars', page: 'look', sub: 'weather', words: 'ics events appointments webcal' },
 		{ title: 'Add a screen', page: 'screens', words: 'device apple tv ipad qr code new' },
@@ -207,8 +210,9 @@
 		{
 			title: 'Location',
 			page: 'look',
-			sub: 'captions',
-			words: 'weather city coordinates latitude longitude where'
+			sub: 'weather',
+			words: 'weather city coordinates latitude longitude where',
+			gate: needsWeatherKey
 		},
 		{
 			title: 'Units',

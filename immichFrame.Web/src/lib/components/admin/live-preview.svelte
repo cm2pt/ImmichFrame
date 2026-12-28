@@ -11,7 +11,8 @@
 	import { holdFocus } from './modal-focus';
 	import { formatExample } from './format-presets';
 	import { textSizePx } from './admin-rules';
-	import { previewSlides } from './preview-slides';
+	import { isPortrait, previewSlides, type SlidePhoto } from './preview-slides';
+	import { mayCrop } from '$lib/utils/photo-shape';
 	import { peopleText } from '$lib/utils/people-text';
 	import { placeText } from '$lib/utils/place-text';
 	import type { AdminPreview } from './admin-preview.svelte';
@@ -162,7 +163,8 @@
 	const style = $derived(get('style'));
 	// The frame's root font size.
 	const base = $derived(textSizePx(general.baseFontSize, STAGE_W, STAGE_H));
-	const fit = $derived(get('imageFill') ? 'object-cover' : 'object-contain');
+	const keepWhole = (slide: SlidePhoto[]) =>
+		!!get('imageFill') && !mayCrop(isPortrait(slide[0]), slide.length > 1, STAGE_W, STAGE_H);
 	const zoom = $derived(!!get('imageZoom'));
 	const pan = $derived(!!get('imagePan'));
 	const motion = $derived(
@@ -343,7 +345,9 @@
 								<img
 									src={photo.url}
 									alt=""
-									class="h-full w-full {fit} {i === active ? motion : ''}"
+									class="h-full w-full {get('imageFill') && !keepWhole(group)
+										? 'object-cover'
+										: 'object-contain'} {i === active && !keepWhole(group) ? motion : ''}"
 								/>
 							{/if}
 						</div>

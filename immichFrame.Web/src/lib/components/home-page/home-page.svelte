@@ -18,6 +18,7 @@
 	import { isBirthday } from '$lib/utils/birthday';
 	import { reloadDue } from '$lib/utils/frame-address';
 	import { keepPhotos, keptPhotos, PhotoQueue, timeLimit } from '$lib/utils/photo-queue';
+	import { isPortrait } from '$lib/utils/photo-shape';
 
 	interface AssetsState {
 		assets: [string, api.AssetResponseDto, api.AssetFaceResponseDto[], api.AlbumResponseDto[]][];
@@ -293,20 +294,6 @@
 		await updateAssetPromises();
 		const picked = await pickAssets(next);
 		if (!overtaken()) assetsState = picked;
-	}
-
-	function isPortrait(asset: api.AssetResponseDto) {
-		if (isVideoAsset(asset)) {
-			return false;
-		}
-
-		const isFlipped = (orientation: number) => [5, 6, 7, 8].includes(orientation);
-		let assetHeight = asset.exifInfo?.exifImageHeight ?? 0;
-		let assetWidth = asset.exifInfo?.exifImageWidth ?? 0;
-		if (isFlipped(Number(asset.exifInfo?.orientation ?? 0))) {
-			[assetHeight, assetWidth] = [assetWidth, assetHeight];
-		}
-		return assetHeight > assetWidth;
 	}
 
 	function shouldUseSplitView(assets: api.AssetResponseDto[]): boolean {

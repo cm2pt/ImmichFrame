@@ -8,6 +8,7 @@
 	import { isVideoAsset } from '$lib/constants/asset-type';
 	import { decodeBase64 } from '$lib/utils';
 	import { playVideo } from '$lib/utils/play-video';
+	import { isPortrait, mayCrop } from '$lib/utils/photo-shape';
 	import { thumbHashToDataURL } from 'thumbhash';
 	import AssetInfo from '$lib/components/elements/asset-info.svelte';
 	import ImageOverlay from '$lib/components/elements/imageoverlay/image-overlay.svelte';
@@ -60,6 +61,13 @@
 	let debug = false;
 	const isVideo = $derived(isVideoAsset(asset[1]));
 
+	let screenWidth = $state(1280);
+	let screenHeight = $state(800);
+	// Fill would crop this one, so it is shown whole, and still: zoom and pan push edges off the screen.
+	const keepWhole = $derived(
+		imageFill && !mayCrop(isPortrait(asset[1]), split, screenWidth, screenHeight)
+	);
+
 	// Re-evaluate only when the asset changes; keep the interval stable for the
 	// lifetime of the current asset so zoom/pan animations don't restart.
 	const animationDuration = $derived.by(() => {
@@ -85,8 +93,8 @@
 	let hasPerson = $derived((asset[1].people?.filter((x) => x.name).length ?? 0) > 0);
 	let zoomIn = $derived(zoomEffect());
 	let panDirection = $derived(panEffect());
-	const enableZoom = $derived(imageZoom && !isVideo);
-	const enablePan = $derived(imagePan && !isVideo);
+	const enableZoom = $derived(imageZoom && !isVideo && !keepWhole);
+	const enablePan = $derived(imagePan && !isVideo && !keepWhole);
 
 	const thumbhashUrl = $derived(getThumbhashUrl());
 
@@ -195,6 +203,8 @@
 	};
 </script>
 
+<svelte:window bind:innerWidth={screenWidth} bind:innerHeight={screenHeight} />
+
 {#if showInfo}
 	<ImageOverlay asset={asset[1]} albums={asset[3]} />
 {/if}
@@ -257,9 +267,11 @@
 			></video>
 		{:else}
 			<img
-				class="{imageFill
-					? 'w-screen max-h-screen h-dvh-safe object-cover'
-					: 'max-h-screen h-dvh-safe max-w-full object-contain'} w-full h-full"
+				class="{keepWhole
+					? 'w-screen max-h-dvh-safe h-dvh-safe object-contain'
+					: imageFill
+						? 'w-screen max-h-screen h-dvh-safe object-cover'
+						: 'max-h-screen h-dvh-safe max-w-full object-contain'} w-full h-full"
 				src={asset[0]}
 				alt="data"
 				onerror={() => {
@@ -281,7 +293,9 @@
 	{showAlbumName}
 	{split}
 />
-<img class="absolute flex w-full h-full z-[-1]" src={thumbhashUrl} alt="data" />
+{#if thumbhashUrl}
+	<img class="absolute flex w-full h-full z-[-1]" src={thumbhashUrl} alt="data" />
+{/if}
 
 <style>
 	.zoom {

@@ -59,3 +59,31 @@ it('shows Ages on the stand-in names too, while there is no photo yet', () => {
 	});
 	expect(body).toContain('Grandma, 68 · Leo, 5');
 });
+
+it('with Fill, shows a portrait alone whole, as a screen does', () => {
+	const portrait = (id: string) => ({
+		id,
+		url: `${id}.jpg`,
+		type: 'IMAGE',
+		width: 3000,
+		height: 4000
+	});
+	const landscape = { id: 'wide', url: 'wide.jpg', type: 'IMAGE', width: 4000, height: 3000 };
+	const preview = new AdminPreview();
+	preview.items = [portrait('one'), portrait('two'), landscape, portrait('alone')];
+	const shown = (preview: AdminPreview) =>
+		render(LivePreview, {
+			props: { general: { layout: 'splitview', imageFill: true, imageZoom: true }, preview }
+		}).body;
+	const body = shown(preview);
+	const fit = (id: string) =>
+		new RegExp(`<img src="${id}\\.jpg"[^>]*class="([^"]*)"`).exec(body)![1];
+	expect(fit('one')).toContain('object-cover');
+	expect(fit('wide')).toContain('object-cover');
+	expect(fit('alone')).toContain('object-contain');
+
+	// Only the photo on show moves, so each one goes first: a whole one stays still.
+	expect(fit('one')).toContain('kb-zoom');
+	preview.items = [portrait('alone'), landscape];
+	expect(shown(preview)).not.toMatch(/<img src="alone\.jpg"[^>]*kb-zoom/);
+});

@@ -58,7 +58,7 @@
 {#if showPhotoDate || showLocation || showImageDesc || showPeopleDesc || showTagsDesc || showAlbumName}
 	<div
 		id="imageinfo"
-		class="immichframe_image_metadata absolute bottom-0 right-0 z-100 text-frame-primary p-1 text-right
+		class="immichframe_image_metadata absolute bottom-0 right-0 z-100 text-frame-primary text-shadow-sm p-1 text-right
 		{$configStore.style == 'solid' ? 'bg-frame-secondary rounded-tl-2xl' : ''}
 		{$configStore.style == 'transition' ? 'bg-linear-to-l from-frame-secondary from-0% pl-10' : ''}
 		{$configStore.style == 'blur' ? 'backdrop-blur-lg rounded-tl-2xl' : ''}	"
@@ -120,6 +120,13 @@
 		overflow: hidden;
 		text-wrap: nowrap;
 		text-overflow: ellipsis;
+		/* Room for the shadow, which overflow would cut off after the last letter. */
+		padding: 0 6px 6px 0;
+		margin: 0 -6px -6px 0;
+	}
+	/* A text shadow leaves out the icons. */
+	.info-item :global(svg) {
+		filter: drop-shadow(var(--text-shadow-sm));
 	}
 	.short-text {
 		max-width: 22vw;
