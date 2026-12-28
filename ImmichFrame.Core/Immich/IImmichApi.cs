@@ -12,7 +12,7 @@ namespace ImmichFrame.Core.Immich;
 /// Request bodies use the generated search DTOs, which mirror Immich's search filter API one to one.
 /// </summary>
 /// <remarks>Every method throws <see cref="ImmichApiException"/> when Immich answers with a non-success status.</remarks>
-public interface IImmichApi
+public partial interface IImmichApi
 {
     /// <summary>The Immich API base URL, e.g. <c>https://photos.example/api</c>.</summary>
     string BaseUrl { get; }

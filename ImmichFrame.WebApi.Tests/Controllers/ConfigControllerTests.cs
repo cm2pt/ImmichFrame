@@ -106,14 +106,14 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             var response = await client.GetAsync("/api/Config");
 
             response.EnsureSuccessStatusCode();
-            var actual = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+            var actual = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
 
             var expected = JsonSerializer.SerializeToNode(
-                new ClientSettingsDto(_generalSettings),
+                new ClientSettingsDto(_generalSettings) { PhotosVersion = (string?)actual["photosVersion"] },
                 new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
             Assert.That(JsonNode.DeepEquals(actual, expected), Is.True,
-                () => $"Expected: {expected?.ToJsonString()}\nActual: {actual?.ToJsonString()}");
+                () => $"Expected: {expected?.ToJsonString()}\nActual: {actual.ToJsonString()}");
         }
 
         [Test]

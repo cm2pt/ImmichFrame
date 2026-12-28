@@ -61,7 +61,7 @@ the config directory. A read-only config mount does not cover that cache.
 ```yaml title="docker-compose.yml"
 services:
   immichframe:
-    image: ghcr.io/immichframe/immichframe:latest
+    image: ghcr.io/cm2pt/immichframe:latest
     environment:
       IMMICHFRAME_CONFIG_SOURCE: file
     volumes:
@@ -92,6 +92,8 @@ General:
   # e.g. https://user:pass@calendar.immichframe.dev/dav/calendars/basic.ics
   Webcalendars: # string[]
     - UUID
+  # How many days of events to show, starting today (1 = today only, up to 31).
+  CalendarDaysAhead: 1 # int
   # Interval in hours. Determines how often images are pulled from a album/person in immich.
   RefreshAlbumPeopleInterval: 12 # int
   # Date format. See https://date-fns.org/v4.1.0/docs/format for more information.
@@ -109,6 +111,14 @@ General:
   Webhook: null # string
   # Image interval in seconds. How long an image is displayed in the frame.
   Interval: 45
+  # How the next photo is picked from each account's library:
+  #   random  - a random photo each time (photos can repeat before others are shown)
+  #   shuffle - every photo once, in a shuffled order, then a new shuffle
+  #   oldest  - by date taken, oldest first, then from the start again
+  #   newest  - by date taken, newest first, then from the start again; new photos come next
+  # Except with random, screens share one list, so each shows only some of the photos.
+  # Memories are mixed in at random either way.
+  SlideshowOrder: "random" # random | shuffle | oldest | newest
   # Duration in seconds.
   TransitionDuration: 2 # float
   # Displays the current time.
@@ -125,6 +135,8 @@ General:
   ShowImageDesc: true # boolean
   # Displays a comma separated list of names of all the people that are assigned in immich.
   ShowPeopleDesc: true # boolean
+  # Adds each person's age when the photo was taken ("Anna, 7"), from their birth date in Immich.
+  ShowPeopleAge: false # boolean
   # Displays a comma separated list of names of all the tags that are assigned in immich.
   ShowTagsDesc: true # boolean
   # Displays a comma separated list of names of all the albums for an image.
@@ -149,6 +161,11 @@ General:
   ImagePan: false # boolean
   # Whether image should fill available space. Aspect ratio maintained but may be cropped.
   ImageFill: false # boolean
+  # Asks Immich for its full-size image instead of the preview: sharper on large (4K) screens,
+  # larger downloads. Needs Immich's full-size image generation (Administration → Settings →
+  # Image Settings). Immich makes a full-size copy only of photos browsers can't show, like HEIC
+  # and RAW, and of edited ones. Any other JPEG stays the preview.
+  UseFullResolution: false # boolean
   # Whether to play audio for videos that have audio tracks.
   PlayAudio: false # boolean
   # Allow two portrait images to be displayed next to each other
@@ -156,12 +173,13 @@ General:
 
 # multiple accounts permitted
 Accounts:
-  - # The URL of your Immich server e.g. `http://photos.yourdomain.com` / `http://192.168.0.100:2283`.
+  - Name: "" # string, optional label for the account in the admin page; the frame never shows it
+    # The URL of your Immich server e.g. `http://photos.yourdomain.com` / `http://192.168.0.100:2283`.
     ImmichServerUrl: "REQUIRED" # string, required, no default
     # Read more about how to obtain an Immich API key: https://immich.app/docs/features/command-line-interface#obtain-the-api-key
     # Exactly one of ApiKey or ApiKeyFile must be set.
     ApiKey: "super-secret-api-key"
-    # ApiKeyFile: "/path/to/api.key"
+    # ApiKeyFile: "/path/to/api.key" # a file with just the key; set on the admin page, it must be in the config folder or /run/secrets
     # Show images after date. Overwrites the `ImagesFromDays`-Setting
     ImagesFromDate: null # Date
     # If this is set, memories are displayed.
@@ -172,15 +190,18 @@ Accounts:
     ShowBirthdayMemories: true # boolean
     # If this is set, favorites are displayed.
     ShowFavorites: false # boolean
+    # If this is set, every photo that's in at least one album is displayed (minus ExcludedAlbums),
+    # so new albums are picked up without listing them.
+    ShowAssetsInAlbums: false # boolean
     # If this is set, assets marked archived are displayed.
     ShowArchived: false # boolean
     # If this is set, video assets are included in the slideshow.
     ShowVideos: false # boolean
     # Show images from the last X days, e.g., 365 -> show images from the last year
     ImagesFromDays: null # int
-    # Show images before date.
+    # Show images up to and including this date.
     ImagesUntilDate: "2020-01-02" # Date
-    # Minimum rating in stars, allowed values from -1 to 5. Shows images with this rating or higher.
+    # From 1 to 5 stars: shows images with this rating or higher. 0 shows every image, unrated too.
     Rating: null # int
     # UUID of album(s) - e.g. ['00000000-0000-0000-0000-000000000001']
     Albums: # string[]
@@ -195,6 +216,12 @@ Accounts:
     Tags: # string[]
       - "Vacation"
       - "Travel/Europe"
+    # Never show photos with any of these people (UUIDs). Memories ignore this.
+    ExcludedPeople: # string[]
+      - UUID
+    # Never show photos with any of these tags (full paths, case-sensitive). Memories ignore this.
+    ExcludedTags: # string[]
+      - "Screenshots"
 ```
 
 ### Security
@@ -259,15 +286,14 @@ permissions, and a key limited to this list cannot be used to take over your Imm
 For full ImmichFrame functionality, the API key being used needs the following permissions:
 
 - `album.read`
-- `album.statistics`
-- `asset.view`
 - `asset.read`
 - `asset.statistics`
+- `asset.view`
 - `face.read`
 - `memory.read`
 - `person.read`
-- `person.statistics`
 - `tag.read`
+- `user.read`
 
 ### Custom CSS
 

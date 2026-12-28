@@ -14,6 +14,8 @@ namespace ImmichFrame.Core.Interfaces
         public string? PhotoDateFormat { get; }
         public bool ShowImageDesc { get; }
         public bool ShowPeopleDesc { get; }
+        /// <summary>Adds each person's age when the photo was taken, from their birth date in Immich.</summary>
+        public bool ShowPeopleAge { get; }
         public bool ShowTagsDesc { get; }
         public bool ShowAlbumName { get; }
         public bool ShowImageLocation { get; }
@@ -27,6 +29,8 @@ namespace ImmichFrame.Core.Interfaces
         public bool ImageZoom { get; }
         public bool ImagePan { get; }
         public bool ImageFill { get; }
+        /// <summary>Asks Immich for its full-size image instead of the preview: sharper on large screens, bigger downloads.</summary>
+        public bool UseFullResolution { get; }
         public bool PlayAudio { get; }
         public string Layout { get; }
         public string Language { get; }

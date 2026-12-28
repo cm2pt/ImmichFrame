@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using ImmichFrame.WebApi.Helpers;
+using ImmichFrame.Core.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Moq;
@@ -21,9 +21,9 @@ namespace ImmichFrame.WebApi.Tests.Mocks
         /// </summary>
         public static Mock<HttpMessageHandler> WithServerVersion(
             this Mock<HttpMessageHandler> handler,
-            long major = ImmichServerVersionChecker.MinimumSupportedMajorVersion,
-            long minor = ImmichServerVersionChecker.MinimumSupportedMinorVersion,
-            long patch = ImmichServerVersionChecker.MinimumSupportedPatchVersion)
+            long major = ImmichVersions.OldestMajor,
+            long minor = ImmichVersions.OldestMinor,
+            long patch = ImmichVersions.OldestPatch)
         {
             handler.Protected()
                 .Setup<Task<HttpResponseMessage>>(

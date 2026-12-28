@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { safeFormat } from '$lib/utils/safe-format';
 	import { type AlbumResponseDto, type AssetResponseDto } from '$lib/immichFrameApi';
-	import { format } from 'date-fns';
-	import * as locale from 'date-fns/locale';
+	import { peopleText } from '$lib/utils/people-text';
+	import { placeText } from '$lib/utils/place-text';
+	import { frameLocale } from '$lib/utils/frame-locale';
 	import { configStore } from '$lib/stores/config.store';
 	import Icon from './icon.svelte';
 	import { mdiCalendar, mdiMapMarker, mdiAccount, mdiText, mdiImageAlbum, mdiTag } from '@mdi/js';
@@ -27,43 +29,26 @@
 		showPeopleDesc,
 		showTagsDesc,
 		showAlbumName,
-		split,
+		split
 	}: Props = $props();
 
-	function formatLocation(format: string, city?: string, state?: string, country?: string) {
-		const locationParts: Array<string> = [];
-
-		format.split(',').forEach((part) => {
-			const trimmedPart = part.trim().toLowerCase();
-			if (trimmedPart === 'city' && city) {
-				locationParts.push(city);
-			} else if (trimmedPart === 'state' && state) {
-				locationParts.push(state);
-			} else if (trimmedPart === 'country' && country) {
-				locationParts.push(country);
-			}
-		});
-
-		return Array.from(locationParts).join(', ');
-	}
 	let assetDate = $derived(asset.exifInfo?.dateTimeOriginal);
 	let desc = $derived(asset.exifInfo?.description ?? '');
 	let time = $derived(assetDate ? new Date(assetDate) : null);
 	const selectedLocale = $configStore.language;
 
-	const localeToUse =
-		(selectedLocale && locale[selectedLocale as keyof typeof locale]) || locale.enUS;
+	const localeToUse = frameLocale(selectedLocale);
 	let formattedDate = $derived(
 		time
-			? format(time, $configStore.photoDateFormat ?? 'dd.MM.yyyy', { locale: localeToUse })
+			? safeFormat(time, $configStore.photoDateFormat, 'dd.MM.yyyy', { locale: localeToUse })
 			: null
 	);
 	let location = $derived(
-		formatLocation(
+		placeText(
 			$configStore.imageLocationFormat ?? 'City,State,Country',
-			asset.exifInfo?.city ?? '',
-			asset.exifInfo?.state ?? '',
-			asset.exifInfo?.country ?? ''
+			asset.exifInfo?.city,
+			asset.exifInfo?.state,
+			asset.exifInfo?.country
 		)
 	);
 	let availablePeople = $derived(asset.people?.filter((x) => x.name));
@@ -93,19 +78,25 @@
 		{#if showAlbumName && albums && albums.length > 0}
 			<p id="imagealbums" class="info-item">
 				<Icon path={mdiImageAlbum} />
-				<span class="info-text" class:short-text={split}>{albums.map((x) => x.albumName).join(', ')}</span>
+				<span class="info-text" class:short-text={split}
+					>{albums.map((x) => x.albumName).join(', ')}</span
+				>
 			</p>
 		{/if}
 		{#if showPeopleDesc && availablePeople && availablePeople.length > 0}
 			<p id="peopledescription" class="info-item">
 				<Icon path={mdiAccount} />
-				<span class="info-text" class:short-text={split}>{availablePeople.map((x) => x.name).join(', ')}</span>
+				<span class="info-text" class:short-text={split}
+					>{peopleText(availablePeople, time, $configStore.showPeopleAge)}</span
+				>
 			</p>
 		{/if}
 		{#if showTagsDesc && availableTags && availableTags.length > 0}
 			<p id="tagsdescription" class="info-item">
 				<Icon path={mdiTag} />
-				<span class="info-text" class:short-text={split}>{availableTags.map((x) => x.name).join(', ')}</span>
+				<span class="info-text" class:short-text={split}
+					>{availableTags.map((x) => x.name).join(', ')}</span
+				>
 			</p>
 		{/if}
 		{#if showLocation && location}

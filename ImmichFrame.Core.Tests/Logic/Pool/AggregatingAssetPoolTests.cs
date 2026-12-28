@@ -1,5 +1,6 @@
 using Moq;
 using NUnit.Framework;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Models; // For AssetResponseDto
 using ImmichFrame.Core.Logic.Pool; // For AggregatingAssetPool and IAssetPool (non-generic)
 
@@ -57,6 +58,21 @@ namespace ImmichFrame.Core.Tests.Logic.Pool
             _aggregatingPool = new MultiAssetPool(_assetPools); // Use MultiAssetPool
             var result = await _aggregatingPool.GetAssets(0, CancellationToken.None);
             Assert.That(result, Is.Empty);
+        }
+
+        // Photos are drawn one by one: a failure later in the batch must not lose the ones drawn.
+        [Test]
+        public async Task GetAssets_FailingHalfway_ReturnsWhatItHas_ThenThrows()
+        {
+            var left = new Queue<AssetResponseDto>([CreateAsset("a1"), CreateAsset("a2")]);
+            _mockPool1.Setup(p => p.GetAssetCount(It.IsAny<CancellationToken>())).ReturnsAsync(5L);
+            _mockPool1.Setup(p => p.GetAssets(1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => left.Count > 0 ? [left.Dequeue()] : throw new ImmichApiException("down", 502, null));
+            _assetPools.Add(_mockPool1.Object);
+            _aggregatingPool = new MultiAssetPool(_assetPools);
+
+            Assert.That((await _aggregatingPool.GetAssets(5, CancellationToken.None)).Count(), Is.EqualTo(2));
+            Assert.ThrowsAsync<ImmichApiException>(() => _aggregatingPool.GetAssets(5, CancellationToken.None));
         }
 
         [Test]

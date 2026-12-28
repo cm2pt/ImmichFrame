@@ -105,7 +105,7 @@ public class MemoryAssetsPoolTests
         _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
             .ReturnsAsync(memories);
         _mockImmichApi.Setup(x => x.GetAssetInfoAsync(assetId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new AssetResponseDto { Id = assetId, ExifInfo = new ExifResponseDto { DateTimeOriginal = new DateTime(memoryYear, 1, 1) }, People = new List<PersonResponseDto>() });
+            .ReturnsAsync(new AssetResponseDto { Id = assetId, ExifInfo = new ExifResponseDto { DateTimeOriginal = new DateTime(memoryYear, 1, 1) }, People = [new PersonResponseDto { Id = Guid.NewGuid(), Name = "Grandma" }] });
 
         // Act
         var resultAsset = (await _memoryAssetsPool.GetAssets(1, CancellationToken.None)).First(); // Triggers LoadAssets
@@ -114,6 +114,66 @@ public class MemoryAssetsPoolTests
         _mockImmichApi.Verify(x => x.GetAssetInfoAsync(assetId, It.IsAny<CancellationToken>()), Times.Once);
         Assert.That(resultAsset.ExifInfo, Is.Not.Null);
         Assert.That(resultAsset.ExifInfo.Description, Is.EqualTo("2 years ago"));
+        Assert.That(resultAsset.ExifInfo.DateTimeOriginal?.Year, Is.EqualTo(memoryYear));
+        Assert.That(resultAsset.People?.Select(p => p.Name), Is.EqualTo(new[] { "Grandma" }));
+    }
+
+    [Test]
+    public async Task LoadAssets_PhotoImmichHasNoDetailsOf_ComesWithTheOthers()
+    {
+        var memories = CreateSampleImageMemories(1, 2, true, DateTime.Now.Year - 3);
+        var bare = memories[0].Assets.First();
+        bare.ExifInfo = null;
+
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(memories);
+        _mockImmichApi.Setup(x => x.GetAssetInfoAsync(bare.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AssetResponseDto { Id = bare.Id });
+
+        var result = (await _memoryAssetsPool.GetAssets(2, CancellationToken.None)).ToList();
+
+        Assert.That(result.Select(a => a.ExifInfo?.Description), Is.EqualTo(new[] { "3 years ago", "3 years ago" }));
+    }
+
+    // REGRESSION: an error for one memory photo's details took every photo of the account with it.
+    [TestCase(400)]
+    [TestCase(500)]
+    public async Task LoadAssets_PhotoWhoseDetailsImmichRefuses_ComesWithTheOthers(int status)
+    {
+        var memories = CreateSampleImageMemories(1, 2, true, DateTime.Now.Year - 3);
+        var bare = memories[0].Assets.First();
+        bare.ExifInfo = null;
+
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(memories);
+        _mockImmichApi.Setup(x => x.GetAssetInfoAsync(bare.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ImmichApiException("getAssetInfo", status, null));
+
+        var result = (await _memoryAssetsPool.GetAssets(2, CancellationToken.None)).ToList();
+
+        Assert.That(result.Select(a => a.ExifInfo?.Description), Is.EqualTo(new[] { "3 years ago", "3 years ago" }));
+    }
+
+    // REGRESSION: Immich away for a moment while the day's memories were read left them without
+    // places and people until midnight.
+    [TestCase(401)]
+    [TestCase(503)]
+    public async Task LoadAssets_ImmichInTrouble_IsAskedAgain(int status)
+    {
+        var memories = CreateSampleImageMemories(1, 1, true, DateTime.Now.Year - 3);
+        var bare = memories[0].Assets.First();
+        bare.ExifInfo = null;
+
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(memories);
+        _mockImmichApi.SetupSequence(x => x.GetAssetInfoAsync(bare.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ImmichApiException("getAssetInfo", status, null))
+            .ReturnsAsync(new AssetResponseDto { Id = bare.Id, ExifInfo = new ExifResponseDto { City = "Quebec" } });
+
+        Assert.ThrowsAsync<ImmichApiException>(() => _memoryAssetsPool.GetAssets(1, CancellationToken.None));
+        var result = (await _memoryAssetsPool.GetAssets(1, CancellationToken.None)).ToList();
+
+        Assert.That(result.Single().ExifInfo?.City, Is.EqualTo("Quebec"));
     }
 
     [Test]
@@ -287,6 +347,17 @@ public class MemoryAssetsPoolTests
         Assert.That(loadedAssets.Count(), Is.EqualTo(2));
     }
 
+    // REGRESSION: with Memories on, such a key kept every photo of its account off the screen.
+    [Test]
+    public async Task LoadAssets_KeyThatMayNotReadMemories_HasNone()
+    {
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), It.IsAny<MemoryType>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(ApiError(403, """{"message":"Missing required permission: memory.read","error":"Forbidden","statusCode":403}"""));
+
+        Assert.That(await _memoryAssetsPool.GetAssets(1, CancellationToken.None), Is.Empty);
+    }
+
+    [TestCase(MemoryType.On_this_day, 403, "<html><body>403 Forbidden</body></html>")] // a proxy
     [TestCase(MemoryType.On_this_day, 400, UnsupportedTypeBody)]
     [TestCase(MemoryType.Birthday, 500, null)]
     [TestCase(MemoryType.Birthday, 400, null)] // no body, e.g. a proxy

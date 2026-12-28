@@ -1,4 +1,5 @@
 import type { GeneralSettings, ServerAccountSettings } from '$lib/immichFrameApi';
+import { generalDefaults } from './admin-defaults';
 
 export type FieldType =
 	| 'text'
@@ -8,6 +9,7 @@ export type FieldType =
 	| 'select'
 	| 'list'
 	| 'date'
+	| 'format'
 	| 'guid-list';
 
 export interface FieldDef<T = GeneralSettings> {
@@ -20,6 +22,12 @@ export interface FieldDef<T = GeneralSettings> {
 	step?: string;
 	min?: number;
 	max?: number;
+	/** For 'format' fields: date-fns patterns offered as examples, plus a Custom option. */
+	presets?: string[];
+	/** For 'format' fields: render examples in the configured language (the slideshow does for dates). */
+	localized?: boolean;
+	/** The server's value when the setting is unset, so an unset format shows its preset. */
+	defaultValue?: string;
 }
 
 // What setting-field.svelte accepts: any concrete FieldDef widens to this,
@@ -64,19 +72,33 @@ export const generalSections: SectionDef[] = [
 		title: 'Clock & Metadata',
 		fields: [
 			{ key: 'showClock', label: 'Show clock', type: 'checkbox' },
-			{ key: 'clockFormat', label: 'Clock format', type: 'text', placeholder: 'hh:mm' },
+			{
+				key: 'clockFormat',
+				label: 'Clock format',
+				type: 'format',
+				presets: ['HH:mm', 'HH:mm:ss', 'h:mm a', 'hh:mm']
+			},
 			{
 				key: 'clockDateFormat',
 				label: 'Clock date format',
-				type: 'text',
-				placeholder: 'eee, MMM d'
+				type: 'format',
+				localized: true,
+				presets: [
+					'eee, MMM d',
+					'eee, d MMM',
+					'EEEE, MMMM d',
+					'EEEE, d MMMM',
+					'dd/MM/yyyy',
+					'yyyy-MM-dd'
+				]
 			},
 			{ key: 'showPhotoDate', label: 'Show photo date', type: 'checkbox' },
 			{
 				key: 'photoDateFormat',
 				label: 'Photo date format',
-				type: 'text',
-				placeholder: 'MM/dd/yyyy'
+				type: 'format',
+				localized: true,
+				presets: ['MM/dd/yyyy', 'dd/MM/yyyy', 'dd.MM.yyyy', 'yyyy-MM-dd', 'd MMM yyyy', 'MMMM yyyy']
 			},
 			{ key: 'showImageDesc', label: 'Show image description', type: 'checkbox' },
 			{ key: 'showPeopleDesc', label: 'Show people', type: 'checkbox' },
@@ -143,7 +165,7 @@ export const generalSections: SectionDef[] = [
 				key: 'adminPassword',
 				label: 'Admin password',
 				type: 'password',
-				help: 'Password for this admin UI. Careful: saving a wrong value locks you out unless the IMMICHFRAME_ADMIN_PASSWORD environment variable is set (it always wins).'
+				help: 'Password for this page. Careful: saving a wrong value locks you out unless the IMMICHFRAME_ADMIN_PASSWORD environment variable is set (it always wins).'
 			}
 		]
 	}
@@ -154,7 +176,7 @@ export const accountFields: FieldDef<ServerAccountSettings>[] = [
 		key: 'immichServerUrl',
 		label: 'Immich server URL',
 		type: 'text',
-		placeholder: 'http://immich:2283'
+		placeholder: 'http://10.0.0.5:2283'
 	},
 	{ key: 'apiKey', label: 'API key', type: 'password' },
 	{
@@ -189,3 +211,19 @@ export const accountFields: FieldDef<ServerAccountSettings>[] = [
 	{ key: 'people', label: 'People', type: 'guid-list', help: 'One ID per line.' },
 	{ key: 'tags', label: 'Tags', type: 'list', help: 'One tag per line.' }
 ];
+
+/** A general field definition by key, for pages that place fields one by one. */
+export function generalField(key: keyof GeneralSettings & string, label?: string): AnyFieldDef {
+	for (const section of generalSections) {
+		const field = section.fields.find((f) => f.key === key);
+		if (field) {
+			const fallback = generalDefaults[key];
+			return {
+				...(field as AnyFieldDef),
+				...(label !== undefined ? { label } : {}),
+				...(typeof fallback === 'string' ? { defaultValue: fallback } : {})
+			};
+		}
+	}
+	throw new Error(`Unknown setting ${key}`);
+}

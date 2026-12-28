@@ -29,6 +29,12 @@ public class MemoryAssetsPool(IImmichApi immichApi, IAccountSettings accountSett
                 // Older servers reject memory types they don't know (v3.2 has no "birthday").
                 // Skip that type instead of losing the on-this-day memories with it.
             }
+            // A key that may not read memories has none, like faces and album names: as a failure it would
+            // count as the account's, and stop its photos too. Only Immich's own words: see below.
+            catch (ImmichApiException ex) when (ex.StatusCode == 403 && ex.Response?.Contains("memory.read") == true)
+            {
+                return [];
+            }
         }
 
         var memoryAssets = new List<AssetResponseDto>();
@@ -45,9 +51,18 @@ public class MemoryAssetsPool(IImmichApi immichApi, IAccountSettings accountSett
             {
                 if (asset.ExifInfo == null)
                 {
-                    var assetInfo = await immichApi.GetAssetInfoAsync(asset.Id, ct);
-                    asset.ExifInfo = assetInfo.ExifInfo;
-                    asset.People = assetInfo.People;
+                    try
+                    {
+                        var assetInfo = await immichApi.GetAssetInfoAsync(asset.Id, ct);
+                        asset.ExifInfo = assetInfo.ExifInfo;
+                        asset.People = assetInfo.People;
+                    }
+                    // Only what can be about the photo itself (200: an answer that can't be read). A refused key or
+                    // an Immich that is away must throw, or the list is kept without details until midnight.
+                    catch (ImmichApiException ex) when (ex.StatusCode is 200 or 400 or 404 or 500)
+                    {
+                        // One photo's missing details don't cost the account its photos.
+                    }
                 }
 
                 // A birthday memory's Data.Year is the person's birth year, not the year of the photo.
@@ -55,6 +70,7 @@ public class MemoryAssetsPool(IImmichApi immichApi, IAccountSettings accountSett
                     ? asset.LocalDateTime.Year
                     : memory.Year.Value;
                 var yearsAgo = searchDate.Year - photoYear;
+                // Immich can leave the details out.
                 asset.ExifInfo ??= new ExifResponseDto();
                 asset.ExifInfo.Description = $"{yearsAgo} {(yearsAgo == 1 ? "year" : "years")} ago";
             }

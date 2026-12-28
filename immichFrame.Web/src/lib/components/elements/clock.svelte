@@ -1,8 +1,8 @@
 <script lang="ts">
+	import { safeFormat } from '$lib/utils/safe-format';
 	import * as api from '$lib/index';
 	import { onMount } from 'svelte';
-	import { format } from 'date-fns';
-	import * as locale from 'date-fns/locale';
+	import { frameLocale } from '$lib/utils/frame-locale';
 	import { configStore } from '$lib/stores/config.store';
 	import { clientIdentifierStore } from '$lib/stores/persist.store';
 
@@ -10,19 +10,17 @@
 
 	let weather = $state<api.IWeather | null>(null);
 
-	const localeToUse = $derived(
-		() => locale[$configStore.language as keyof typeof locale] ?? locale.enUS
-	);
+	const localeToUse = $derived(() => frameLocale($configStore.language));
 
 	let now = $state(new Date());
 
 	const formattedDate = $derived(() =>
-		format(now, $configStore.clockDateFormat ?? 'eee, MMM d', {
+		safeFormat(now, $configStore.clockDateFormat, 'eee, MMM d', {
 			locale: localeToUse()
 		})
 	);
 
-	const timePortion = $derived(() => format(now, $configStore.clockFormat ?? 'HH:mm:ss'));
+	const timePortion = $derived(() => safeFormat(now, $configStore.clockFormat, 'HH:mm:ss'));
 
 	const primaryIconId = $derived(() => {
         if (!weather?.iconId) return null;

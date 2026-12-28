@@ -7,6 +7,7 @@
 	} from '$lib/immichFrameApi';
 	import { isVideoAsset } from '$lib/constants/asset-type';
 	import { decodeBase64 } from '$lib/utils';
+	import { playVideo } from '$lib/utils/play-video';
 	import { thumbHashToDataURL } from 'thumbhash';
 	import AssetInfo from '$lib/components/elements/asset-info.svelte';
 	import ImageOverlay from '$lib/components/elements/imageoverlay/image-overlay.svelte';
@@ -190,13 +191,7 @@
 
 	export const play = async () => {
 		if (!asset) return;
-		if (isVideo && videoElement) {
-			try {
-				await videoElement.play();
-			} catch {
-				// Autoplay might be blocked; ignore.
-			}
-		}
+		if (isVideo && videoElement) await playVideo(videoElement);
 	};
 </script>
 
@@ -237,7 +232,6 @@
 		{/if}
 
 		{#if isVideo}
-			<!-- Autoplay might be blocked by the browser when playAudio is enabled -->
 			<video
 				bind:this={videoElement}
 				class="{imageFill
@@ -252,13 +246,7 @@
 				poster={thumbhashUrl}
 				onloadstart={async (e) => {
 					e.currentTarget.currentTime = 0;
-					if (playAudio) {
-						try {
-							await play();
-						} catch {
-							// Autoplay might be blocked; ignore.
-						}
-					}
+					if (playAudio) await play();
 				}}
 				onerror={() => {
 					console.error('Video failed to load:', asset[0]);

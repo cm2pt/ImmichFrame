@@ -8,6 +8,8 @@
       "Webcalendars_TEST"
     ],
     "RefreshAlbumPeopleInterval": 7,
+    "CalendarDaysAhead": 7,
+    "SlideshowOrder": "SlideshowOrder_TEST",
     "PhotoDateFormat": "PhotoDateFormat_TEST",
     "ImageLocationFormat": "ImageLocationFormat_TEST",
     "WeatherApiKey": "WeatherApiKey_TEST",
@@ -24,6 +26,7 @@
     "ShowPhotoDate": true,
     "ShowImageDesc": true,
     "ShowPeopleDesc": true,
+    "ShowPeopleAge": true,
     "ShowAlbumName": true,
     "ShowImageLocation": true,
     "PrimaryColor": "PrimaryColor_TEST",
@@ -35,11 +38,13 @@
     "ImageZoom": true,
     "ImagePan": true,
     "ImageFill": true,
+    "UseFullResolution": true,
     "PlayAudio": true,
     "Layout": "Layout_TEST"
   },
   "Accounts": [
     {
+      "Name": "Account1.Name_TEST",
       "ImmichServerUrl": "Account1.ImmichServerUrl_TEST",
       "ApiKey": "Account1.ApiKey_TEST",
       "ApiKeyFile": "Account1.ApiKeyFile_TEST",
@@ -48,6 +53,7 @@
       "ShowOnThisDayMemories": true,
       "ShowBirthdayMemories": true,
       "ShowFavorites": true,
+      "ShowAssetsInAlbums": true,
       "ShowArchived": true,
       "ShowVideos": true,
       "ImagesFromDays": 7,
@@ -64,9 +70,16 @@
       ],
       "Tags": [
         "Account1.Tags_TEST"
+      ],
+      "ExcludedPeople": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "ExcludedTags": [
+        "Account1.ExcludedTags_TEST"
       ]
     },
     {
+      "Name": "Account2.Name_TEST",
       "ImmichServerUrl": "Account2.ImmichServerUrl_TEST",
       "ApiKey": "Account2.ApiKey_TEST",
       "ApiKeyFile": "Account2.ApiKeyFile_TEST",
@@ -75,6 +88,7 @@
       "ShowOnThisDayMemories": true,
       "ShowBirthdayMemories": true,
       "ShowFavorites": true,
+      "ShowAssetsInAlbums": true,
       "ShowArchived": true,
       "ShowVideos": true,
       "ImagesFromDays": 7,
@@ -91,6 +105,12 @@
       ],
       "Tags": [
         "Account2.Tags_TEST"
+      ],
+      "ExcludedPeople": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "ExcludedTags": [
+        "Account2.ExcludedTags_TEST"
       ]
     }
   ]

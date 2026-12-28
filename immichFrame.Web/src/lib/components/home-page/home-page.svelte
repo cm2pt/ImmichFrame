@@ -2,7 +2,7 @@
 	import * as api from '$lib/index';
 	import ProgressBar from '$lib/components/elements/progress-bar.svelte';
 	import { slideshowStore } from '$lib/stores/slideshow.store';
-	import { clientIdentifierStore, authSecretStore } from '$lib/stores/persist.store';
+	import { clientIdentifierStore } from '$lib/stores/persist.store';
 	import { onDestroy, onMount, setContext, tick } from 'svelte';
 	import OverlayControls from '../elements/overlay-controls.svelte';
 	import AssetComponent from '../elements/asset-component.svelte';
@@ -13,9 +13,11 @@
 	import Clock from '../elements/clock.svelte';
 	import Appointments from '../elements/appointments.svelte';
 	import LoadingElement from '../elements/LoadingElement.svelte';
-	import { page } from '$app/state';
 	import { ProgressBarLocation, ProgressBarStatus } from '../elements/progress-bar.types';
 	import { isImageAsset, isVideoAsset } from '$lib/constants/asset-type';
+	import { isBirthday } from '$lib/utils/birthday';
+	import { reloadDue } from '$lib/utils/frame-address';
+	import { keepPhotos, keptPhotos, PhotoQueue, timeLimit } from '$lib/utils/photo-queue';
 
 	interface AssetsState {
 		assets: [string, api.AssetResponseDto, api.AssetFaceResponseDto[], api.AlbumResponseDto[]][];
@@ -32,9 +34,20 @@
 	const VIDEO_STALL_MS = 15000;
 	const CURSOR_HIDE_MS = 2000;
 	const RELOAD_ON_ERROR_MS = 30000;
+	// How often the frame checks whether the settings were saved again in the admin page.
+	const SETTINGS_CHECK_MS = 60000;
+	// While no photo can be shown: the words that say so.
+	const NO_PHOTO: AssetsState = {
+		assets: [],
+		error: true,
+		loaded: false,
+		split: false,
+		hasBday: false
+	};
 
 	let assetHistory: api.AssetResponseDto[] = $state([]);
-	let assetBacklog: api.AssetResponseDto[] = $state([]);
+	const queue = new PhotoQueue(dealAssets, canShow);
+	queue.waiting = keptPhotos($configStore.photosVersion);
 
 	let displayingAssets: api.AssetResponseDto[] = $state([]);
 
@@ -56,6 +69,7 @@
 	let error: boolean = $state(false);
 	let infoVisible: boolean = $state(false);
 	let authError: boolean = $state(false);
+	let secretTypedAt = 0;
 	let errorMessage: string = $state('');
 	let assetsState: AssetsState = $state({
 		assets: [],
@@ -72,15 +86,9 @@
 	let unsubscribeRestart: () => void;
 	let unsubscribeStop: () => void;
 	let refreshInterval: number;
+	let settingsInterval: number;
 
 	let cursorVisible = $state(true);
-
-	const authsecret = page.url.searchParams.get('authsecret');
-
-	if (authsecret && authsecret != $authSecretStore) {
-		authSecretStore.set(authsecret);
-		api.init();
-	}
 
 	const hideCursor = () => {
 		cursorVisible = false;
@@ -101,25 +109,41 @@
 		timeoutId = window.setTimeout(hideCursor, CURSOR_HIDE_MS);
 	};
 
-	async function updateAssetPromises() {
-		for (let asset of displayingAssets) {
-			if (!(asset.id in assetPromisesDict)) {
-				assetPromisesDict[asset.id] = loadAsset(asset);
-			}
+	function load(asset: api.AssetResponseDto) {
+		return (assetPromisesDict[asset.id] ??= loadAsset(asset).catch((err) => {
+			// Forgotten, so the next try asks for it again.
+			delete assetPromisesDict[asset.id];
+			throw err;
+		}));
+	}
+
+	async function canShow(asset: api.AssetResponseDto, askNow: boolean) {
+		try {
+			await load(asset);
+			// (Videos are streamed as they play, so those aren't here yet.)
+			if (!askNow && !isVideoAsset(asset)) return true;
+			// The first bytes tell whether the server can give it. On a frame with a secret they also
+			// bring the cookie that lets the browser play it (VideoCookie.cs).
+			const start = await api.getAsset(
+				asset.id,
+				{ clientIdentifier: $clientIdentifierStore, assetType: asset.type },
+				{ headers: { Range: 'bytes=0-1' }, signal: timeLimit() }
+			);
+			return start.status < 400;
+		} catch {
+			return false;
 		}
-		for (let i = 0; i < PRELOAD_ASSETS; i++) {
-			if (i >= assetBacklog.length) {
-				break;
-			}
-			if (!(assetBacklog[i].id in assetPromisesDict)) {
-				assetPromisesDict[assetBacklog[i].id] = loadAsset(assetBacklog[i]);
-			}
+	}
+
+	async function updateAssetPromises() {
+		for (let asset of [...displayingAssets, ...queue.waiting.slice(0, PRELOAD_ASSETS)]) {
+			load(asset).catch(() => {});
 		}
 		// Collect keys to remove first to avoid modifying dict during async iteration
 		const keysToRemove = Object.keys(assetPromisesDict).filter(
 			(key) =>
 				!displayingAssets.find((item) => item.id === key) &&
-				!assetBacklog.find((item) => item.id === key)
+				!queue.waiting.find((item) => item.id === key)
 		);
 
 		keysToRemove.forEach((key) => {
@@ -131,24 +155,22 @@
 		});
 	}
 
-	async function loadAssets() {
+	async function dealAssets() {
+		errorMessage = '';
 		try {
-			let assetRequest = await api.getAssets({ clientIdentifier: $clientIdentifierStore });
-
+			const assetRequest = await api.getAssets({ clientIdentifier: $clientIdentifierStore });
 			if (assetRequest.status != 200) {
-				if (assetRequest.status == 401) {
-					authError = true;
-				}
-				error = true;
-				return;
+				authError = assetRequest.status == 401;
+				return null;
 			}
 
-			error = false;
-			assetBacklog = assetRequest.data.filter(
+			const assets = assetRequest.data.filter(
 				(asset) => isImageAsset(asset) || isVideoAsset(asset)
 			);
+			if (!assets.length) errorMessage = 'No photos to show. Check what you picked at /admin.';
+			return assets;
 		} catch {
-			error = true;
+			return null;
 		}
 	}
 
@@ -163,6 +185,7 @@
 		}
 
 		const currentEpoch = ++transitionEpoch;
+		const overtaken = () => currentEpoch !== transitionEpoch;
 		isHandlingAssetTransition = true;
 
 		clearTimeout(watchdogTimer);
@@ -176,6 +199,10 @@
 				// Bump the epoch so the original (still-awaiting) transition becomes a no-op
 				// when/if it eventually resolves, and force a fresh advance.
 				transitionEpoch++;
+				// Immich answers but its pictures hang (its photo disk is stuck, say). With nothing on
+				// screen yet, say so and keep trying.
+				if (!displayingAssets.length && performance.now() > RELOAD_ON_ERROR_MS)
+					assetsState = NO_PHOTO;
 				const next = pendingTransition ?? { previous: false, instant: true };
 				pendingTransition = null;
 				handleDone(next.previous, next.instant).catch((err) => {
@@ -189,11 +216,11 @@
 			userPaused = false;
 			progressBar.restart(false);
 			$instantTransition = instant;
-			if (previous) await getPreviousAssets();
-			else await getNextAssets();
+			if (previous) await getPreviousAssets(overtaken);
+			else await getNextAssets(overtaken);
 			await tick();
 
-			if (currentEpoch !== transitionEpoch) return;
+			if (overtaken() || error) return;
 
 			await assetComponent?.play?.();
 			progressBar.play();
@@ -215,19 +242,25 @@
 		}
 	};
 
-	async function getNextAssets() {
-		if (!assetBacklog.length) {
-			await loadAssets();
-		}
+	async function getNextAssets(overtaken: () => boolean) {
+		const found = await queue.next(overtaken);
+		if (overtaken()) return;
 
-		if (!error && !assetBacklog.length) {
-			error = true;
-			errorMessage = 'No assets were found! Check your configuration.';
+		if (!found) {
+			if (!queue.waiting.length || authError || errorMessage) {
+				error = true;
+				return;
+			}
+			// Immich is away: say so and try the same photo again, at least as often as it says there.
+			assetsState = NO_PHOTO;
+			currentDuration = Math.min($configStore.interval ?? 20, RELOAD_ON_ERROR_MS / 1000);
 			return;
 		}
 
-		const useSplit = shouldUseSplitView(assetBacklog);
-		const next = assetBacklog.splice(0, useSplit ? 2 : 1);
+		error = false;
+		const useSplit = shouldUseSplitView(queue.waiting) && (await queue.isReady(queue.waiting[1]));
+		if (overtaken()) return;
+		const next = queue.waiting.splice(0, useSplit ? 2 : 1);
 
 		if (displayingAssets.length) {
 			assetHistory.push(...displayingAssets);
@@ -237,12 +270,10 @@
 			assetHistory = assetHistory.slice(-250);
 		}
 
-		displayingAssets = next;
-		await updateAssetPromises();
-		assetsState = await pickAssets(next);
+		await show(next, overtaken);
 	}
 
-	async function getPreviousAssets() {
+	async function getPreviousAssets(overtaken: () => boolean) {
 		if (!assetHistory.length) {
 			return;
 		}
@@ -251,12 +282,17 @@
 		const next = assetHistory.splice(useSplit ? -2 : -1);
 
 		if (displayingAssets.length) {
-			assetBacklog.unshift(...displayingAssets);
+			queue.waiting.unshift(...displayingAssets);
 		}
 
+		await show(next, overtaken);
+	}
+
+	async function show(next: api.AssetResponseDto[], overtaken: () => boolean) {
 		displayingAssets = next;
 		await updateAssetPromises();
-		assetsState = await pickAssets(next);
+		const picked = await pickAssets(next);
+		if (!overtaken()) assetsState = picked;
 	}
 
 	function isPortrait(asset: api.AssetResponseDto) {
@@ -285,21 +321,8 @@
 	}
 
 	function hasBirthday(assets: api.AssetResponseDto[]) {
-		let today = new Date();
-		let hasBday: boolean = false;
-
-		for (let asset of assets) {
-			for (let person of asset.people ?? []) {
-				let birthdate = new Date(person.birthDate ?? '');
-				if (birthdate.getDate() === today.getDate() && birthdate.getMonth() === today.getMonth()) {
-					hasBday = true;
-					break;
-				}
-			}
-			if (hasBday) break;
-		}
-
-		return hasBday;
+		const today = new Date();
+		return assets.some((asset) => asset.people?.some((p) => isBirthday(p.birthDate, today)));
 	}
 
 	function updateCurrentDuration(assets: api.AssetResponseDto[]) {
@@ -331,7 +354,7 @@
 		try {
 			updateCurrentDuration(assets);
 			for (let asset of assets) {
-				let img = await assetPromisesDict[asset.id];
+				let img = await load(asset);
 				newAssets.push(img);
 			}
 			return {
@@ -343,13 +366,7 @@
 			};
 		} catch {
 			updateCurrentDuration([]);
-			return {
-				assets: [],
-				error: true,
-				loaded: false,
-				split: false,
-				hasBday: false
-			};
+			return NO_PHOTO;
 		}
 	}
 
@@ -365,10 +382,11 @@
 			);
 		} else {
 			// Preload images as blobs
-			const req = await api.getAsset(assetResponse.id, {
-				clientIdentifier: $clientIdentifierStore,
-				assetType: assetResponse.type
-			});
+			const req = await api.getAsset(
+				assetResponse.id,
+				{ clientIdentifier: $clientIdentifierStore, assetType: assetResponse.type },
+				{ signal: timeLimit() }
+			);
 			if (req.status != 200) {
 				throw new Error(`Failed to load asset ${assetResponse.id}: status ${req.status}`);
 			}
@@ -380,7 +398,8 @@
 			const albumReq = await api.getAlbumInfo(assetResponse.id, {
 				clientIdentifier: $clientIdentifierStore
 			});
-			album = albumReq.data ?? [];
+			// Immich can fail the lookup (e.g. for a partner's photo): show no album name then.
+			album = albumReq.status === 200 && Array.isArray(albumReq.data) ? albumReq.data : [];
 		}
 
 		// if the people array is already populated, there is no need to call the API again
@@ -396,7 +415,9 @@
 			const facesRequest = await api.getAssetFaces(assetResponse.id, {
 				clientIdentifier: $clientIdentifierStore
 			});
-			faces = facesRequest.data;
+			// Like the albums: a failed lookup leaves the faces out, not the photo.
+			faces =
+				facesRequest.status === 200 && Array.isArray(facesRequest.data) ? facesRequest.data : [];
 		}
 
 		return [assetUrl, assetResponse, faces, album] as [
@@ -421,6 +442,11 @@
 		}
 	}
 
+	function reload(stillToShow: api.AssetResponseDto[]) {
+		keepPhotos(stillToShow, $configStore.photosVersion);
+		window.location.reload();
+	}
+
 	// The configured theme applies to the slideshow only — the admin UI keeps
 	// the @immich/ui defaults.
 	$effect(() => applyFrameColors($configStore));
@@ -432,7 +458,7 @@
 
 		// 30 second reload on error
 		refreshInterval = window.setInterval(() => {
-			if (error) window.location.reload();
+			if (reloadDue(error, secretTypedAt, Date.now())) reload(queue.waiting);
 		}, RELOAD_ON_ERROR_MS);
 
 		unsubscribeRestart = restartProgress.subscribe((value) => {
@@ -449,9 +475,27 @@
 			}
 		});
 
-		getNextAssets();
+		handleDone();
+
+		// Follow saved settings: when the frame's config changes, reload to pick it up. A failed
+		// check is ignored; the error reload above covers a server that's gone.
+		const loadedConfig = JSON.stringify($configStore);
+		settingsInterval = window.setInterval(async () => {
+			// Not while it may be getting its next photos: a reload would lose them.
+			if (isHandlingAssetTransition) return;
+			try {
+				const res = await api.getConfig({ clientIdentifier: $clientIdentifierStore });
+				if (isHandlingAssetTransition) return;
+				if (res.status === 200 && JSON.stringify(res.data) !== loadedConfig) {
+					reload([...displayingAssets, ...queue.waiting]);
+				}
+			} catch {
+				// Offline for a moment: try again next time.
+			}
+		}, SETTINGS_CHECK_MS);
 
 		return () => {
+			window.clearInterval(settingsInterval);
 			window.removeEventListener('mousemove', showCursor);
 			window.removeEventListener('click', showCursor);
 			window.clearInterval(refreshInterval);
@@ -485,7 +529,11 @@
 
 <section class="fixed grid h-dvh-safe w-screen bg-black" class:cursor-none={!cursorVisible}>
 	{#if error}
-		<ErrorElement {authError} message={errorMessage} />
+		<ErrorElement
+			{authError}
+			message={errorMessage}
+			ontyping={() => (secretTypedAt = Date.now())}
+		/>
 	{:else if displayingAssets}
 		<div class="absolute h-screen w-screen">
 			<AssetComponent

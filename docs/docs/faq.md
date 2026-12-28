@@ -27,7 +27,7 @@ Yes! ImmichFrame can display videos from your Immich library. Video playback is 
 
 ### Can I play audio with videos?
 
-Yes. Set `PlayAudio: true` in your General settings. Note that some browsers may block autoplay with audio due to their policies.
+Yes. Set `PlayAudio: true` in your General settings. Some browsers play videos without sound until someone has tapped or clicked the page.
 
 ---
 
@@ -48,4 +48,4 @@ No. ImmichFrame is a community-maintained project that complements immich, but i
 Yes! You can find the code and contribute on [GitHub][github-root].
 
 
-[github-root]: https://github.com/immichframe/ImmichFrame/blob/main
+[github-root]: https://github.com/cm2pt/ImmichFrame/blob/main

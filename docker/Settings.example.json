@@ -6,6 +6,8 @@
     "Webcalendars": [
       "calendarurl"
     ],
+    "CalendarDaysAhead": 1,
+    "SlideshowOrder": "random",
     "RefreshAlbumPeopleInterval": 12,
     "PhotoDateFormat": "MM/dd/yyyy",
     "ImageLocationFormat": "City,State,Country",
@@ -23,6 +25,7 @@
     "ShowPhotoDate": true,
     "ShowImageDesc": true,
     "ShowPeopleDesc": true,
+    "ShowPeopleAge": false,
     "ShowAlbumName": true,
     "ShowImageLocation": true,
     "PrimaryColor": "#f5deb3",
@@ -34,6 +37,7 @@
     "ImageZoom": true,
     "ImagePan": false,
     "ImageFill": false,
+    "UseFullResolution": false,
     "PlayAudio": false,
     "Layout": "splitview"
   },
@@ -47,6 +51,7 @@
       "ShowOnThisDayMemories": true,
       "ShowBirthdayMemories": true,
       "ShowFavorites": false,
+      "ShowAssetsInAlbums": false,
       "ShowArchived": false,
       "ShowVideos": false,
       "ImagesFromDays": null,
@@ -64,6 +69,12 @@
       "Tags": [
         "Vacation",
         "Travel/Europe"
+      ],
+      "ExcludedPeople": [
+        "UUID"
+      ],
+      "ExcludedTags": [
+        "Screenshots"
       ]
     }
   ]

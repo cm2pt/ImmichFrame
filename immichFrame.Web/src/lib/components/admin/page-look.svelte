@@ -1,0 +1,86 @@
+<script lang="ts">
+	import { lookUpPlace, weatherPlace, type PlaceLookup } from './weather-place.svelte';
+	import type { GeneralSettings, ServerAccountSettings } from '$lib/immichFrameApi';
+	import { accountDefaults, effective, generalDefaults } from './admin-defaults';
+	import LookSlideshow from './look-slideshow.svelte';
+	import LookCaptions from './look-captions.svelte';
+	import LookWeather from './look-weather.svelte';
+	import LookCalendars from './look-calendars.svelte';
+
+	interface Props {
+		general: GeneralSettings;
+		/** The accounts: Video sound only means something while one of them shows videos. */
+		accounts?: ServerAccountSettings[];
+		/** Clock & Captions is its own screen; the shell titles it and gives it a back button. */
+		captions?: boolean;
+		/** Showing the Weather & Calendars screen. */
+		weather?: boolean;
+	}
+
+	let {
+		// Bound (never reassigned here): the sub-pages edit its fields, which the shell saves.
+		general = $bindable(),
+		accounts = [],
+		captions = $bindable(false),
+		weather = $bindable(false)
+	}: Props = $props();
+
+	let videos = $derived(accounts.some((a) => effective(a, accountDefaults, 'showVideos')));
+
+	function openCaptions() {
+		captions = true;
+		window.scrollTo({ top: 0 });
+	}
+	function openWeather() {
+		weather = true;
+		window.scrollTo({ top: 0 });
+	}
+
+	const get = <K extends keyof GeneralSettings>(key: K) => effective(general, generalDefaults, key);
+
+	// The weather location by name, the way the frame will show it, looked up on every screen of
+	// Slideshow & Look: its row names it, and the preview shows it.
+	let place: PlaceLookup = $state({});
+	$effect(() => {
+		const apiKey = general.weatherApiKey;
+		const latLong = general.weatherLatLong;
+		const language = get('language');
+		place = {};
+		if (!apiKey || !latLong) return;
+		let current = true;
+		const timer = setTimeout(async () => {
+			const found = await lookUpPlace({ apiKey, latLong, language });
+			// An answer about a key or place that has changed since is dropped.
+			if (current) place = found;
+		}, 600);
+		return () => {
+			current = false;
+			clearTimeout(timer);
+		};
+	});
+
+	// The preview shows the same place (or no weather when the key was refused).
+	$effect(() => {
+		weatherPlace.name = place.name ?? null;
+		weatherPlace.failed = !!place.failed;
+	});
+</script>
+
+<div class="flex flex-col gap-6">
+	{#if captions}
+		<LookCaptions bind:general />
+	{:else if weather}
+		<LookWeather bind:general {place} />
+		<LookCalendars bind:general />
+	{:else}
+		<LookSlideshow
+			bind:general
+			placeName={place.name}
+			keyRefused={!!place.refused}
+			weatherUnavailable={!!place.failed && !place.refused}
+			{videos}
+			onopencaptions={openCaptions}
+			onopenweather={openWeather}
+		/>
+	{/if}
+</div>

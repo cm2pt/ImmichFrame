@@ -4,19 +4,25 @@ using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.Pool;
 using ImmichFrame.Core.Models;
+using Microsoft.Extensions.Logging;
+using AssetMediaSize = ImmichFrame.Core.Immich.Client.Models.AssetMediaSize;
 
 namespace ImmichFrame.Core.Logic;
 
-public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
+public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IReplaceableLogic, IDisposable
 {
+    private readonly ILogger<PooledImmichFrameLogic> _logger;
     private readonly IGeneralSettings _generalSettings;
     private readonly IApiCache _apiCache;
     private readonly IAssetPool _pool;
     private readonly IImmichApi _immichApi;
     private readonly string _downloadLocation = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ImageCache");
+    private readonly CancellationTokenSource _replaced = new();
+    private bool _warnedAboutDisk;
 
-    public PooledImmichFrameLogic(IAccountSettings accountSettings, IGeneralSettings generalSettings, IHttpClientFactory httpClientFactory)
+    public PooledImmichFrameLogic(IAccountSettings accountSettings, IGeneralSettings generalSettings, IHttpClientFactory httpClientFactory, ILogger<PooledImmichFrameLogic> logger)
     {
+        _logger = logger;
         _generalSettings = generalSettings;
 
         var httpClient = httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
@@ -37,6 +43,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     private IAssetPool BuildPool(IAccountSettings accountSettings)
     {
         var hasSource = accountSettings.ShowFavorites
+            || accountSettings.ShowAssetsInAlbums
             || (accountSettings.Albums?.Any() ?? false)
             || (accountSettings.People?.Any() ?? false)
             || (accountSettings.Tags?.Any() ?? false);
@@ -50,7 +57,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         // Memories-only skips the library search. Every other case needs it.
         if (!showMemories || hasSource)
         {
-            pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings));
+            pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings, () => _generalSettings.SlideshowOrder, replaced: _replaced.Token));
         }
 
         if (showMemories)
@@ -66,16 +73,44 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         return (await _pool.GetAssets(1)).FirstOrDefault();
     }
 
+    public const int BatchSize = 25;
+
     public async Task<IEnumerable<AssetResponseDto>> GetAssets()
     {
-        return await _pool.GetAssets(25);
+        return await _pool.GetAssets(BatchSize);
     }
+
+    public bool KeepsOrder => SlideshowOrders.Normalize(_generalSettings.SlideshowOrder) != SlideshowOrders.Random;
+
+    public Task<IEnumerable<AssetResponseDto>> GetAssets(int count) => _pool.GetAssets(count);
+
+    public Task<IEnumerable<AssetResponseDto>> PeekAssets() => _pool.PeekAssets(BatchSize);
+
+    public Task<IEnumerable<AssetResponseDto>> PeekAssets(int count) => _pool.PeekAssets(count);
 
     public async Task<AssetResponseDto> GetAssetInfoById(Guid assetId) => await _immichApi.GetAssetInfoAsync(assetId);
 
-    public async Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId) => await _immichApi.GetFacesAsync(assetId);
+    public Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId) =>
+        NoneIfNotAllowed(() => _immichApi.GetFacesAsync(assetId));
 
-    public async Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId) => await _immichApi.GetAlbumsForAssetAsync(assetId);
+    public Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId) =>
+        NoneIfNotAllowed(() => _immichApi.GetAlbumsForAssetAsync(assetId));
+
+    /// <summary>
+    /// Faces and album names are extras. A key that may not read them (403) leaves them out: as a
+    /// failure it would count as the account's (AccountHealth), and stop its photos too.
+    /// </summary>
+    private static async Task<IEnumerable<T>> NoneIfNotAllowed<T>(Func<Task<IReadOnlyList<T>>> ask)
+    {
+        try
+        {
+            return await ask();
+        }
+        catch (ImmichApiException ex) when (ex.StatusCode == 403)
+        {
+            return [];
+        }
+    }
 
     public async Task<long> GetTotalAssets() => await _pool.GetAssetCount();
 
@@ -109,56 +144,116 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
         throw new AssetNotFoundException($"Asset {id} is not a supported media type ({assetType}).");
     }
+
+    public AssetResponse? GetCopy(Guid id) =>
+        _generalSettings.DownloadImages && ReadFromDisk(CacheName(id, _generalSettings.UseFullResolution)) is { } kept
+            ? new AssetResponse { FileName = kept.fileName, ContentType = kept.ContentType, FileStream = kept.fileStream }
+            : null;
+
+    /// <summary>The cache name of an image: full-size copies get their own, so the two never mix.</summary>
+    public static string CacheName(Guid id, bool fullResolution) => fullResolution ? $"{id}-full" : id.ToString();
+
     private async Task<(string fileName, string ContentType, Stream fileStream)> GetImageAsset(Guid id)
     {
-        if (_generalSettings.DownloadImages)
+        var fullResolution = _generalSettings.UseFullResolution;
+        var cacheName = CacheName(id, fullResolution);
+        if (_generalSettings.DownloadImages && ReadFromDisk(cacheName) is { } kept)
         {
-            if (!Directory.Exists(_downloadLocation))
-            {
-                Directory.CreateDirectory(_downloadLocation);
-            }
-
-            var file = Directory.GetFiles(_downloadLocation)
-                .FirstOrDefault(x => Path.GetFileNameWithoutExtension(x) == id.ToString());
-
-            if (!string.IsNullOrWhiteSpace(file))
-            {
-                if (_generalSettings.RenewImagesDuration > (DateTime.UtcNow - File.GetCreationTimeUtc(file)).Days)
-                {
-                    var fs = File.OpenRead(file);
-
-                    var ex = Path.GetExtension(file).TrimStart('.');
-
-                    return (Path.GetFileName(file), $"image/{ex}", fs);
-                }
-
-                File.Delete(file);
-            }
+            return kept;
         }
 
-        // The preview with Immich's edits (crop, rotation) applied, see #680.
-        var data = await _immichApi.GetAssetPreviewAsync(id);
+        ImmichFileResponse data;
+        try
+        {
+            data = fullResolution
+                ? await _immichApi.GetAssetImageAsync(id, AssetMediaSize.Fullsize)
+                : await _immichApi.GetAssetPreviewAsync(id);
+        }
+        catch (ImmichApiException ex) when (fullResolution && ex.StatusCode is >= 300 and < 400)
+        {
+            // REGRESSION: with full-size generation off, Immich answers a full-size request with a
+            // redirect to the preview, which the client treats as an error.
+            data = await _immichApi.GetAssetPreviewAsync(id);
+        }
 
         var contentType = data.ContentType ?? "";
 
-        var ext = contentType.ToLower() == "image/webp" ? "webp" : "jpeg";
-        var fileName = $"{id}.{ext}";
+        var ext = contentType.ToLower() switch
+        {
+            "image/webp" => "webp",
+            "image/png" => "png",
+            _ => "jpeg"
+        };
+        var fileName = $"{cacheName}.{ext}";
 
         if (_generalSettings.DownloadImages)
         {
-            var filePath = Path.Combine(_downloadLocation, fileName);
-
-            // save to folder
-            var fs = File.Create(filePath);
-            using (data)
-            {
-                await data.Stream.CopyToAsync(fs);
-            }
-            fs.Position = 0;
-            return (Path.GetFileName(filePath), contentType, fs);
+            var photo = new MemoryStream();
+            using (data) await data.Stream.CopyToAsync(photo);
+            SaveToDisk(fileName, photo);
+            photo.Position = 0;
+            return (fileName, contentType, photo);
         }
 
         return (fileName, contentType, data.Stream);
+    }
+
+    private (string fileName, string ContentType, Stream fileStream)? ReadFromDisk(string cacheName)
+    {
+        try
+        {
+            if (!Directory.Exists(_downloadLocation)) return null;
+
+            var file = Directory.GetFiles(_downloadLocation)
+                .FirstOrDefault(x => Path.GetFileNameWithoutExtension(x) == cacheName);
+            if (string.IsNullOrWhiteSpace(file)) return null;
+
+            if (_generalSettings.RenewImagesDuration > (DateTime.UtcNow - File.GetCreationTimeUtc(file)).Days)
+            {
+                return (Path.GetFileName(file), $"image/{Path.GetExtension(file).TrimStart('.')}", File.OpenRead(file));
+            }
+
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WarnAboutDisk(ex);
+        }
+
+        return null;
+    }
+
+    private void SaveToDisk(string fileName, MemoryStream photo)
+    {
+        // Written under another name first, so half a photo (a full disk) is never served later.
+        var unfinished = Path.Combine(_downloadLocation, Path.GetRandomFileName());
+        try
+        {
+            Directory.CreateDirectory(_downloadLocation);
+            try
+            {
+                using (var file = File.Create(unfinished)) photo.WriteTo(file);
+                File.Move(unfinished, Path.Combine(_downloadLocation, fileName), overwrite: true);
+            }
+            catch
+            {
+                File.Delete(unfinished);
+                throw;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            WarnAboutDisk(ex);
+        }
+    }
+
+    /// <summary>The copies on disk are an extra: without them each photo comes from Immich, so the
+    /// log says it once instead of failing the photo.</summary>
+    private void WarnAboutDisk(Exception ex)
+    {
+        if (_warnedAboutDisk) return;
+        _warnedAboutDisk = true;
+        _logger.LogWarning("Images can't be kept on disk in {folder}, so they come from Immich each time: {message}", _downloadLocation, ex.Message);
     }
 
     private async Task<AssetResponse> GetVideoAsset(Guid id, string? rangeHeader = null)
@@ -181,5 +276,11 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
     public override string ToString() => $"Account Pool [{_immichApi.BaseUrl}]";
 
-    public void Dispose() => (_apiCache as IDisposable)?.Dispose();
+    public void OnReplaced() => _replaced.Cancel();
+
+    public void Dispose()
+    {
+        _replaced.Cancel();
+        (_apiCache as IDisposable)?.Dispose();
+    }
 }

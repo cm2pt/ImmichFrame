@@ -37,8 +37,8 @@ name: immichframe
 services:
   immichframe:
     container_name: immichframe
-    image: ghcr.io/immichframe/immichframe:latest
-    restart: on-failure
+    image: ghcr.io/cm2pt/immichframe:latest
+    restart: unless-stopped
     volumes:
       - PATH/TO/CONFIG:/app/Config
     ports:
@@ -58,8 +58,8 @@ disabled and a restart is required to apply changes. See
 ```yaml
 services:
   immichframe:
-    image: ghcr.io/immichframe/immichframe:latest
-    restart: on-failure
+    image: ghcr.io/cm2pt/immichframe:latest
+    restart: unless-stopped
     volumes:
       - PATH/TO/CONFIG:/app/Config:ro
     ports:
@@ -69,7 +69,7 @@ services:
       IMMICHFRAME_CONFIG_SOURCE: file
 ```
 
-[github-root]: https://github.com/immichframe/ImmichFrame/blob/main
-[example-json]: https://github.com/immichframe/ImmichFrame/blob/main/docker/Settings.example.json
-[example-yaml]: https://github.com/immichframe/ImmichFrame/blob/main/docker/Settings.example.yml
-[example-env]: https://github.com/immichframe/ImmichFrame/blob/main/docker/example.env
+[github-root]: https://github.com/cm2pt/ImmichFrame/blob/main
+[example-json]: https://github.com/cm2pt/ImmichFrame/blob/main/docker/Settings.example.json
+[example-yaml]: https://github.com/cm2pt/ImmichFrame/blob/main/docker/Settings.example.yml
+[example-env]: https://github.com/cm2pt/ImmichFrame/blob/main/docker/example.env

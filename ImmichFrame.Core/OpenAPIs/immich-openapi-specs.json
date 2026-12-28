@@ -24527,6 +24527,7 @@
             ]
           },
           "fileSizeInByte": {
+            "format": "int64",
             "default": null,
             "description": "File size in bytes",
             "maximum": 9007199254740991,
@@ -36134,6 +36135,7 @@
             ]
           },
           "quotaSizeInBytes": {
+            "format": "int64",
             "description": "Storage quota in bytes",
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -36143,6 +36145,7 @@
             ]
           },
           "quotaUsageInBytes": {
+            "format": "int64",
             "description": "Storage usage in bytes",
             "maximum": 9007199254740991,
             "minimum": 0,

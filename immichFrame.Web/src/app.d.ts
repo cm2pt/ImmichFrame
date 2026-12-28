@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** A place in the admin page (its hash), pushed by the page itself: Back can go to it. */
+			immichFrameAdmin?: boolean;
+		}
 		// interface Platform {}
 	}
 }

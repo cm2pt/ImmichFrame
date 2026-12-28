@@ -4,6 +4,8 @@ using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
 using Microsoft.Kiota.Abstractions.Serialization;
 using Microsoft.Kiota.Http.HttpClientLibrary;
+using Microsoft.Kiota.Serialization.Json;
+using System.Text.Json;
 using AlbumResponseDto = ImmichFrame.Core.Models.AlbumResponseDto;
 using AssetFaceResponseDto = ImmichFrame.Core.Models.AssetFaceResponseDto;
 using AssetResponseDto = ImmichFrame.Core.Models.AssetResponseDto;
@@ -21,7 +23,7 @@ namespace ImmichFrame.Core.Immich;
 /// The <see cref="HttpClient"/> is used as given (no Kiota middleware), so it keeps the API key header
 /// and the no-redirect policy of <see cref="Helpers.ImmichApiHttpClientExtensions"/>.
 /// </remarks>
-public class ImmichApi : IImmichApi
+public partial class ImmichApi : IImmichApi
 {
     private readonly ImmichApiClient _client;
 
@@ -166,7 +168,7 @@ public class ImmichApi : IImmichApi
     {
         using var response = await SendAsync(operation, send);
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        return await KiotaJsonSerializer.DeserializeAsync(stream, factory, ct)
+        return await Readable(operation, response, () => KiotaJsonSerializer.DeserializeAsync(stream, factory, ct))
             ?? throw new ImmichApiException(operation, (int)response.StatusCode, null, $"Immich sent an empty response for {operation}.");
     }
 
@@ -175,7 +177,13 @@ public class ImmichApi : IImmichApi
     {
         using var response = await SendAsync(operation, send);
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        return (await KiotaJsonSerializer.DeserializeCollectionAsync(stream, factory, ct)).ToList();
+        return await Readable(operation, response, async () =>
+        {
+            // Kiota reads anything that isn't a list as an empty one.
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("It isn't a list.");
+            return new JsonParseNode(json.RootElement).GetCollectionOfObjectValues(factory).ToList();
+        });
     }
 
     private static async Task<ImmichFileResponse> ToFileResponseAsync(HttpResponseMessage response, CancellationToken ct)

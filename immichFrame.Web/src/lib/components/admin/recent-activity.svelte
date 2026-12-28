@@ -1,0 +1,342 @@
+<script lang="ts">
+	import Btn from './btn.svelte';
+	import { onMount, tick } from 'svelte';
+	import PageCard from './page-card.svelte';
+	import Glyph from './glyph.svelte';
+	import type { ServerAccountSettings, SettingsHistoryEntryDto } from '$lib/immichFrameApi';
+	import * as adminApi from '$lib/services/admin';
+	import { savedAt } from './admin-format';
+	import {
+		describeHistoryEntry,
+		restoreOutcome,
+		datedRestores,
+		restoreTitle,
+		whenInSentence,
+		type HistoryChange
+	} from './history-words';
+	import { groupByDay } from './history-days';
+	import {
+		historyRows,
+		NO_CHANGE,
+		setBackLine,
+		type HistoryEntry,
+		type HistoryRow
+	} from './history-rows';
+	import { accountLabel, peekLibrary } from './admin-library.svelte';
+	import AlertDialog from './alert-dialog.svelte';
+	import type { PutResult } from './admin-save.svelte';
+
+	const NBSP = '\u00a0';
+
+	interface Props {
+		/** Bumped after each save so the list refreshes. */
+		refreshKey: number;
+		dirty: boolean;
+		accounts: ServerAccountSettings[];
+		/** Restores a version, saved at `when` ("Today, 2:34 AM"). `over`: its answer when the
+		 * settings had changed somewhere else, to restore over those changes after all. */
+		onrestore: (version: number, when: string, over?: PutResult) => Promise<PutResult>;
+		/** Loads what was changed somewhere else. */
+		onreload: () => void | Promise<void>;
+		/** Deletes the earlier versions; throws when it couldn't. */
+		onclear: () => Promise<void>;
+	}
+
+	let { refreshKey, dirty, accounts, onrestore, onreload, onclear }: Props = $props();
+
+	let entries: SettingsHistoryEntryDto[] | null = $state(null);
+	let error = $state('');
+	let busy: number | null = $state(null);
+	let confirming: number | null = $state(null);
+	let confirmClear = $state(false);
+	/** A restore that found the settings changed somewhere else since this page loaded them. */
+	let conflict: { row: HistoryRow; answer: PutResult } | null = $state.raw(null);
+	let showAll = $state(false);
+
+	let names = $derived(accounts.map((a, i) => accountLabel(a, i, peekLibrary(a))));
+
+	async function load() {
+		error = '';
+		try {
+			const res = await adminApi.getSettingsHistory();
+			if (res.status !== 200) throw new Error();
+			entries = res.data;
+		} catch {
+			error = 'Couldn’t load the history.';
+		}
+	}
+
+	onMount(load);
+	$effect(() => {
+		void refreshKey;
+		load();
+	});
+
+	let rows: HistoryRow[] = $derived(historyRows(entries ?? [], summary, names));
+
+	async function restore(row: HistoryRow, over?: PutResult) {
+		busy = row.version;
+		confirming = conflict = null;
+		const when = savedAt(new Date(row.savedAtUtc).getTime());
+		const answer = await onrestore(row.version, when, over);
+		if (answer.kind === 'conflict') conflict = { row, answer };
+		else if (answer.kind === 'failed') error = answer.message;
+		else if (answer.kind === 'saved') {
+			// The restore is itself a new version: list it.
+			await loadOntoFirst();
+		}
+		busy = null;
+	}
+
+	/** Lists the versions again, with focus on the newest (the button that had it is gone). */
+	async function loadOntoFirst() {
+		await load();
+		await tick();
+		firstRow()?.focus({ preventScroll: true });
+	}
+	const firstRow = () => document.querySelector<HTMLElement>('[data-history-row]');
+
+	async function clear() {
+		confirmClear = false;
+		try {
+			await onclear();
+		} catch {
+			error = 'Couldn’t clear the history.';
+			return;
+		}
+		await loadOntoFirst();
+	}
+
+	async function reload() {
+		conflict = null;
+		await onreload();
+		await load();
+	}
+
+	// What a restore undoes: every change in the rows above the one restored.
+	const undoneBy = (index: number) =>
+		rows
+			.slice(0, index)
+			.flatMap((r) => r.changes)
+			.filter((c) => c.title !== noChange);
+
+	// A setting going from "not set" to its own default ("off → off") changes nothing you'd see.
+	const noChange = NO_CHANGE;
+	function summary(entry: HistoryEntry): HistoryChange[] {
+		// A restore says when the version it brought back was saved, as its alert and toast did.
+		const said = datedRestores(
+			describeHistoryEntry(entry.changes ?? [], names),
+			entries ?? [],
+			entry.savedAtUtc!,
+			(iso) => savedAt(new Date(iso).getTime())
+		);
+		return said.length ? said : [{ title: noChange }];
+	}
+
+	const dayLabel = (iso: string) => {
+		const d = new Date(iso);
+		const today = new Date();
+		const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+		if (d.toDateString() === today.toDateString()) return 'Today';
+		if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+		return d.toLocaleDateString(undefined, {
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long',
+			...(d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' })
+		});
+	};
+	const timeOf = (iso: string) =>
+		new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	let days = $derived.by(() => {
+		const list = (showAll ? rows : rows.slice(0, 6)).map((row, index) => ({ row, index }));
+		return groupByDay(list, dayLabel);
+	});
+</script>
+
+<section aria-label="Recent changes" class="flex flex-col gap-7">
+	{#if error}
+		<PageCard title="Recent changes">
+			<div class="flex min-h-11 items-center justify-between gap-2 py-2">
+				<p class="text-[0.875rem] split:text-[15px] mac:text-[13px]">{error}</p>
+				<Btn size="small" variant="ghost" color="primary" onclick={load}>Try Again</Btn>
+			</div>
+		</PageCard>
+	{:else if entries === null}
+		<PageCard title="Recent changes">
+			{#each [0, 1, 2] as i (i)}
+				<div
+					class="border-sep flex min-h-12 items-center border-t py-2 first:border-t-0"
+					aria-busy="true"
+				>
+					<span class="bg-fill h-3 w-48 animate-pulse rounded"></span>
+				</div>
+			{/each}
+		</PageCard>
+	{:else if !rows.length}
+		<PageCard
+			title="Recent changes"
+			footer="Each save is listed here, so you can go back to how things were."
+		>
+			<p
+				class="text-label-2 flex min-h-11 items-center py-2 text-[0.9375rem] split:text-[17px] mac:text-[13px]"
+			>
+				No changes yet
+			</p>
+		</PageCard>
+	{:else}
+		{#each days as day, d (day.label)}
+			<PageCard
+				title={day.label}
+				footer={d === days.length - 1 && (showAll || rows.length <= 6)
+					? 'Every save, newest first. Restoring never changes the admin password.'
+					: undefined}
+			>
+				{#each day.items as { row, index } (row.version)}
+					{@const lines = row.changes.map((c) => c.title)}
+					{@const setBack = row.latestUtc
+						? setBackLine(row, whenInSentence(savedAt(new Date(row.latestUtc).getTime())))
+						: null}
+					{@const open = confirming === row.version}
+					<div
+						class="group/row border-sep border-t outline-none first:border-t-0"
+						data-history-row={index}
+						tabindex="-1"
+					>
+						<!-- The whole row is the button (iOS: a row you tap); the newest is where you are.
+						     On a Mac it measures like the other rows: 40 px for one line, centred (39 px
+						     under a separator, which the 40 includes), and a title with a subtitle as tall
+						     as Favorites' two lines (the same 2 px gap and 11 px line). -->
+						<button
+							type="button"
+							id={`history-${row.version}`}
+							class="flex w-full items-start gap-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default mac:min-h-[39px] mac:group-first/row:min-h-[40px] {!setBack &&
+							lines.length <= 1
+								? 'mac:items-center'
+								: ''}"
+							disabled={index === 0 || busy !== null}
+							aria-haspopup={index === 0 ? undefined : 'dialog'}
+							onclick={() => (confirming = open ? null : row.version)}
+						>
+							<span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+								<span class="block text-[0.9375rem] mac:text-[13px] leading-snug split:text-[17px]"
+									>{lines[0]}</span
+								>
+								{#if setBack}
+									<!-- Later saves changed something and set it back: said once, quietly and
+									     by name, so the row keeps the date of its own change. -->
+									<span
+										class="text-label-2 block text-[0.8125rem] split:text-[13px] mac:mt-0.5 mac:text-[11px] mac:leading-snug"
+										>{setBack}</span
+									>
+								{/if}
+								{#if lines.length > 1}
+									<!-- The other changes by name (two at most), so nothing is hidden behind a count. -->
+									<span
+										class="text-label-2 block text-[0.8125rem] split:text-[13px] mac:text-[11px] mac:leading-snug {setBack
+											? ''
+											: 'mac:mt-0.5'}"
+										>{lines.slice(1, 3).join(' · ')}{lines.length > 3
+											? ` and ${lines.length - 3} more`
+											: ''}</span
+									>
+								{/if}
+							</span>
+							<span
+								class="text-label-2 flex shrink-0 items-center gap-1 text-[0.8125rem] split:text-[13px] mac:text-[11px] tabular-nums"
+							>
+								{#if index === 0}<span>Current ·</span>{/if}
+								{timeOf(row.savedAtUtc)}
+								{#if index !== 0}<Glyph
+										name="chevronRight"
+										size={14}
+										stroke={2}
+										class="text-label-3"
+									/>{/if}
+							</span>
+						</button>
+					</div>
+				{/each}
+				{#if d === days.length - 1 && rows.length > 6 && !showAll}
+					<button
+						type="button"
+						class="border-sep flex min-h-11 w-full items-center border-t py-2 text-left text-[0.875rem] split:text-[15px] mac:text-[13px] text-primary"
+						onclick={async () => {
+							showAll = true;
+							// The button goes away: focus moves to the first row it revealed.
+							await tick();
+							document.querySelector<HTMLElement>('[data-history-row="6"]')?.focus();
+						}}>Show All {rows.length}</button
+					>
+				{/if}
+			</PageCard>
+		{/each}
+		{#if entries.length > 1}
+			<PageCard footer="Earlier versions keep the API keys and passwords you had then.">
+				<button
+					id="history-clear"
+					type="button"
+					class="flex min-h-11 w-full items-center py-2 text-left text-[0.9375rem] mac:text-[13px] text-[#d70015] focus-visible:outline-2 focus-visible:outline-primary split:text-[17px] dark:text-[#ff6961]"
+					onclick={() => (confirmClear = true)}>Clear History…</button
+				>
+			</PageCard>
+		{/if}
+	{/if}
+</section>
+
+{#if confirmClear}
+	<AlertDialog
+		title="Clear history?"
+		message="Every earlier version is deleted, and you won’t be able to go back to one. The settings you have now stay."
+		returnFocusTo={() => document.getElementById('history-clear') ?? firstRow()}
+		buttons={[
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (confirmClear = false) },
+			{ label: 'Clear History', role: 'destructive', onclick: clear }
+		]}
+	/>
+{/if}
+
+{#if confirming !== null}
+	{@const index = rows.findIndex((r) => r.version === confirming)}
+	{@const row = rows[index]}
+	{#if row}
+		{@const outcome = restoreOutcome(undoneBy(index), {
+			unsaved: dirty,
+			accountsNow: accounts.length
+		})}
+		<!-- Restore is red when it would leave no accounts. A restore that changes nothing (and
+		     loses no unsaved changes) has nothing to confirm: the alert just says so, with OK. -->
+		<AlertDialog
+			title={restoreTitle(savedAt(new Date(row.savedAtUtc).getTime()))}
+			message={outcome.message}
+			buttons={outcome.nothing && !dirty
+				? [{ label: 'OK', role: 'cancel', preferred: true, onclick: () => (confirming = null) }]
+				: [
+						{
+							label: 'Cancel',
+							role: 'cancel',
+							preferred: true,
+							onclick: () => (confirming = null)
+						},
+						{
+							label: 'Restore',
+							...(outcome.destructive ? { role: 'destructive' as const } : {}),
+							onclick: () => restore(row)
+						}
+					]}
+		/>
+	{/if}
+{/if}
+
+{#if conflict}
+	{@const { row, answer } = conflict}
+	<AlertDialog
+		title={`Settings changed somewhere${NBSP}else`}
+		message="Another device saved changes since this page loaded. Restoring replaces them; reloading shows them."
+		buttons={[
+			{ label: 'Reload', onclick: reload },
+			{ label: 'Restore Anyway', onclick: () => restore(row, answer) },
+			{ label: 'Cancel', role: 'cancel', preferred: true, onclick: () => (conflict = null) }
+		]}
+	/>
+{/if}

@@ -1,4 +1,3 @@
-using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Models;
 using Api = ImmichFrame.Core.Immich.Client.Models;
 
@@ -8,7 +7,7 @@ namespace ImmichFrame.Core.Immich;
 /// Maps the generated Immich models to ImmichFrame's own models. When Immich changes its API, this is
 /// the one place that has to follow.
 /// </summary>
-internal static class ImmichMapping
+internal static partial class ImmichMapping
 {
     public static ImmichServerVersion ToModel(this Api.ServerVersionResponseDto version) => new(
         Require(version.Major, "server version major"),
@@ -31,7 +30,8 @@ internal static class ImmichMapping
         Duration = asset.Duration,
         Thumbhash = asset.Thumbhash,
         ExifInfo = asset.ExifInfo?.ToModel(),
-        People = asset.People?.Select(p => p.ToModel()).ToList(),
+        // A person hidden in Immich isn't named.
+        People = asset.People?.Where(p => p.IsHidden != true).Select(p => p.ToModel()).ToList(),
         Tags = asset.Tags?.Select(t => t.ToModel()).ToList()
     };
 
@@ -95,5 +95,5 @@ internal static class ImmichMapping
         memory.Assets?.Select(a => a.ToModel()).ToList() ?? []);
 
     private static T Require<T>(T? value, string field) where T : struct
-        => value ?? throw new ImmichFrameException($"Immich sent a response without {field}.");
+        => value ?? throw new ImmichApiException(field, 200, null, $"Immich sent a response without {field}.");
 }

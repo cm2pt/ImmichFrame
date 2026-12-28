@@ -7,6 +7,9 @@
         public ImmichFrameException(string? message, Exception? innerException) : base(message, innerException) { }
     }
 
+    /// <summary>This Immich can't be used: it would give photos the settings rule out.</summary>
+    public class ImmichTooOldException(string message) : ImmichFrameException(message);
+
     public class AssetNotFoundException : ImmichFrameException
     {
         public AssetNotFoundException() : base() { }

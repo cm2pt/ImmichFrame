@@ -32,7 +32,7 @@ General:
 ```
 
 :::note
-When `PlayAudio` is enabled, autoplay may be blocked by some browsers due to their autoplay policies. ImmichFrame handles this gracefully by attempting to play with audio, and falling back to muted playback if blocked.
+Some browsers don't allow sound until someone has tapped or clicked the page. Until then, videos play without it.
 :::
 
 ## How It Works
@@ -49,12 +49,13 @@ When `PlayAudio` is enabled, autoplay may be blocked by some browsers due to the
 1. Ensure `ShowVideos: true` is set in your account configuration
 2. Check that your Immich server has video assets
 3. Verify your API key has the `asset.view` permission
+4. If the frame has a secret and is shown inside a page at another address (such as a dashboard), open both with `https://`. Over plain `http://`, browsers usually don't let it play videos there
 
 ### No audio
 
 1. Ensure `PlayAudio: true` is set in General settings
 2. Check your device volume
-3. Some browsers block autoplay with audio - try interacting with the page first
+3. Tap or click the page once: some browsers don't allow sound before that. The next video plays with sound
 
 ### Videos buffering or stuttering
 

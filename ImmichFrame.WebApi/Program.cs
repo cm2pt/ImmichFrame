@@ -102,10 +102,19 @@ builder.Services.AddSingleton<IServerBehaviorSettings>(srv => srv.GetRequiredSer
 // Register services
 builder.Services.AddSingleton<IWeatherService, OpenWeatherMapService>();
 builder.Services.AddSingleton<ICalendarService, IcalCalendarService>();
+// One record of where each photo is, kept across rebuilds of the accounts (photos a screen queued
+// before a change still load); each rebuild drops the accounts that are gone.
 builder.Services.AddSingleton<IAssetAccountTracker, BloomFilterAssetAccountTracker>();
-builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, IAccountSelectionStrategy>>(srv =>
-    accounts => ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts));
+builder.Services.AddSingleton<Func<IList<IAccountImmichFrameLogic>, AccountHealth, IAccountSelectionStrategy>>(srv =>
+    (accounts, health) =>
+    {
+        srv.GetRequiredService<IAssetAccountTracker>().KeepOnly(accounts);
+        return ActivatorUtilities.CreateInstance<TotalAccountImagesSelectionStrategy>(srv, accounts, health);
+    });
 builder.Services.AddHttpClient(); // Ensures IHttpClientFactory is available
+builder.Services.AddHttpClient(WeatherPlace.HttpClientName, client => client.Timeout = WeatherPlace.Timeout);
+builder.Services.AddHttpClient(CalendarCheck.HttpClientName, client => client.Timeout = CalendarCheck.Timeout)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { MaxAutomaticRedirections = CalendarCheck.MaxRedirects });
 builder.Services.AddImmichApiHttpClient(); // Client carrying the Immich API key; must not follow redirects
 
 builder.Services.AddTransient<Func<IAccountSettings, IAccountImmichFrameLogic>>(srv =>
@@ -137,12 +146,25 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddAuthorization(options => { options.AddPolicy("AllowAnonymous", policy => policy.RequireAssertion(context => true)); });
 
 builder.Services.AddSingleton<AdminAuthService>();
+builder.Services.AddSingleton(new AdminSignInThrottle(TimeProvider.System));
+// In file mode no database factory is registered: screens are then kept in memory only.
+builder.Services.AddSingleton(sp => new ScreenRegistry(
+    sp.GetService<IDbContextFactory<SettingsDbContext>>(),
+    TimeProvider.System,
+    sp.GetRequiredService<ILogger<ScreenRegistry>>()));
 
 builder.Services.AddAuthentication("ImmichFrameScheme")
     .AddScheme<AuthenticationSchemeOptions, ImmichFrameAuthenticationHandler>("ImmichFrameScheme", options => { })
     .AddScheme<AuthenticationSchemeOptions, ImmichFrameAdminAuthenticationHandler>(ImmichFrameAdminAuthenticationHandler.SchemeName, options => { });
 
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(ProxyForwarding.Configure);
+
 var app = builder.Build();
+
+// The connection's own address, for the sign-in throttle, before the forwarded headers replace it.
+app.UseSocketPeer();
+// Behind a reverse proxy: the screen's own address, not the proxy's (Screens list).
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

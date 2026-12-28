@@ -16,6 +16,7 @@ public class ClientSettingsDto(IClientSettings settings) : IClientSettings
     public string? PhotoDateFormat => settings.PhotoDateFormat;
     public bool ShowImageDesc => settings.ShowImageDesc;
     public bool ShowPeopleDesc => settings.ShowPeopleDesc;
+    public bool ShowPeopleAge => settings.ShowPeopleAge;
     public bool ShowTagsDesc => settings.ShowTagsDesc;
     public bool ShowAlbumName => settings.ShowAlbumName;
     public bool ShowImageLocation => settings.ShowImageLocation;
@@ -29,7 +30,12 @@ public class ClientSettingsDto(IClientSettings settings) : IClientSettings
     public bool ImageZoom => settings.ImageZoom;
     public bool ImagePan => settings.ImagePan;
     public bool ImageFill => settings.ImageFill;
+    public bool UseFullResolution => settings.UseFullResolution;
     public bool PlayAudio => settings.PlayAudio;
     public string Layout => settings.Layout;
     public string Language => settings.Language;
+
+    /// <summary>Changes when other photos or another order are chosen: the ones a screen still has
+    /// are out of date then.</summary>
+    public string? PhotosVersion { get; init; }
 }

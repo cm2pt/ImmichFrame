@@ -1,0 +1,140 @@
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Interfaces;
+using ImmichFrame.Core.Logic.AccountSelection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using NUnit.Framework;
+
+namespace ImmichFrame.Core.Tests.Logic.AccountSelection
+{
+    /// <summary>
+    /// Photos a screen queued before the accounts were rebuilt (an admin edit) still load from the
+    /// account that holds them, however many rebuilds and however long ago they were dealt.
+    /// </summary>
+    [TestFixture]
+    public class BloomFilterAssetAccountTrackerRebuildTests
+    {
+        // REGRESSION: a record kept across rebuilds stayed sized for the account's photo count when
+        // it was made. An account widened from a small album to its whole library (a common admin
+        // edit) filled its small record, which then claimed every photo, so the other account's
+        // photos were sent to it first. Each build's record is sized from that build's count.
+        [Test]
+        public async Task AWidenedAccount_DoesNotClaimTheOtherAccountsPhotos()
+        {
+            var tracker = new BloomFilterAssetAccountTracker(NullLogger<BloomFilterAssetAccountTracker>.Instance);
+            var family = Account("http://family.example", "made-up-family", total: 20);
+            var grandma = Account("http://grandma.example", "made-up-grandma", total: 5000);
+            for (var i = 0; i < 20; i++) await tracker.RecordAssetLocation(family.Object, Guid.NewGuid());
+
+            // The admin widens Family from one album to the whole library: same server and key.
+            var familyWide = Account("http://family.example", "made-up-family", total: 5000);
+            tracker.KeepOnly([familyWide.Object, grandma.Object]);
+            for (var i = 0; i < 2000; i++) await tracker.RecordAssetLocation(familyWide.Object, Guid.NewGuid());
+
+            var grandmas = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToList();
+            foreach (var id in grandmas) await tracker.RecordAssetLocation(grandma.Object, id);
+            var misrouted = grandmas.Count(id =>
+                !ReferenceEquals(tracker.ForAsset(id, [familyWide.Object, grandma.Object], a => a), grandma.Object));
+
+            Assert.That(misrouted, Is.LessThanOrEqualTo(5), $"{misrouted} of 100 of Grandma's photos were sent to Family");
+        }
+
+        // REGRESSION: only the build before was kept, until the next rebuild. The admin autosaves
+        // 450 ms after each edit, so two account edits in a row (or an edit and its Undo) rebuilt
+        // twice before any screen asked for a new batch: the queued photos went to the first
+        // account only, and a photo of any other account failed (404).
+        [Test]
+        public async Task TwoQuickRebuilds_StillFindTheAccountOfAQueuedPhoto()
+        {
+            var tracker = new BloomFilterAssetAccountTracker(NullLogger<BloomFilterAssetAccountTracker>.Instance);
+            var family = Account("http://family.example", "made-up-family", total: 100);
+            var grandma = Account("http://grandma.example", "made-up-grandma", total: 100);
+            var queued = Guid.NewGuid();
+            await tracker.RecordAssetLocation(grandma.Object, queued); // a screen queues Grandma's photo
+
+            Mock<IAccountImmichFrameLogic> familyNow = family, grandmaNow = grandma;
+            for (var edit = 0; edit < 2; edit++) // two autosaved account edits, no new batch in between
+            {
+                familyNow = Account("http://family.example", "made-up-family", total: 100);
+                grandmaNow = Account("http://grandma.example", "made-up-grandma", total: 100);
+                tracker.KeepOnly([familyNow.Object, grandmaNow.Object]);
+            }
+
+            var refused = new ImmichApiException("Not found or no asset.read access", 400, null);
+            var loadedFrom = await tracker.ForAssetAsync(queued, [familyNow.Object, grandmaNow.Object], account =>
+                ReferenceEquals(account, familyNow.Object) ? Task.FromException<string>(refused) : Task.FromResult("grandma"));
+
+            Assert.That(loadedFrom, Is.EqualTo("grandma"));
+        }
+
+        // REGRESSION: records expired after a time window, the current build's too. A screen gets a
+        // batch of 25 at once and shows it one photo per interval, so with a 5-minute interval the
+        // last photos of a batch are shown over 2 hours after they were dealt; they went to the
+        // first account only, and the others' photos failed. Records don't expire.
+        [Test]
+        public async Task TheCurrentBuildsRecord_StillAnswers_AtTheEndOfASlowBatch()
+        {
+            var clock = new ManualClock(); // the tracker keeps no time: the clock only marks the wait
+            var tracker = new BloomFilterAssetAccountTracker(NullLogger<BloomFilterAssetAccountTracker>.Instance);
+            var family = Account("http://family.example", "made-up-family", total: 100);
+            var grandma = Account("http://grandma.example", "made-up-grandma", total: 100);
+            tracker.KeepOnly([family.Object, grandma.Object]);
+            var queued = Guid.NewGuid();
+            await tracker.RecordAssetLocation(grandma.Object, queued); // the batch is dealt
+
+            clock.Advance(TimeSpan.FromMinutes(5 * 25)); // photo 25 of the batch, interval 5 min
+
+            var loadedFrom = await tracker.ForAssetAsync(queued, [family.Object, grandma.Object], account =>
+                ReferenceEquals(account, family.Object) ? Task.FromException<string>(Refused()) : Task.FromResult("grandma"));
+            Assert.That(loadedFrom, Is.EqualTo("grandma"));
+        }
+
+        // REGRESSION: records were capped per account. The admin page reloads its preview after every
+        // save (admin-editor-shell.svelte: engine.savedAt -> preview.load(4)), and a preview deals,
+        // so each autosaved account edit made a new record per account; after 4 edits before a
+        // screen's next batch, the record of the photos it queued was pushed out.
+        [Test]
+        public async Task FourEditsWithThePreviewOpen_StillFindAQueuedPhoto()
+        {
+            var tracker = new BloomFilterAssetAccountTracker(NullLogger<BloomFilterAssetAccountTracker>.Instance);
+            var family = Account("http://family.example", "made-up-family", total: 100);
+            var grandma = Account("http://grandma.example", "made-up-grandma", total: 100);
+            var queued = Guid.NewGuid();
+            await tracker.RecordAssetLocation(grandma.Object, queued); // a screen queues Grandma's photo
+
+            for (var edit = 0; edit < 4; edit++)
+            {
+                family = Account("http://family.example", "made-up-family", total: 100);
+                grandma = Account("http://grandma.example", "made-up-grandma", total: 100);
+                tracker.KeepOnly([family.Object, grandma.Object]);
+                await tracker.RecordAssetLocation(family.Object, Guid.NewGuid()); // the preview after the save
+                await tracker.RecordAssetLocation(grandma.Object, Guid.NewGuid());
+            }
+
+            var current = new[] { family.Object, grandma.Object };
+            var loadedFrom = await tracker.ForAssetAsync(queued, current, account =>
+                ReferenceEquals(account, current[0]) ? Task.FromException<string>(Refused()) : Task.FromResult("grandma"));
+            Assert.That(loadedFrom, Is.EqualTo("grandma"));
+        }
+
+        private static ImmichApiException Refused() => new("Not found or no asset.read access", 400, null);
+
+        private sealed class ManualClock : TimeProvider
+        {
+            private DateTimeOffset _now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+            public override DateTimeOffset GetUtcNow() => _now;
+            public void Advance(TimeSpan by) => _now += by;
+        }
+
+        private static Mock<IAccountImmichFrameLogic> Account(string server, string key, int total)
+        {
+            var settings = new Mock<IAccountSettings>();
+            settings.SetupGet(s => s.ImmichServerUrl).Returns(server);
+            settings.SetupGet(s => s.ApiKey).Returns(key);
+            var account = new Mock<IAccountImmichFrameLogic>();
+            account.SetupGet(a => a.AccountSettings).Returns(settings.Object);
+            account.Setup(a => a.GetTotalAssets()).ReturnsAsync(total);
+            return account;
+        }
+    }
+}

@@ -50,9 +50,13 @@
 						icon={mdiFile}
 						header={asset.originalFileName}
 						items={[
-							`Size: ${((exif.fileSizeInByte ?? 0) / (1024 * 1024)).toFixed(1)} MB`,
-							`Dimensions: ${exif.exifImageWidth} x ${exif.exifImageHeight}`
-						]}
+							exif.fileSizeInByte
+								? `Size: ${(exif.fileSizeInByte / (1024 * 1024)).toFixed(1)} MB`
+								: null,
+							exif.exifImageWidth && exif.exifImageHeight
+								? `Dimensions: ${exif.exifImageWidth} x ${exif.exifImageHeight}`
+								: null
+						].filter((item): item is string => item !== null)}
 					/>
 				{/if}
 				{#if exif.make || exif.model || exif.fNumber || exif.exposureTime || exif.focalLength || exif.iso}
@@ -81,11 +85,7 @@
 					/>
 				{/if}
 				{#if availableTags && availableTags.length > 0}
-					<OverlayItem
-						icon={mdiTag}
-						header="Tags"
-						items={availableTags.map((x) => x.name)}
-					/>
+					<OverlayItem icon={mdiTag} header="Tags" items={availableTags.map((x) => x.name)} />
 				{/if}
 				{#if albums && albums.length > 0}
 					<OverlayItem icon={mdiImageAlbum} header="Album" items={albums.map((x) => x.albumName)} />

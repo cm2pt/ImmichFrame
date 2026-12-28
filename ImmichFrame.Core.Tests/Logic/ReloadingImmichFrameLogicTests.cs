@@ -1,5 +1,6 @@
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic;
+using ImmichFrame.Core.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -97,6 +98,35 @@ public class ReloadingImmichFrameLogicTests
         _created[0].Verify(l => l.GetTotalAssets(), Times.Once);
     }
 
+    private class SlowLogic : Mock<IImmichFrameLogic>
+    {
+        public readonly TaskCompletionSource<IEnumerable<AssetResponseDto>> Building = new();
+
+        public SlowLogic()
+        {
+            Setup(l => l.PeekAssets()).Returns(Building.Task);
+            As<IReplaceableLogic>().Setup(l => l.OnReplaced()).Callback(() => Building.TrySetCanceled());
+        }
+    }
+
+    // REGRESSION: each account change left the previous one reading the whole library for a deck
+    // nobody would see. It's told to stop, and whoever waited for it gets the new one's answer.
+    [Test]
+    public async Task AccountsChanged_GivesUpTheOldBuild_AndAsksTheNewInstance()
+    {
+        var expected = new[] { new AssetResponseDto { Id = Guid.NewGuid() } };
+        var slow = new SlowLogic();
+        var fresh = new Mock<IImmichFrameLogic>();
+        fresh.Setup(l => l.PeekAssets()).ReturnsAsync(expected);
+        var inners = new Queue<IImmichFrameLogic>([slow.Object, fresh.Object]);
+        using var logic = new ReloadingImmichFrameLogic(_provider, inners.Dequeue, NullLogger<ReloadingImmichFrameLogic>.Instance);
+
+        var peek = logic.PeekAssets();
+        _provider.Raise(accountsChanged: true);
+
+        Assert.That(await peek.WaitAsync(TimeSpan.FromSeconds(5)), Is.EqualTo(expected));
+    }
+
     [Test]
     public void Dispose_DisposesCurrentInnerAndUnsubscribes()
     {
@@ -121,5 +151,33 @@ public class ReloadingImmichFrameLogicTests
 
             await Task.Delay(10);
         }
+    }
+
+    // REGRESSION: a photo batch dealt in the old slideshow order, kept
+    // because it came late, was shown after the order changed. A settings change that leaves the
+    // accounts alone keeps the logic but drops what was kept.
+    [Test]
+    public async Task ASettingsChangeWithoutAccounts_DropsLateAnswers()
+    {
+        var provider = new FakeSettingsProvider();
+        var account = new Mock<IAccountImmichFrameLogic>();
+        var accountSettings = new Mock<IAccountSettings>().Object;
+        var settings = new Mock<IServerSettings>();
+        settings.SetupGet(s => s.Accounts).Returns([accountSettings]);
+        var health = new ImmichFrame.Core.Helpers.AccountHealth(NullLogger.Instance) { Deadline = TimeSpan.FromMilliseconds(50) };
+        var inner = new MultiImmichFrameLogicDelegate(settings.Object, _ => account.Object,
+            NullLogger<MultiImmichFrameLogicDelegate>.Instance, (_, _) => Mock.Of<IAccountSelectionStrategy>(), health);
+        using var logic = new ReloadingImmichFrameLogic(provider, () => inner, NullLogger<ReloadingImmichFrameLogic>.Instance);
+
+        var late = new TaskCompletionSource<int>();
+        var calls = 0;
+        Func<Task<int>> deal = () => ++calls == 1 ? late.Task : Task.FromResult(2);
+        Assert.ThrowsAsync<TimeoutException>(() => health.Ask(account.Object, "deal", deal, withDeadline: true));
+        late.SetResult(1);
+        await Task.Delay(20);
+
+        provider.Raise(accountsChanged: false);
+
+        Assert.That(await health.Ask(account.Object, "deal", deal, withDeadline: true), Is.EqualTo(2));
     }
 }
